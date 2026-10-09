@@ -36,6 +36,135 @@ TEST_F(PeerConnectionFunctionalityTest, connectTwoPeers)
     freePeerConnection(&answerPc);
 }
 
+// Consent freshness (RFC 7675): once connected, each side keeps sending binding requests on the pair in use and gets
+// answers. An ICE-lite peer sends no checks of its own and may end the session when these stop.
+TEST_F(PeerConnectionFunctionalityTest, consentChecksOnceConnected)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PIceAgent pIceAgents[2];
+    PRtcIceCandidatePairDiagnostics pDiagnostics;
+    UINT64 sent[2], answered[2];
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+
+    ASSERT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+    pIceAgents[0] = ((PKvsPeerConnection) offerPc)->pIceAgent;
+    pIceAgents[1] = ((PKvsPeerConnection) answerPc)->pIceAgent;
+
+    for (int i = 0; i < 2; i++) {
+        MUTEX_LOCK(pIceAgents[i]->lock);
+        ASSERT_TRUE(pIceAgents[i]->pDataSendingIceCandidatePair != NULL);
+        pDiagnostics = pIceAgents[i]->pDataSendingIceCandidatePair->pRtcIceCandidatePairDiagnostics;
+        sent[i] = pDiagnostics->requestsSent;
+        answered[i] = pDiagnostics->responsesReceived;
+        MUTEX_UNLOCK(pIceAgents[i]->lock);
+    }
+
+    THREAD_SLEEP(2 * KVS_ICE_CONSENT_CHECK_INTERVAL + 2 * HUNDREDS_OF_NANOS_IN_A_SECOND);
+
+    for (int i = 0; i < 2; i++) {
+        MUTEX_LOCK(pIceAgents[i]->lock);
+        pDiagnostics = pIceAgents[i]->pDataSendingIceCandidatePair->pRtcIceCandidatePairDiagnostics;
+        EXPECT_GE(pDiagnostics->requestsSent, sent[i] + 2) << (i == 0 ? "offerer" : "answerer");
+        EXPECT_GE(pDiagnostics->responsesReceived, answered[i] + 2) << (i == 0 ? "offerer" : "answerer");
+        MUTEX_UNLOCK(pIceAgents[i]->lock);
+    }
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+
+// Consent lost: no authenticated answer on the pair in use for KVS_ICE_CONSENT_EXPIRY fails ICE at the next check
+TEST_F(PeerConnectionFunctionalityTest, consentExpiryFailsIce)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PIceAgent pIceAgent;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+
+    ASSERT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+    pIceAgent = ((PKvsPeerConnection) offerPc)->pIceAgent;
+
+    MUTEX_LOCK(pIceAgent->lock);
+    pIceAgent->lastConsentTime = GETTIME() - KVS_ICE_CONSENT_EXPIRY;
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    for (auto i = 0; i <= 100 && ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]) == 0; i++) {
+        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+
+    // Fails like a closed socket, without a disconnection first
+    EXPECT_TRUE(ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_DISCONNECTED]) == 0);
+    EXPECT_TRUE(ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]) == 1);
+    MUTEX_LOCK(pIceAgent->lock);
+    EXPECT_EQ(STATUS_ICE_CONSENT_EXPIRED, pIceAgent->iceAgentStatus);
+    EXPECT_EQ(ICE_AGENT_STATE_FAILED, pIceAgent->iceAgentState);
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+
+#ifdef ENABLE_DATA_CHANNEL
+// Consent expires on the answerer while the offerer keeps sending data channel messages: the inbound DTLS records do
+// not bring the peer connection back to CONNECTED once consent is lost
+TEST_F(PeerConnectionFunctionalityTest, consentExpiryWithInboundDataChannelMessages)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PRtcDataChannel pDataChannel = NULL;
+    PIceAgent pIceAgent;
+    BYTE message[16];
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    MEMSET(message, 'a', SIZEOF(message));
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createDataChannel(offerPc, (PCHAR) "consent", NULL, &pDataChannel), STATUS_SUCCESS);
+
+    ASSERT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+    THREAD_SLEEP(2 * HUNDREDS_OF_NANOS_IN_A_SECOND);
+
+    // Count only the answerer's state changes from here on
+    EXPECT_EQ(peerConnectionOnConnectionStateChange(offerPc, 0, [](UINT64, RTC_PEER_CONNECTION_STATE) {}), STATUS_SUCCESS);
+    MEMSET(&stateChangeCount, 0x00, SIZEOF(stateChangeCount));
+
+    pIceAgent = ((PKvsPeerConnection) answerPc)->pIceAgent;
+    MUTEX_LOCK(pIceAgent->lock);
+    pIceAgent->lastConsentTime = GETTIME() - KVS_ICE_CONSENT_EXPIRY;
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    for (auto i = 0; i < 80; i++) {
+        dataChannelSend(pDataChannel, FALSE, message, SIZEOF(message));
+        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+
+    EXPECT_EQ(1, ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]));
+    EXPECT_EQ(0, ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_CONNECTED]));
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+#endif
+
 TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersWithDelay)
 {
     RtcConfiguration configuration;
