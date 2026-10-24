@@ -1558,8 +1558,8 @@ TEST_F(DataChannelFunctionalityTest, inbandDataChannel_OnTakenStreamIdWithoutOnD
 // connection, which never waits for an ACK, shows that the swap does reorder unordered messages.
 TEST_F(DataChannelFunctionalityTest, inbandDataChannel_UnorderedSendsOrderedUntilDataChannelAck)
 {
-    // More than half of an SCTP packet, so the two messages never share one packet
-    static const UINT32 MESSAGE_LEN = SCTP_MTU / 2 + 1;
+    // More than half of the largest SCTP packet, which is at most DEFAULT_MTU_SIZE_BYTES, so the two messages never share one packet
+    static const UINT32 MESSAGE_LEN = DEFAULT_MTU_SIZE_BYTES / 2 + 1;
     // DTLS record content type application_data (RFC 6347 section 4.1), which carries SCTP
     static const BYTE DTLS_CONTENT_TYPE_APPLICATION_DATA = 23;
     // Static so the capture-less lambda (converted to a function pointer) can reach them
