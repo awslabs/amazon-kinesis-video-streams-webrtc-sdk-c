@@ -65,6 +65,7 @@ STATUS createIceAgent(PCHAR username, PCHAR password, PIceAgentCallbacks pIceAge
         pIceAgent->iceAgentCallbacks = *pIceAgentCallbacks;
     }
     pIceAgent->stateEndTime = 0;
+    pIceAgent->unusedSocketsDetachTime = INVALID_TIMESTAMP_VALUE;
     pIceAgent->foundationCounter = 0;
     pIceAgent->localNetworkInterfaceCount = ARRAY_SIZE(pIceAgent->localNetworkInterfaces);
     pIceAgent->candidateGatheringEndTime = INVALID_TIMESTAMP_VALUE;
@@ -260,6 +261,12 @@ STATUS freeIceAgent(PIceAgent* ppIceAgent)
     // Join the listener thread first so it is no longer accessing any sockets.
     // freePeerConnection() has normally done this already, in which case this is a no-op.
     CHK_LOG_ERR(iceAgentStopConnectionListener(pIceAgent));
+
+    // Sockets detached after nomination that the state timer did not get to free
+    for (i = 0; i < pIceAgent->unusedSocketCount; i++) {
+        CHK_LOG_ERR(freeSocketConnection(&pIceAgent->unusedSockets[i]));
+    }
+    pIceAgent->unusedSocketCount = 0;
 
     if (pIceAgent->localCandidates != NULL) {
         CHK_STATUS(doubleListGetHeadNode(pIceAgent->localCandidates, &pCurNode));
@@ -1063,8 +1070,10 @@ STATUS iceAgentShutdown(PIceAgent pIceAgent)
         pCurNode = pCurNode->pNext;
 
         if (pLocalCandidate->iceCandidateType != ICE_CANDIDATE_TYPE_RELAYED) {
-            /* close socket so ice doesnt receive any more data */
-            CHK_STATUS(socketConnectionClosed(pLocalCandidate->pSocketConnection));
+            /* close socket so ice doesnt receive any more data. NULL once freed after nomination. */
+            if (pLocalCandidate->pSocketConnection != NULL) {
+                CHK_STATUS(socketConnectionClosed(pLocalCandidate->pSocketConnection));
+            }
         } else {
             CHK_STATUS(turnConnectionShutdown(pLocalCandidate->pTurnConnection, 0));
             turnConnections[turnConnectionCount++] = pLocalCandidate->pTurnConnection;
@@ -1197,8 +1206,11 @@ STATUS iceAgentRestart(PIceAgent pIceAgent, PCHAR localIceUfrag, PCHAR localIceP
     for (i = 0; i < localCandidateCount; ++i) {
         if (pIceAgent->pDataSendingIceCandidatePair == NULL || localCandidates[i] != pIceAgent->pDataSendingIceCandidatePair->local) {
             if (localCandidates[i]->iceCandidateType != ICE_CANDIDATE_TYPE_RELAYED) {
-                CHK_STATUS(connectionListenerRemoveConnection(pIceAgent->pConnectionListener, localCandidates[i]->pSocketConnection));
-                CHK_STATUS(freeSocketConnection(&localCandidates[i]->pSocketConnection));
+                // NULL once freed after nomination
+                if (localCandidates[i]->pSocketConnection != NULL) {
+                    CHK_STATUS(connectionListenerRemoveConnection(pIceAgent->pConnectionListener, localCandidates[i]->pSocketConnection));
+                    CHK_STATUS(freeSocketConnection(&localCandidates[i]->pSocketConnection));
+                }
             } else {
                 CHK_STATUS(freeTurnConnection(&localCandidates[i]->pTurnConnection));
             }
@@ -1217,6 +1229,7 @@ STATUS iceAgentRestart(PIceAgent pIceAgent, PCHAR localIceUfrag, PCHAR localIceP
     ATOMIC_STORE_BOOL(&pIceAgent->candidateGatheringFinished, FALSE);
 
     pIceAgent->stateEndTime = 0;
+    pIceAgent->unusedSocketsDetachTime = INVALID_TIMESTAMP_VALUE;
     pIceAgent->foundationCounter = 0;
     pIceAgent->localNetworkInterfaceCount = ARRAY_SIZE(pIceAgent->localNetworkInterfaces);
     pIceAgent->candidateGatheringEndTime = INVALID_TIMESTAMP_VALUE;
@@ -1670,6 +1683,9 @@ STATUS iceAgentStateTransitionTimerCallback(UINT32 timerId, UINT64 currentTime, 
     // Drive the state machine
     CHK_STATUS(stepIceAgentStateMachine(pIceAgent));
 
+    // Outside the agent lock, which the state machine holds while stepping
+    CHK_LOG_ERR(iceAgentFreeUnusedSockets(pIceAgent));
+
 CleanUp:
 
     CHK_LOG_ERR(retStatus);
@@ -1677,6 +1693,101 @@ CleanUp:
     if (STATUS_FAILED(retStatus)) {
         iceAgentFatalError(pIceAgent, retStatus);
     }
+
+    return retStatus;
+}
+
+/* Detach the sockets of the host and srflx candidates that are not selected and are not the local
+ * candidate of a nominated pair: with aggressive nomination the peer may have selected another
+ * nominated pair and keeps sending on it. Relays are freed by executeReadyIceAgentState once their
+ * allocation is released. Skip if shutdown or restart already owns the candidates.
+ * Called with the agent lock held. */
+static STATUS iceAgentDetachUnusedSockets(PIceAgent pIceAgent)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    PDoubleListNode pCurNode = NULL, pPairNode = NULL;
+    PIceCandidate pIceCandidate = NULL;
+    PIceCandidatePair pIceCandidatePair = NULL;
+    BOOL nominatedPair = FALSE;
+
+    CHK(pIceAgent->iceAgentState == ICE_AGENT_STATE_READY && pIceAgent->pDataSendingIceCandidatePair != NULL &&
+            !ATOMIC_LOAD_BOOL(&pIceAgent->shutdown) && !ATOMIC_LOAD_BOOL(&pIceAgent->restart),
+        retStatus);
+
+    CHK_STATUS(doubleListGetHeadNode(pIceAgent->localCandidates, &pCurNode));
+    while (pCurNode != NULL && pIceAgent->unusedSocketCount < ARRAY_SIZE(pIceAgent->unusedSockets)) {
+        pIceCandidate = (PIceCandidate) pCurNode->data;
+        pCurNode = pCurNode->pNext;
+
+        if (pIceCandidate == pIceAgent->pDataSendingIceCandidatePair->local || pIceCandidate->iceCandidateType == ICE_CANDIDATE_TYPE_RELAYED ||
+            pIceCandidate->pSocketConnection == NULL) {
+            continue;
+        }
+
+        nominatedPair = FALSE;
+        CHK_STATUS(doubleListGetHeadNode(pIceAgent->iceCandidatePairs, &pPairNode));
+        while (pPairNode != NULL && !nominatedPair) {
+            pIceCandidatePair = (PIceCandidatePair) pPairNode->data;
+            pPairNode = pPairNode->pNext;
+            nominatedPair = pIceCandidatePair->local == pIceCandidate && pIceCandidatePair->nominated;
+        }
+
+        if (!nominatedPair) {
+            pIceAgent->unusedSockets[pIceAgent->unusedSocketCount++] = pIceCandidate->pSocketConnection;
+            pIceCandidate->pSocketConnection = NULL;
+        }
+    }
+
+CleanUp:
+
+    return retStatus;
+}
+
+STATUS iceAgentFreeUnusedSockets(PIceAgent pIceAgent)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    PSocketConnection sockets[ARRAY_SIZE(pIceAgent->unusedSockets)];
+    UINT32 count = 0, busyCount = 0, i;
+
+    CHK(pIceAgent != NULL, STATUS_NULL_ARG);
+
+    MUTEX_LOCK(pIceAgent->lock);
+    if (pIceAgent->unusedSocketsDetachTime != INVALID_TIMESTAMP_VALUE && GETTIME() >= pIceAgent->unusedSocketsDetachTime) {
+        pIceAgent->unusedSocketsDetachTime = INVALID_TIMESTAMP_VALUE;
+        CHK_LOG_ERR(iceAgentDetachUnusedSockets(pIceAgent));
+    }
+    count = pIceAgent->unusedSocketCount;
+    MEMCPY(sockets, pIceAgent->unusedSockets, count * SIZEOF(PSocketConnection));
+    pIceAgent->unusedSocketCount = 0;
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    // A send that picked the previous data sending pair may still be using one of these sockets.
+    // Sends that start now use the nominated pair, whose socket is not detached.
+    if (count > 0) {
+        iceAgentWaitForSendsInFlight(pIceAgent);
+    }
+
+    // Not under the agent lock, which a listener callback on the socket may be waiting for.
+    // Once removed, the listener does not pick the socket up again, so it is free to release when
+    // idle; otherwise keep it for the next tick rather than let freeSocketConnection time out.
+    for (i = 0; i < count; i++) {
+        CHK_LOG_ERR(connectionListenerRemoveConnection(pIceAgent->pConnectionListener, sockets[i]));
+        if (ATOMIC_LOAD(&sockets[i]->inUse) == SOCKET_CONNECTION_IN_USE) {
+            sockets[busyCount++] = sockets[i];
+        } else {
+            CHK_LOG_ERR(freeSocketConnection(&sockets[i]));
+        }
+    }
+
+    if (busyCount > 0) {
+        MUTEX_LOCK(pIceAgent->lock);
+        for (i = 0; i < busyCount && pIceAgent->unusedSocketCount < ARRAY_SIZE(pIceAgent->unusedSockets); i++) {
+            pIceAgent->unusedSockets[pIceAgent->unusedSocketCount++] = sockets[i];
+        }
+        MUTEX_UNLOCK(pIceAgent->lock);
+    }
+
+CleanUp:
 
     return retStatus;
 }
@@ -2713,6 +2824,10 @@ STATUS iceAgentReadyStateSetup(PIceAgent pIceAgent)
     /* no state timeout for ready state */
     pIceAgent->stateEndTime = INVALID_TIMESTAMP_VALUE;
 
+    /* Peers may nominate more pairs after this one, so detach the unused sockets a bit later
+     * (iceAgentFreeUnusedSockets). */
+    pIceAgent->unusedSocketsDetachTime = GETTIME() + KVS_ICE_UNUSED_SOCKETS_DETACH_DELAY;
+
     /* shutdown turn allocations that are not needed. Invalidate not selected local ice candidates. */
     DLOGD("Freeing Turn allocations that are not selected. Total turn allocation count %u", pIceAgent->relayCandidateCount);
     CHK_STATUS(doubleListGetHeadNode(pIceAgent->localCandidates, &pCurNode));
@@ -2748,6 +2863,7 @@ CleanUp:
 
     if (locked) {
         MUTEX_UNLOCK(pIceAgent->lock);
+        locked = FALSE;
     }
 
     if (STATUS_FAILED(retStatus)) {
