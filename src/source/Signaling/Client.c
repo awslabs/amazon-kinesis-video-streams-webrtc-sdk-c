@@ -194,7 +194,7 @@ STATUS signalingClientFetchSync(SIGNALING_CLIENT_HANDLE signalingClientHandle)
     SignalingClientInfoInternal signalingClientInfoInternal;
     KvsRetryStrategy createSignalingClientRetryStrategy = {NULL, NULL, KVS_RETRY_STRATEGY_DISABLED};
     INT32 signalingClientCreationMaxRetryCount;
-    UINT64 signalingClientCreationWaitTime;
+    UINT64 signalingClientCreationWaitTime, remaining, step;
     UINT64 startTime = 0;
 
     DLOGI("Signaling Client Fetch Sync");
@@ -239,7 +239,15 @@ STATUS signalingClientFetchSync(SIGNALING_CLIENT_HANDLE signalingClientHandle)
         DLOGV("Attempting to back off for [%lf] milliseconds before creating signaling client again. "
               "Signaling client creation retry count [%u]",
               retStatus, signalingClientCreationWaitTime / 1000.0f, signalingClientCreationMaxRetryCount);
-        THREAD_SLEEP(signalingClientCreationWaitTime);
+        // freeSignalingClient() sets shutdown. Don't sit out the back-off. Count it down, so a clock step does not change it.
+        remaining = signalingClientCreationWaitTime;
+        while (remaining > 0 && !ATOMIC_LOAD_BOOL(&pSignalingClient->shutdown)) {
+            step = MIN(remaining, 100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+            THREAD_SLEEP(step);
+            remaining -= step;
+        }
+        CHK_WARN(!ATOMIC_LOAD_BOOL(&pSignalingClient->shutdown), STATUS_SIGNALING_FREE_IN_PROGRESS,
+                 "signalingClientFetchSync() stopped its back-off: freeSignalingClient() is running on another thread");
         signalingClientCreationMaxRetryCount--;
     }
 

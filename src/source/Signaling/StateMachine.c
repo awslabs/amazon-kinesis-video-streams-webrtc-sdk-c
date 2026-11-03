@@ -352,11 +352,11 @@ CleanUp:
 
 STATUS executeGetTokenSignalingState(UINT64 customData, UINT64 time)
 {
-    UNUSED_PARAM(time);
     ENTERS();
     STATUS retStatus = STATUS_SUCCESS;
     PSignalingClient pSignalingClient = SIGNALING_CLIENT_FROM_CUSTOM_DATA(customData);
     SERVICE_CALL_RESULT serviceCallResult;
+    UINT64 now, remaining, step;
 
     CHK(pSignalingClient != NULL, STATUS_NULL_ARG);
 
@@ -369,7 +369,17 @@ STATUS executeGetTokenSignalingState(UINT64 customData, UINT64 time)
                                                                             SIGNALING_CLIENT_STATE_GET_CREDENTIALS));
     }
 
-    THREAD_SLEEP_UNTIL(time);
+    // freeSignalingClient() sets shutdown. Don't sit out the back-off, and fetch no token:
+    // the state machine stops at its next shutdown check, as for any other state.
+    // Read the clock once, as THREAD_SLEEP_UNTIL does, so a clock step does not change the back-off.
+    now = GETTIME();
+    remaining = time > now ? time - now : 0;
+    while (remaining > 0 && !ATOMIC_LOAD_BOOL(&pSignalingClient->shutdown)) {
+        step = MIN(remaining, 100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+        THREAD_SLEEP(step);
+        remaining -= step;
+    }
+    CHK(!ATOMIC_LOAD_BOOL(&pSignalingClient->shutdown), retStatus);
 
     // Use the credential provider to get the token
     PROFILE_CALL_WITH_START_END_T_OBJ(retStatus = pSignalingClient->pCredentialProvider->getCredentialsFn(pSignalingClient->pCredentialProvider,
