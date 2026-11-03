@@ -996,6 +996,27 @@ TEST_F(SignalingShutdownRaceTest, freeFromThreadWithRecycledReconnectTidIsAccept
     freeStaticCredentialProvider(&pCredentialProvider);
 }
 
+// A free or an abort sets shutdown. The GET_TOKEN state then ends its back-off at once and fetches no token.
+TEST_F(SignalingShutdownRaceTest, getTokenBackoffEndsOnShutdown)
+{
+    ShutdownRaceClientOptions options;
+    PAwsCredentialProvider pCredentialProvider = NULL;
+    PSignalingClient pSignalingClient = NULL;
+    UINT64 start, elapsed;
+
+    ASSERT_EQ(STATUS_SUCCESS, createShutdownRaceClient(mChannelName, mRegion, mCaCertPath, mLogLevel, options, &pCredentialProvider, &pSignalingClient));
+    ATOMIC_STORE_BOOL(&pSignalingClient->shutdown, TRUE);
+
+    start = GETTIME();
+    EXPECT_EQ(STATUS_SUCCESS, executeGetTokenSignalingState((UINT64) pSignalingClient, start + 5 * HUNDREDS_OF_NANOS_IN_A_SECOND));
+    elapsed = GETTIME() - start;
+    EXPECT_LT(elapsed, 1 * HUNDREDS_OF_NANOS_IN_A_SECOND) << "GET_TOKEN slept " << elapsed / HUNDREDS_OF_NANOS_IN_A_MILLISECOND << " ms";
+    EXPECT_EQ((SIZE_T) SERVICE_CALL_RESULT_NOT_SET, ATOMIC_LOAD(&pSignalingClient->result));
+
+    EXPECT_EQ(STATUS_SUCCESS, freeSignaling(&pSignalingClient));
+    freeStaticCredentialProvider(&pCredentialProvider);
+}
+
 } // namespace webrtcclient
 } // namespace video
 } // namespace kinesis
