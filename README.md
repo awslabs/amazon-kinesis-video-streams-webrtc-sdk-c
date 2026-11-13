@@ -884,6 +884,8 @@ Let us look into when each of these could be changed:
 
 Set `iceServersFinal` when every STUN/TURN server is passed at creation and `peerConnectionUpdateIceServers` is never called. Gathering then ends as soon as every candidate resolves instead of waiting for `iceLocalCandidateGatheringTimeout`, which helps non-trickle offers and answers. With the flag set, `peerConnectionUpdateIceServers` returns `STATUS_ICE_SERVERS_FINAL`.
 
+ICE consent freshness checks ([RFC 7675](https://www.rfc-editor.org/rfc/rfc7675)) are on by default. Once ICE connects, a binding request goes out on the selected candidate pair every few seconds. If the remote peer stops answering them for the consent timeout, the peer connection goes to `FAILED` with `STATUS_ICE_CONSENT_EXPIRED`. To turn the checks off, set `disableIceConsentChecks` to `TRUE`.
+
 ### Data channels
 
 `createDataChannel()` takes an optional `RtcDataChannelInit`. Zero the whole structure (`MEMSET`) before setting its fields: `negotiated` is honoured, so a structure left uninitialised can select a negotiated channel, which sends no DCEP `DATA_CHANNEL_OPEN` and so never appears on the remote side.
