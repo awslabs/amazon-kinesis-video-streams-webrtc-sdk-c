@@ -1824,13 +1824,15 @@ STATUS iceAgentConsentTimerCallback(UINT32 timerId, UINT64 currentTime, UINT64 c
     locked = TRUE;
 
     // The peer's answer renews consent both ways; a missed one is not an error, the next check follows. Consent lost,
-    // KVS must stop sending and fails ICE, like a closed socket.
+    // KVS stops sending on the pair (RFC 7675 section 5.1) and fails ICE, like a closed socket.
     pIceCandidatePair = pIceAgent->pDataSendingIceCandidatePair;
     if (pIceCandidatePair != NULL && pIceCandidatePair->state == ICE_CANDIDATE_PAIR_STATE_SUCCEEDED && pIceAgent->pBindingRequest != NULL) {
         if (currentTime >= pIceAgent->lastConsentTime + KVS_ICE_CONSENT_EXPIRY) {
             DLOGW("No answer to consent checks for %" PRIu64 " s, consent expired",
                   (currentTime - pIceAgent->lastConsentTime) / HUNDREDS_OF_NANOS_IN_A_SECOND);
             pIceAgent->iceAgentStatus = STATUS_ICE_CONSENT_EXPIRED;
+            // Sending, keepalives and consent checks all skip a failed pair
+            pIceCandidatePair->state = ICE_CANDIDATE_PAIR_STATE_FAILED;
         } else {
             CHK_STATUS(iceCandidatePairCheckConnection(pIceAgent->pBindingRequest, pIceAgent, pIceCandidatePair));
         }
