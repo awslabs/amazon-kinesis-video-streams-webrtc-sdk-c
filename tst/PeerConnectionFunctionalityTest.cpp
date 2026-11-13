@@ -44,7 +44,7 @@ TEST_F(PeerConnectionFunctionalityTest, consentChecksOnceConnected)
     PRtcPeerConnection offerPc = NULL, answerPc = NULL;
     PIceAgent pIceAgents[2];
     PRtcIceCandidatePairDiagnostics pDiagnostics;
-    UINT64 sent[2], answered[2];
+    UINT64 sent[2], answered[2], consentTime[2];
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
 
@@ -61,6 +61,7 @@ TEST_F(PeerConnectionFunctionalityTest, consentChecksOnceConnected)
         pDiagnostics = pIceAgents[i]->pDataSendingIceCandidatePair->pRtcIceCandidatePairDiagnostics;
         sent[i] = pDiagnostics->requestsSent;
         answered[i] = pDiagnostics->responsesReceived;
+        consentTime[i] = pIceAgents[i]->lastConsentTime;
         MUTEX_UNLOCK(pIceAgents[i]->lock);
     }
 
@@ -71,6 +72,8 @@ TEST_F(PeerConnectionFunctionalityTest, consentChecksOnceConnected)
         pDiagnostics = pIceAgents[i]->pDataSendingIceCandidatePair->pRtcIceCandidatePairDiagnostics;
         EXPECT_GE(pDiagnostics->requestsSent, sent[i] + 2) << (i == 0 ? "offerer" : "answerer");
         EXPECT_GE(pDiagnostics->responsesReceived, answered[i] + 2) << (i == 0 ? "offerer" : "answerer");
+        // The answers renew consent, which would otherwise expire KVS_ICE_CONSENT_EXPIRY after connecting
+        EXPECT_GT(pIceAgents[i]->lastConsentTime, consentTime[i]) << (i == 0 ? "offerer" : "answerer");
         MUTEX_UNLOCK(pIceAgents[i]->lock);
     }
 
@@ -79,6 +82,56 @@ TEST_F(PeerConnectionFunctionalityTest, consentChecksOnceConnected)
 
     freePeerConnection(&offerPc);
     freePeerConnection(&answerPc);
+}
+
+// Consent checks through a TURN relay: the answers renew consent on both peers
+TEST_F(PeerConnectionFunctionalityTest, consentChecksOnceConnectedForcedTurn)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PIceAgent pIceAgents[2];
+    UINT64 consentTime[2];
+
+    ASSERT_EQ(TRUE, mAccessKeyIdSet);
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    configuration.iceTransportPolicy = ICE_TRANSPORT_POLICY_RELAY;
+
+    initializeSignalingClient();
+    getIceServers(&configuration);
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+
+    if (connectTwoPeers(offerPc, answerPc)) {
+        pIceAgents[0] = ((PKvsPeerConnection) offerPc)->pIceAgent;
+        pIceAgents[1] = ((PKvsPeerConnection) answerPc)->pIceAgent;
+
+        for (int i = 0; i < 2; i++) {
+            MUTEX_LOCK(pIceAgents[i]->lock);
+            EXPECT_EQ(ICE_CANDIDATE_TYPE_RELAYED, pIceAgents[i]->pDataSendingIceCandidatePair->local->iceCandidateType);
+            consentTime[i] = pIceAgents[i]->lastConsentTime;
+            MUTEX_UNLOCK(pIceAgents[i]->lock);
+        }
+
+        THREAD_SLEEP(2 * KVS_ICE_CONSENT_CHECK_INTERVAL + 2 * HUNDREDS_OF_NANOS_IN_A_SECOND);
+
+        for (int i = 0; i < 2; i++) {
+            MUTEX_LOCK(pIceAgents[i]->lock);
+            EXPECT_GT(pIceAgents[i]->lastConsentTime, consentTime[i]) << (i == 0 ? "offerer" : "answerer");
+            MUTEX_UNLOCK(pIceAgents[i]->lock);
+        }
+    } else {
+        ADD_FAILURE() << "peers did not connect through TURN";
+    }
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+
+    deinitializeSignalingClient();
 }
 
 // KvsRtcConfiguration.disableIceConsentChecks: no consent checks once connected
