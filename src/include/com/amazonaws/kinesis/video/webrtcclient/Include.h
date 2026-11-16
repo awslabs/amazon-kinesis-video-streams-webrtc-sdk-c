@@ -1548,7 +1548,11 @@ typedef struct {
                                                 //!< peerConnectionUpdateIceServers returns STATUS_ICE_SERVERS_FINAL.
     UINT16 dtlsKeyExchangeGroups[MAX_DTLS_KEY_EXCHANGE_GROUPS]; //!< DTLS_KEY_EXCHANGE_GROUP_* values, most preferred first, ending at the
                                                                 //!< first 0. All 0 (default) keeps the crypto library's groups. Used for
-                                                                //!< the peer connection.
+                                                                //!< the peer connection and stuns: servers. Include
+                                                                //!< DTLS_KEY_EXCHANGE_GROUP_SECP256R1: as the DTLS client, a list without
+                                                                //!< it fails the handshake with ECDSA P-256 certificates, the SDK's default.
+                                                                //!< As the DTLS server, OpenSSL follows the client's order among these
+                                                                //!< groups, and mbedTLS follows this list's order.
 } KvsRtcConfiguration, *PKvsRtcConfiguration;
 
 /**
