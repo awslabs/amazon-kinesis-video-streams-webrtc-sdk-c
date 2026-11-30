@@ -1,0 +1,42 @@
+name: kvs-notify
+
+# The trigger, permissions, environment and secrets belong to this repository. The bounded event
+# parsing and SNS publish implementation is shared from an immutable demos commit.
+on:
+  pull_request_target:
+    types: [opened, ready_for_review, reopened]
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  notify:
+    if: ${{ github.event.repository.fork == false }}
+    environment: kvs-notify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Explicit repository and immutable ref: never check out contributor-controlled PR code.
+      - name: Checkout shared notifier
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: aws-samples/amazon-kinesis-video-streams-demos
+          ref: 60809c245d9274b3d9597c25e158de6cfb2f4e49
+          sparse-checkout: .github/scripts/kvs-notify
+          path: kvs-notify-shared
+          persist-credentials: false
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.KVS_NOTIFY_ROLE_ARN }}
+          aws-region: us-west-2
+          mask-aws-account-id: true
+
+      - name: Publish event
+        env:
+          TOPIC_ARN: ${{ secrets.KVS_NOTIFY_TOPIC_ARN }}
+        run: bash kvs-notify-shared/.github/scripts/kvs-notify/publish-event.sh
