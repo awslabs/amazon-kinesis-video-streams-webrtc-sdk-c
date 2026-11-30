@@ -556,7 +556,7 @@ Functions</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<b>Value:</b><div class="fragment"><div class="line">(<a class="code hl_define" href="#a543e20e46d803e9c626fe6f2863bfc37">TWCC_STATUSVECTOR_IS_2BIT</a>(packetChunk) ? 3u : 1u)</div>
+<b>Value:</b><div class="fragment"><div class="line">(<a class="code hl_define" href="#a543e20e46d803e9c626fe6f2863bfc37">TWCC_STATUSVECTOR_IS_2BIT</a>(packetChunk) ? 2u : 1u)</div>
 </div><!-- fragment -->
 </div>
 </div>
@@ -596,7 +596,7 @@ Functions</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<b>Value:</b><div class="fragment"><div class="line">    (((packetChunk) &gt;&gt; (14u - ((i) + 1) * <a class="code hl_define" href="#a89b552478196a161443c9c9a199b7096">TWCC_STATUSVECTOR_SSIZE</a>(packetChunk))) &amp; <a class="code hl_define" href="#a52911adfa831297765397816d19a82b4">TWCC_STATUSVECTOR_SMASK</a>(packetChunk))</div>
+<b>Value:</b><div class="fragment"><div class="line">    (((packetChunk) &gt;&gt; (14u - (i) * <a class="code hl_define" href="#a89b552478196a161443c9c9a199b7096">TWCC_STATUSVECTOR_SSIZE</a>(packetChunk))) &amp; <a class="code hl_define" href="#a52911adfa831297765397816d19a82b4">TWCC_STATUSVECTOR_SMASK</a>(packetChunk))</div>
 <div class="ttc" id="aRtcp_8h_html_a52911adfa831297765397816d19a82b4"><div class="ttname"><a href="#a52911adfa831297765397816d19a82b4">TWCC_STATUSVECTOR_SMASK</a></div><div class="ttdeci">#define TWCC_STATUSVECTOR_SMASK(packetChunk)</div><div class="ttdef"><b>Definition</b> Rtcp.h:88</div></div>
 <div class="ttc" id="aRtcp_8h_html_a89b552478196a161443c9c9a199b7096"><div class="ttname"><a href="#a89b552478196a161443c9c9a199b7096">TWCC_STATUSVECTOR_SSIZE</a></div><div class="ttdeci">#define TWCC_STATUSVECTOR_SSIZE(packetChunk)</div><div class="ttdef"><b>Definition</b> Rtcp.h:87</div></div>
 </div><!-- fragment -->
