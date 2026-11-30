@@ -28,9 +28,11 @@ jobs:
       contents: read
     secrets: inherit
 
+  # One job per target, each building every configuration in turn, so a run
+  # pulls the container image 4 times instead of once per configuration.
   linux-cross-compilation:
     needs: ecr-login
-    timeout-minutes: 15
+    timeout-minutes: 45
 
     strategy:
       matrix:
@@ -64,24 +66,6 @@ jobs:
             cmake_flags: -DBUILD_OPENSSL_PLATFORM=linux-aarch64 -DBUILD_LIBSRTP_HOST_PLATFORM=x86_64-unknown-linux-gnu -DBUILD_LIBSRTP_DESTINATION_PLATFORM=arm-unknown-linux-uclibcgnueabi
             file-expected-output: "ELF 64-bit LSB pie executable, ARM"
 
-        build-type:
-          - name: Shared
-            cmake_flags: -DBUILD_STATIC_LIBS=OFF
-          - name: Static
-            cmake_flags: -DBUILD_STATIC_LIBS=ON
-
-        crypto:
-          - name: OpenSSL
-            cmake_flags: -DUSE_OPENSSL=ON -DUSE_MBEDTLS=OFF
-          - name: MbedTLS
-            cmake_flags: -DUSE_OPENSSL=OFF -DUSE_MBEDTLS=ON
-
-        threadpool:
-          - name: Threadpool On
-            cmake_flags: -DENABLE_KVS_THREADPOOL=ON
-          - name: Threadpool Off
-            cmake_flags: -DENABLE_KVS_THREADPOOL=OFF
-
       fail-fast: false
 
     runs-on: ubuntu-latest
@@ -90,7 +74,7 @@ jobs:
       # Authenticated pull; see ecr-public-login.yml.
       credentials: ${{ fromJSON(needs.ecr-login.outputs.attempt == github.run_attempt && needs.ecr-login.outputs.credentials || '{}') }}
 
-    name: ${{ matrix.compiler.name }}, ${{ matrix.build-type.name }}, ${{ matrix.crypto.name }}, ${{ matrix.threadpool.name }}
+    name: ${{ matrix.compiler.name }}
 
     steps:
       - name: Checkout repository
@@ -101,35 +85,63 @@ jobs:
           apt-get update
           apt-get install -y build-essential cmake git pkg-config file ${{ matrix.compiler.install }}
 
-      - name: Configure and build ${{ matrix.compiler.name }}, ${{ matrix.build-type.name }}, ${{ matrix.crypto.name }}, ${{ matrix.threadpool.name }}
+      - name: Build and check every configuration
         run: |
           export CC=${{ matrix.compiler.cc }}
           export CXX=${{ matrix.compiler.cxx }}
           echo "Using $CC and $CXX"
-          
-          mkdir -p build
-          cd build
-          
-          cmake .. -DBUILD_TEST=ON \
-            -DENABLE_AWS_SDK_IN_TESTS=OFF \
-            -DPARALLEL_BUILD=ON \
-            ${{ matrix.build-type.cmake_flags }} \
-            ${{ matrix.crypto.cmake_flags }} \
-            ${{ matrix.compiler.cmake_flags }} \
-            ${{ matrix.threadpool.cmake_flags }}
-          make -j$(sysctl -n hw.ncpu)
-        shell: bash
 
-      - name: Check test file is compiled correctly
-        run: |
-          cd build
-          
-          file ./tst/webrtc_client_test
-          file ./samples/kvsWebrtcClientMaster
-          
-          readelf -a ./tst/webrtc_client_test
-          readelf -a ./samples/kvsWebrtcClientMaster
-          
-          file ./tst/webrtc_client_test | grep "${{ matrix.compiler.file-expected-output }}"
-          file ./samples/kvsWebrtcClientMaster | grep "${{ matrix.compiler.file-expected-output }}"
+          declare -A BUILD_TYPE_FLAGS=([Shared]="-DBUILD_STATIC_LIBS=OFF" [Static]="-DBUILD_STATIC_LIBS=ON")
+          declare -A CRYPTO_FLAGS=([OpenSSL]="-DUSE_OPENSSL=ON -DUSE_MBEDTLS=OFF" [MbedTLS]="-DUSE_OPENSSL=OFF -DUSE_MBEDTLS=ON")
+          declare -A THREADPOOL_FLAGS=([On]="-DENABLE_KVS_THREADPOOL=ON" [Off]="-DENABLE_KVS_THREADPOOL=OFF")
+
+          failed=()
+          for build_type in Shared Static; do
+            for crypto in OpenSSL MbedTLS; do
+              # The thread pool option changes only the SDK, so the second
+              # thread pool build reuses the dependencies in ./open-source.
+              rm -rf open-source
+              for threadpool in On Off; do
+                name="$build_type, $crypto, Threadpool $threadpool"
+                echo "::group::$name"
+                set +e
+                (
+                  set -e
+                  rm -rf build
+                  mkdir build
+                  cd build
+
+                  cmake .. -DBUILD_TEST=ON \
+                    -DENABLE_AWS_SDK_IN_TESTS=OFF \
+                    -DPARALLEL_BUILD=ON \
+                    ${BUILD_TYPE_FLAGS[$build_type]} \
+                    ${CRYPTO_FLAGS[$crypto]} \
+                    ${{ matrix.compiler.cmake_flags }} \
+                    ${THREADPOOL_FLAGS[$threadpool]}
+                  make -j"$(nproc)"
+
+                  file ./tst/webrtc_client_test
+                  file ./samples/kvsWebrtcClientMaster
+
+                  readelf -a ./tst/webrtc_client_test
+                  readelf -a ./samples/kvsWebrtcClientMaster
+
+                  file ./tst/webrtc_client_test | grep "${{ matrix.compiler.file-expected-output }}"
+                  file ./samples/kvsWebrtcClientMaster | grep "${{ matrix.compiler.file-expected-output }}"
+                )
+                status=$?
+                set -e
+                echo "::endgroup::"
+                if [[ $status -ne 0 ]]; then
+                  echo "::error::${{ matrix.compiler.name }}, $name: build or binary check failed"
+                  failed+=("$name")
+                fi
+              done
+            done
+          done
+
+          if [[ ${#failed[@]} -ne 0 ]]; then
+            printf 'Failed: %s\n' "${failed[@]}"
+            exit 1
+          fi
         shell: bash
