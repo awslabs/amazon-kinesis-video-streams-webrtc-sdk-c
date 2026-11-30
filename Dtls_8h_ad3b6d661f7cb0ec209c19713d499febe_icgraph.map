@@ -1,111 +1,111 @@
 <map id="dtlsSessionPutApplicationData" name="dtlsSessionPutApplicationData">
-<area shape="rect" id="Node000001" title=" " alt="" coords="2300,484,2521,512"/>
-<area shape="rect" id="Node000002" href="$PeerConnection_8c.html#a3ffd70ea53a68b15cd6a9c475e4b7d37" title=" " alt="" coords="2032,457,2252,485"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="2282,486,2253,485,2253,479,2288,485"/>
-<area shape="rect" id="Node000003" href="$SocketConnection_8c.html#abbba4e0cf8c625191e47489fca04d9b7" title=" " alt="" coords="2042,509,2242,537"/>
-<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="2282,510,2243,516,2242,511,2287,509"/>
-<area shape="rect" id="Node000004" href="$IceUtils_8c.html#abffd2f385a91e5840b12912df46777d4" title=" " alt="" coords="1851,509,1984,537"/>
-<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="2024,524,1985,526,1984,521,2030,523"/>
-<area shape="rect" id="Node000005" href="$IceAgent_8c.html#a23515725a875e5a1b44e90f2b36f2dd2" title=" " alt="" coords="1635,184,1787,212"/>
-<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="1896,495,1720,214,1722,210,1902,496"/>
-<area shape="rect" id="Node000016" href="$IceUtils_8c.html#a163008ed55dd5e46e25737a89d5beabb" title=" " alt="" coords="1624,483,1798,510"/>
-<area shape="poly" id="edge18_Node000004_Node000016" title=" " alt="" coords="1833,513,1798,510,1798,505,1838,512"/>
-<area shape="rect" id="Node000053" href="$TurnConnection_8c.html#a0d996d98abef81b2f6c54be480ef7ea1" title=" " alt="" coords="1619,535,1803,562"/>
-<area shape="poly" id="edge58_Node000004_Node000053" title=" " alt="" coords="1847,541,1803,549,1802,544,1852,539"/>
-<area shape="rect" id="Node000006" href="$PeerConnection_8c.html#a8623356d515aabe66d493018cc61c1f3" title=" " alt="" coords="499,285,667,313"/>
-<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="1681,219,1631,252,1572,276,1447,304,1318,322,1188,332,1062,335,944,333,836,328,668,313,667,307,836,322,944,328,1062,330,1188,326,1317,317,1446,299,1571,271,1628,248,1676,222"/>
-<area shape="rect" id="Node000008" href="$Retransmitter_8c.html#a117dafbb1f1b86ced15a1fcfc49713fa" title=" " alt="" coords="1087,233,1246,261"/>
-<area shape="poly" id="edge7_Node000005_Node000008" title=" " alt="" coords="1617,203,1486,213,1336,226,1247,237,1245,232,1336,221,1485,208,1622,201"/>
-<area shape="rect" id="Node000011" href="$PeerConnection_8c.html#a4afea8c5d470548d2889fb8d3218ba0f" title=" " alt="" coords="1378,29,1530,57"/>
-<area shape="poly" id="edge11_Node000005_Node000011" title=" " alt="" coords="1686,171,1637,121,1605,95,1570,72,1531,57,1530,52,1573,67,1608,90,1641,117,1691,172"/>
-<area shape="rect" id="Node000013" href="$group__PublicMemberFunctions.html#ga698a849d76431e464b43cf51413d658d" title="Send a Picture Loss Indication (PLI) to ask the remote sender for a new keyframe." alt="" coords="1354,81,1554,109"/>
-<area shape="poly" id="edge14_Node000005_Node000013" title=" " alt="" coords="1673,175,1626,150,1570,124,1532,112,1531,107,1572,119,1628,145,1678,175"/>
-<area shape="rect" id="Node000014" href="$group__PublicMemberFunctions.html#ga40c7caf6325f426d82030beec50cc86e" title="Packetizes and sends media via the configuration specified by the RtcRtpTransceiver." alt="" coords="1406,133,1501,161"/>
-<area shape="poly" id="edge15_Node000005_Node000014" title=" " alt="" coords="1620,181,1502,159,1501,154,1625,180"/>
-<area shape="rect" id="Node000015" href="$Rtp_8c.html#a6f38cb81e122dec46ea50feb5edb652a" title=" " alt="" coords="1394,235,1513,262"/>
-<area shape="poly" id="edge16_Node000005_Node000015" title=" " alt="" coords="1620,216,1514,239,1512,234,1625,214"/>
-<area shape="rect" id="Node000007" href="$group__PublicMemberFunctions.html#gada972c66438c7e7c82e1db0cfe2b2640" title="Initialize a RtcPeerConnection with the provided Configuration." alt="" coords="239,260,403,288"/>
-<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="481,291,405,284,403,279,486,288"/>
-<area shape="rect" id="Node000009" href="$Rtcp_8c.html#aaaf444db910596fed5abe9a8518b68f1" title=" " alt="" coords="816,233,925,261"/>
-<area shape="poly" id="edge8_Node000008_Node000009" title=" " alt="" coords="1069,248,926,250,925,245,1074,246"/>
-<area shape="rect" id="Node000010" href="$PeerConnection_8c.html#a76ad72a51a47dae5e9f43873f36aa34a" title=" " alt="" coords="518,233,649,261"/>
-<area shape="poly" id="edge9_Node000009_Node000010" title=" " alt="" coords="799,248,650,250,649,245,803,246"/>
-<area shape="poly" id="edge10_Node000010_Node000007" title=" " alt="" coords="500,257,405,268,402,263,504,254"/>
-<area shape="poly" id="edge13_Node000011_Node000011" title=" " alt="" coords="1496,14,1483,10,1454,8,1427,10,1412,15,1408,20,1415,29,1410,28,1403,20,1408,11,1426,5,1454,3,1484,5,1502,14"/>
-<area shape="rect" id="Node000012" href="$group__PublicMemberFunctions.html#ga5b89dc2e301e35f30330c57bc1361dcb" title="Create a new RtcRtpTransceiver and add it to the set of transceivers." alt="" coords="1107,29,1226,57"/>
-<area shape="poly" id="edge12_Node000011_Node000012" title=" " alt="" coords="1359,44,1227,46,1226,41,1364,42"/>
-<area shape="poly" id="edge17_Node000015_Node000008" title=" " alt="" coords="1376,249,1246,250,1245,245,1381,247"/>
-<area shape="rect" id="Node000017" href="$TurnConnection_8c.html#ad50e5f6b533c62c8b5297a6bf3615f29" title=" " alt="" coords="1069,509,1264,537"/>
-<area shape="poly" id="edge19_Node000016_Node000017" title=" " alt="" coords="1644,515,1620,526,1597,539,1572,550,1526,558,1479,562,1385,562,1299,553,1229,540,1229,535,1300,547,1386,556,1479,557,1525,553,1571,545,1595,534,1618,521,1638,516"/>
-<area shape="rect" id="Node000021" href="$TurnConnectionStateMachine_8c.html#a5b2eedee33db4144771d00b2dd6a9731" title=" " alt="" coords="1354,713,1553,741"/>
-<area shape="poly" id="edge23_Node000016_Node000021" title=" " alt="" coords="1626,518,1621,525,1606,546,1599,568,1599,612,1600,635,1598,658,1590,680,1573,702,1554,716,1552,711,1569,699,1586,678,1593,657,1595,635,1593,613,1593,567,1601,544,1617,521,1621,521"/>
-<area shape="rect" id="Node000022" href="$TurnConnectionStateMachine_8c.html#aaf58bb70347bbbac288dc7ef68e2b06a" title=" " alt="" coords="1360,336,1548,364"/>
-<area shape="poly" id="edge24_Node000016_Node000022" title=" " alt="" coords="1686,471,1636,424,1605,399,1570,378,1544,367,1544,362,1573,373,1608,394,1640,420,1691,472"/>
-<area shape="rect" id="Node000023" href="$TurnConnectionStateMachine_8c.html#a76754fb751b1533ba3789bc800d679ea" title=" " alt="" coords="1356,388,1552,432"/>
-<area shape="poly" id="edge25_Node000016_Node000023" title=" " alt="" coords="1657,477,1570,447,1535,435,1535,430,1572,442,1662,477"/>
-<area shape="rect" id="Node000024" href="$NatBehaviorDiscovery_8c.html#a89054697a9e46dac0a358733b9da16d6" title=" " alt="" coords="1393,456,1514,484"/>
-<area shape="poly" id="edge26_Node000016_Node000024" title=" " alt="" coords="1606,486,1515,479,1515,473,1612,486"/>
-<area shape="rect" id="Node000028" href="$IceAgent_8c.html#aff64bc1649d0c5e3390f6ad14eb9aa1e" title=" " alt="" coords="1363,661,1544,689"/>
-<area shape="poly" id="edge31_Node000016_Node000028" title=" " alt="" coords="1631,516,1621,525,1605,541,1596,557,1588,574,1573,593,1526,633,1481,663,1478,658,1523,629,1569,589,1583,571,1591,554,1601,538,1618,521,1626,518"/>
-<area shape="rect" id="Node000052" href="$TurnConnection_8c.html#a46459e6ac66501521c9160b1fcdf6d84" title=" " alt="" coords="1336,508,1571,536"/>
-<area shape="poly" id="edge56_Node000016_Node000052" title=" " alt="" coords="1606,507,1572,513,1571,508,1611,506"/>
-<area shape="rect" id="Node000018" href="$TurnConnectionStateMachine_8c.html#a3a4bf18f3e297368e56db4694cd845bc" title=" " alt="" coords="763,561,978,589"/>
-<area shape="poly" id="edge20_Node000017_Node000018" title=" " alt="" coords="1066,541,954,563,953,558,1071,539"/>
-<area shape="rect" id="Node000019" href="$TurnConnectionStateMachine_8c.html#adf4fe21ee4ee8268ea52bb33720b1a9d" title=" " alt="" coords="763,441,978,486"/>
-<area shape="poly" id="edge21_Node000017_Node000019" title=" " alt="" coords="1077,506,978,488,978,482,1082,505"/>
-<area shape="rect" id="Node000020" href="$TurnConnectionStateMachine_8c.html#ae44804165fc638565b909acf855d4c0d" title=" " alt="" coords="783,509,958,537"/>
-<area shape="poly" id="edge22_Node000017_Node000020" title=" " alt="" coords="1050,524,959,526,958,521,1056,522"/>
-<area shape="rect" id="Node000025" href="$NatBehaviorDiscovery_8c.html#aad9e4ff5cbbeb8434e964c1c2261ba29" title=" " alt="" coords="1061,393,1272,421"/>
-<area shape="poly" id="edge27_Node000024_Node000025" title=" " alt="" coords="1375,454,1335,447,1233,424,1232,419,1337,442,1380,453"/>
-<area shape="rect" id="Node000027" href="$NatBehaviorDiscovery_8c.html#ae0660c04b221fc0309bb4771f7f0a322" title=" " alt="" coords="1060,453,1273,481"/>
-<area shape="poly" id="edge29_Node000024_Node000027" title=" " alt="" coords="1375,470,1274,471,1273,466,1380,469"/>
-<area shape="rect" id="Node000026" href="$group__PublicMemberFunctions.html#ga6c4139787f87c307c2033b51d65284ce" title="Use the process described in https://tools.ietf.org/html/rfc5780#section&#45;4.3 to discover NAT behavior..." alt="" coords="792,389,949,417"/>
-<area shape="poly" id="edge28_Node000025_Node000026" title=" " alt="" coords="1043,406,950,407,949,402,1048,405"/>
-<area shape="poly" id="edge30_Node000027_Node000026" title=" " alt="" coords="1087,450,996,431,945,420,944,415,997,426,1092,449"/>
-<area shape="rect" id="Node000029" href="$IceAgent_8c.html#a6c1328530aa9bf24d4e8869be7334567" title=" " alt="" coords="1098,791,1234,818"/>
-<area shape="poly" id="edge32_Node000028_Node000029" title=" " alt="" coords="1357,693,1337,704,1313,721,1290,741,1198,793,1196,788,1286,737,1310,717,1335,699,1352,695"/>
-<area shape="rect" id="Node000041" href="$IceAgent_8c.html#ac48af5043d440642380951b2523240ed" title=" " alt="" coords="1060,613,1273,658"/>
-<area shape="poly" id="edge42_Node000028_Node000041" title=" " alt="" coords="1345,661,1273,653,1273,647,1350,660"/>
-<area shape="rect" id="Node000044" href="$IceAgent_8c.html#a583c41d4f3e61dc23128f306f586d089" title=" " alt="" coords="1064,918,1269,963"/>
-<area shape="poly" id="edge45_Node000028_Node000044" title=" " alt="" coords="1351,691,1338,704,1324,718,1316,733,1310,762,1306,795,1300,813,1290,831,1247,881,1201,920,1199,915,1243,878,1286,828,1295,810,1301,794,1305,761,1311,731,1320,715,1334,700,1347,694"/>
-<area shape="rect" id="Node000046" href="$IceAgent_8c.html#a228ea3ea73e56869cb9aa236668d209b" title=" " alt="" coords="1045,700,1288,728"/>
-<area shape="poly" id="edge48_Node000028_Node000046" title=" " alt="" coords="1345,690,1275,702,1274,697,1350,689"/>
-<area shape="rect" id="Node000030" href="$IceAgent_8c.html#a97079f5f6e61ff478f94f9934af5eec0" title=" " alt="" coords="789,867,952,894"/>
-<area shape="poly" id="edge33_Node000029_Node000030" title=" " alt="" coords="1097,822,928,869,927,863,1092,823"/>
-<area shape="rect" id="Node000031" href="$IceAgent_8c.html#a404897a5797a45ca76444ee244c5b760" title=" " alt="" coords="486,835,681,862"/>
-<area shape="poly" id="edge34_Node000030_Node000031" title=" " alt="" coords="771,870,681,862,681,857,776,869"/>
-<area shape="rect" id="Node000035" href="$IceAgent_8c.html#a0a39b316e5aff662b257648e97e53146" title=" " alt="" coords="486,887,680,914"/>
-<area shape="poly" id="edge38_Node000030_Node000035" title=" " alt="" coords="770,888,681,896,680,891,776,887"/>
-<area shape="rect" id="Node000036" href="$IceAgent_8c.html#ac6d7992fc8ddf1009332e5f72ec42cff" title=" " alt="" coords="475,939,691,966"/>
-<area shape="poly" id="edge40_Node000030_Node000036" title=" " alt="" coords="804,898,697,928,647,941,646,935,696,923,798,899"/>
-<area shape="rect" id="Node000032" href="$IceAgent_8c.html#a89dd4cb4f8c55e2d376df8c33f300e80" title=" " alt="" coords="234,887,408,914"/>
-<area shape="poly" id="edge35_Node000031_Node000032" title=" " alt="" coords="492,867,395,889,394,883,497,865"/>
-<area shape="rect" id="Node000033" href="$group__PublicMemberFunctions.html#ga060e71a4e33e0b7a8087317d4839fa8a" title="Instructs the RtcPeerConnection to apply the supplied RtcSessionDescriptionInit as the local descript..." alt="" coords="14,861,163,889"/>
-<area shape="poly" id="edge36_Node000032_Node000033" title=" " alt="" coords="217,891,164,886,163,881,222,888"/>
-<area shape="rect" id="Node000034" href="$group__PublicMemberFunctions.html#ga4378f3c6aec4d69c647c46852bdfe6ed" title="Instructs the RtcPeerConnection to apply the supplied RtcSessionDescriptionInit as the remote descrip..." alt="" coords="5,913,172,941"/>
-<area shape="poly" id="edge37_Node000032_Node000034" title=" " alt="" coords="217,913,173,920,171,915,221,911"/>
-<area shape="poly" id="edge39_Node000035_Node000032" title=" " alt="" coords="468,901,408,903,408,898,473,900"/>
-<area shape="rect" id="Node000037" href="$IceAgent_8c.html#a280d0eaca18dc63b38f215030511a500" title=" " alt="" coords="220,939,422,966"/>
-<area shape="poly" id="edge41_Node000036_Node000037" title=" " alt="" coords="457,953,423,955,422,950,462,952"/>
-<area shape="rect" id="Node000042" href="$IceAgent_8c.html#aad8b693b79de0b9b57770fb4efe64ee4" title=" " alt="" coords="474,628,692,656"/>
-<area shape="poly" id="edge43_Node000041_Node000042" title=" " alt="" coords="1042,638,693,643,692,638,1047,635"/>
-<area shape="rect" id="Node000043" href="$IceAgentStateMachine_8c.html#ae73bb89e7e9f087dd2ccfa8cf1f1833a" title=" " alt="" coords="222,620,420,664"/>
-<area shape="poly" id="edge44_Node000042_Node000043" title=" " alt="" coords="456,643,421,644,419,639,461,641"/>
-<area shape="rect" id="Node000045" href="$IceAgent_8c.html#a29472fae79b73dc335a310925493391c" title=" " alt="" coords="470,990,696,1035"/>
-<area shape="poly" id="edge46_Node000044_Node000045" title=" " alt="" coords="1051,955,697,1001,696,996,1046,955"/>
-<area shape="poly" id="edge47_Node000045_Node000032" title=" " alt="" coords="476,982,468,980,453,967,444,954,435,941,421,929,395,918,395,912,423,925,439,938,448,951,457,963,472,976,482,983"/>
-<area shape="rect" id="Node000047" href="$IceAgent_8c.html#abd88ad7fca15a1a8d90ea9d3a0f2fc58" title=" " alt="" coords="766,766,975,811"/>
-<area shape="poly" id="edge49_Node000046_Node000047" title=" " alt="" coords="1091,733,963,768,961,763,1096,731"/>
-<area shape="rect" id="Node000050" href="$IceAgent_8c.html#a8d27fda8700cdd91fecfee4339b2f0e0" title=" " alt="" coords="758,663,983,690"/>
-<area shape="poly" id="edge52_Node000046_Node000050" title=" " alt="" coords="1034,698,984,693,983,688,1039,697"/>
-<area shape="rect" id="Node000051" href="$IceAgent_8c.html#a38eadbaca4b318947eb9d9397107493d" title=" " alt="" coords="744,715,997,742"/>
-<area shape="poly" id="edge54_Node000046_Node000051" title=" " alt="" coords="1026,721,998,725,997,720,1031,720"/>
-<area shape="rect" id="Node000048" href="$IceAgentStateMachine_8c.html#a6d1c63854bb87950e837be2cdb6793d3" title=" " alt="" coords="481,766,685,811"/>
-<area shape="poly" id="edge50_Node000047_Node000048" title=" " alt="" coords="749,789,686,791,686,786,754,788"/>
-<area shape="rect" id="Node000049" href="$IceAgentStateMachine_8c.html#a5431027d18e1397eb1dfc8953099dbf6" title=" " alt="" coords="480,697,686,742"/>
-<area shape="poly" id="edge51_Node000047_Node000049" title=" " alt="" coords="757,762,679,745,679,739,763,762"/>
-<area shape="poly" id="edge53_Node000050_Node000042" title=" " alt="" coords="740,662,693,658,692,652,745,660"/>
-<area shape="poly" id="edge55_Node000051_Node000049" title=" " alt="" coords="726,724,687,725,686,720,732,723"/>
-<area shape="poly" id="edge57_Node000052_Node000017" title=" " alt="" coords="1318,523,1265,525,1264,520,1323,522"/>
-<area shape="poly" id="edge59_Node000053_Node000004" title=" " alt="" coords="1778,529,1853,522,1848,523,1779,534"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="2793,432,3013,460"/>
+<area shape="rect" id="Node000002" href="$PeerConnection_8c.html#a3ffd70ea53a68b15cd6a9c475e4b7d37" title=" " alt="" coords="2525,405,2745,433"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="2775,433,2745,433,2745,427,2780,433"/>
+<area shape="rect" id="Node000003" href="$SocketConnection_8c.html#abbba4e0cf8c625191e47489fca04d9b7" title=" " alt="" coords="2535,457,2734,485"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="2775,458,2736,464,2735,459,2780,457"/>
+<area shape="rect" id="Node000004" href="$IceUtils_8c.html#abffd2f385a91e5840b12912df46777d4" title=" " alt="" coords="2343,457,2477,485"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="2517,471,2478,474,2477,469,2522,471"/>
+<area shape="rect" id="Node000005" href="$IceAgent_8c.html#a23515725a875e5a1b44e90f2b36f2dd2" title=" " alt="" coords="2128,132,2280,160"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="2389,443,2213,162,2215,158,2394,445"/>
+<area shape="rect" id="Node000015" href="$IceUtils_8c.html#a163008ed55dd5e46e25737a89d5beabb" title=" " alt="" coords="2117,431,2290,458"/>
+<area shape="poly" id="edge17_Node000004_Node000015" title=" " alt="" coords="2325,461,2291,458,2291,453,2331,460"/>
+<area shape="rect" id="Node000051" href="$TurnConnection_8c.html#a0d996d98abef81b2f6c54be480ef7ea1" title=" " alt="" coords="2112,483,2295,510"/>
+<area shape="poly" id="edge58_Node000004_Node000051" title=" " alt="" coords="2339,488,2296,497,2295,492,2344,488"/>
+<area shape="rect" id="Node000006" href="$PeerConnection_8c.html#a8623356d515aabe66d493018cc61c1f3" title=" " alt="" coords="997,56,1165,84"/>
+<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="2155,125,2112,111,2063,98,1938,78,1809,65,1680,57,1556,54,1332,57,1166,66,1164,60,1331,51,1556,48,1681,52,1809,59,1939,73,2065,93,2114,106,2161,125"/>
+<area shape="rect" id="Node000008" href="$Retransmitter_8c.html#a117dafbb1f1b86ced15a1fcfc49713fa" title=" " alt="" coords="1580,108,1738,136"/>
+<area shape="poly" id="edge7_Node000005_Node000008" title=" " alt="" coords="2109,150,1978,154,1828,148,1739,138,1738,133,1829,143,1978,148,2115,149"/>
+<area shape="rect" id="Node000011" href="$PeerConnection_8c.html#a4afea8c5d470548d2889fb8d3218ba0f" title=" " alt="" coords="1870,232,2022,260"/>
+<area shape="poly" id="edge11_Node000005_Node000011" title=" " alt="" coords="2154,165,1985,234,1984,229,2150,167"/>
+<area shape="rect" id="Node000013" href="$group__PublicMemberFunctions.html#ga40c7caf6325f426d82030beec50cc86e" title="Packetizes and sends media via the configuration specified by the RtcRtpTransceiver." alt="" coords="1899,5,1994,33"/>
+<area shape="poly" id="edge14_Node000005_Node000013" title=" " alt="" coords="2171,122,2123,88,2063,54,2028,40,1994,31,1994,26,2030,35,2065,49,2126,83,2176,122"/>
+<area shape="rect" id="Node000014" href="$Rtp_8c.html#a6f38cb81e122dec46ea50feb5edb652a" title=" " alt="" coords="1887,107,2006,134"/>
+<area shape="poly" id="edge15_Node000005_Node000014" title=" " alt="" coords="2109,137,2006,129,2006,124,2115,136"/>
+<area shape="rect" id="Node000007" href="$group__PublicMemberFunctions.html#gada972c66438c7e7c82e1db0cfe2b2640" title="Initialize a RtcPeerConnection with the provided Configuration." alt="" coords="729,83,894,110"/>
+<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="979,81,895,91,893,86,983,78"/>
+<area shape="rect" id="Node000009" href="$Rtcp_8c.html#aaaf444db910596fed5abe9a8518b68f1" title=" " alt="" coords="1309,108,1417,136"/>
+<area shape="poly" id="edge8_Node000008_Node000009" title=" " alt="" coords="1562,123,1419,124,1417,119,1567,121"/>
+<area shape="rect" id="Node000010" href="$PeerConnection_8c.html#a76ad72a51a47dae5e9f43873f36aa34a" title=" " alt="" coords="1015,108,1146,136"/>
+<area shape="poly" id="edge9_Node000009_Node000010" title=" " alt="" coords="1291,123,1148,124,1146,119,1296,121"/>
+<area shape="poly" id="edge10_Node000010_Node000007" title=" " alt="" coords="997,115,895,107,894,102,1002,113"/>
+<area shape="poly" id="edge13_Node000011_Node000011" title=" " alt="" coords="1989,217,1975,213,1946,211,1919,213,1904,217,1901,223,1907,232,1902,231,1895,223,1901,213,1918,207,1946,205,1976,208,1994,217"/>
+<area shape="rect" id="Node000012" href="$group__PublicMemberFunctions.html#ga5b89dc2e301e35f30330c57bc1361dcb" title="Create a new RtcRtpTransceiver and add it to the set of transceivers." alt="" coords="1599,232,1719,260"/>
+<area shape="poly" id="edge12_Node000011_Node000012" title=" " alt="" coords="1852,246,1720,248,1719,243,1857,245"/>
+<area shape="poly" id="edge16_Node000014_Node000008" title=" " alt="" coords="1869,121,1739,124,1738,119,1874,120"/>
+<area shape="rect" id="Node000016" href="$TurnConnection_8c.html#ad50e5f6b533c62c8b5297a6bf3615f29" title=" " alt="" coords="1561,456,1757,484"/>
+<area shape="poly" id="edge18_Node000015_Node000016" title=" " alt="" coords="2136,463,2113,474,2090,487,2065,498,2019,506,1971,510,1877,509,1790,500,1720,487,1720,482,1791,494,1877,504,1971,505,2018,501,2063,493,2087,482,2111,469,2131,464"/>
+<area shape="rect" id="Node000020" href="$TurnConnectionStateMachine_8c.html#a5b2eedee33db4144771d00b2dd6a9731" title=" " alt="" coords="1847,659,2046,686"/>
+<area shape="poly" id="edge22_Node000015_Node000020" title=" " alt="" coords="2119,466,2114,473,2099,494,2092,515,2091,559,2091,604,2083,626,2066,648,2047,661,2045,656,2062,644,2078,623,2085,603,2086,559,2086,514,2094,492,2110,469,2114,468"/>
+<area shape="rect" id="Node000021" href="$TurnConnectionStateMachine_8c.html#aaf58bb70347bbbac288dc7ef68e2b06a" title=" " alt="" coords="1852,284,2040,312"/>
+<area shape="poly" id="edge23_Node000015_Node000021" title=" " alt="" coords="2178,418,2129,372,2097,347,2063,326,2036,315,2036,310,2065,321,2100,342,2133,368,2183,420"/>
+<area shape="rect" id="Node000022" href="$TurnConnectionStateMachine_8c.html#a76754fb751b1533ba3789bc800d679ea" title=" " alt="" coords="1848,336,2044,380"/>
+<area shape="poly" id="edge24_Node000015_Node000022" title=" " alt="" coords="2149,425,2063,395,2027,383,2027,378,2065,390,2155,425"/>
+<area shape="rect" id="Node000023" href="$NatBehaviorDiscovery_8c.html#a89054697a9e46dac0a358733b9da16d6" title=" " alt="" coords="1886,404,2007,432"/>
+<area shape="poly" id="edge25_Node000015_Node000023" title=" " alt="" coords="2099,434,2008,427,2007,421,2104,434"/>
+<area shape="rect" id="Node000027" href="$IceAgent_8c.html#aff64bc1649d0c5e3390f6ad14eb9aa1e" title=" " alt="" coords="1856,607,2037,634"/>
+<area shape="poly" id="edge30_Node000015_Node000027" title=" " alt="" coords="2124,464,2114,473,2098,489,2089,505,2081,522,2066,541,2019,580,1974,609,1972,604,2016,575,2062,537,2076,519,2084,502,2093,486,2110,469,2119,466"/>
+<area shape="rect" id="Node000050" href="$TurnConnection_8c.html#a46459e6ac66501521c9160b1fcdf6d84" title=" " alt="" coords="1829,456,2064,484"/>
+<area shape="poly" id="edge56_Node000015_Node000050" title=" " alt="" coords="2099,455,2065,461,2064,456,2104,454"/>
+<area shape="rect" id="Node000017" href="$TurnConnectionStateMachine_8c.html#a3a4bf18f3e297368e56db4694cd845bc" title=" " alt="" coords="1256,456,1471,484"/>
+<area shape="poly" id="edge19_Node000016_Node000017" title=" " alt="" coords="1543,470,1472,472,1471,467,1548,469"/>
+<area shape="rect" id="Node000018" href="$TurnConnectionStateMachine_8c.html#adf4fe21ee4ee8268ea52bb33720b1a9d" title=" " alt="" coords="1256,508,1470,552"/>
+<area shape="poly" id="edge20_Node000016_Node000018" title=" " alt="" coords="1570,488,1471,511,1470,506,1575,487"/>
+<area shape="rect" id="Node000019" href="$TurnConnectionStateMachine_8c.html#ae44804165fc638565b909acf855d4c0d" title=" " alt="" coords="1276,404,1450,432"/>
+<area shape="poly" id="edge21_Node000016_Node000019" title=" " alt="" coords="1558,453,1446,435,1446,430,1564,452"/>
+<area shape="rect" id="Node000024" href="$NatBehaviorDiscovery_8c.html#aad9e4ff5cbbeb8434e964c1c2261ba29" title=" " alt="" coords="1554,352,1764,380"/>
+<area shape="poly" id="edge26_Node000023_Node000024" title=" " alt="" coords="1868,404,1739,383,1739,378,1873,404"/>
+<area shape="rect" id="Node000026" href="$NatBehaviorDiscovery_8c.html#ae0660c04b221fc0309bb4771f7f0a322" title=" " alt="" coords="1552,404,1766,432"/>
+<area shape="poly" id="edge28_Node000023_Node000026" title=" " alt="" coords="1868,418,1766,420,1766,415,1873,417"/>
+<area shape="rect" id="Node000025" href="$group__PublicMemberFunctions.html#ga6c4139787f87c307c2033b51d65284ce" title="Use the process described in https://tools.ietf.org/html/rfc5780#section&#45;4.3 to discover NAT behavior..." alt="" coords="1284,352,1442,380"/>
+<area shape="poly" id="edge27_Node000024_Node000025" title=" " alt="" coords="1536,366,1443,368,1442,363,1541,365"/>
+<area shape="poly" id="edge29_Node000026_Node000025" title=" " alt="" coords="1558,401,1442,382,1442,377,1564,400"/>
+<area shape="rect" id="Node000028" href="$IceAgent_8c.html#a6c1328530aa9bf24d4e8869be7334567" title=" " alt="" coords="1591,748,1727,776"/>
+<area shape="poly" id="edge31_Node000027_Node000028" title=" " alt="" coords="1853,638,1830,650,1757,695,1680,750,1678,745,1754,690,1827,645,1847,640"/>
+<area shape="rect" id="Node000040" href="$IceAgent_8c.html#ac48af5043d440642380951b2523240ed" title=" " alt="" coords="1552,829,1766,874"/>
+<area shape="poly" id="edge44_Node000027_Node000040" title=" " alt="" coords="1844,637,1830,649,1817,665,1809,681,1805,715,1802,751,1795,770,1783,789,1756,813,1725,831,1723,826,1753,808,1779,785,1791,767,1797,750,1800,715,1804,680,1812,662,1827,645,1839,639"/>
+<area shape="rect" id="Node000043" href="$IceAgent_8c.html#a583c41d4f3e61dc23128f306f586d089" title=" " alt="" coords="1556,568,1762,612"/>
+<area shape="poly" id="edge47_Node000027_Node000043" title=" " alt="" coords="1837,609,1762,603,1762,598,1843,609"/>
+<area shape="rect" id="Node000045" href="$IceAgent_8c.html#a228ea3ea73e56869cb9aa236668d209b" title=" " alt="" coords="1537,636,1781,664"/>
+<area shape="poly" id="edge50_Node000027_Node000045" title=" " alt="" coords="1837,632,1781,640,1780,635,1843,631"/>
+<area shape="rect" id="Node000029" href="$IceAgent_8c.html#a97079f5f6e61ff478f94f9934af5eec0" title=" " alt="" coords="1282,791,1445,818"/>
+<area shape="poly" id="edge32_Node000028_Node000029" title=" " alt="" coords="1578,773,1445,795,1445,790,1573,774"/>
+<area shape="rect" id="Node000030" href="$IceAgent_8c.html#a404897a5797a45ca76444ee244c5b760" title=" " alt="" coords="448,765,643,793"/>
+<area shape="poly" id="edge33_Node000029_Node000030" title=" " alt="" coords="1264,803,644,785,643,780,1268,800"/>
+<area shape="rect" id="Node000034" href="$IceAgent_8c.html#a0a39b316e5aff662b257648e97e53146" title=" " alt="" coords="714,816,909,844"/>
+<area shape="poly" id="edge37_Node000029_Node000034" title=" " alt="" coords="1264,809,909,828,909,823,1269,809"/>
+<area shape="rect" id="Node000035" href="$IceAgent_8c.html#ac6d7992fc8ddf1009332e5f72ec42cff" title=" " alt="" coords="973,867,1189,894"/>
+<area shape="poly" id="edge39_Node000029_Node000035" title=" " alt="" coords="1297,823,1136,869,1135,863,1291,823"/>
+<area shape="rect" id="Node000031" href="$IceAgent_8c.html#a89dd4cb4f8c55e2d376df8c33f300e80" title=" " alt="" coords="220,791,393,818"/>
+<area shape="poly" id="edge34_Node000030_Node000031" title=" " alt="" coords="430,792,394,798,393,793,435,790"/>
+<area shape="rect" id="Node000032" href="$group__PublicMemberFunctions.html#ga060e71a4e33e0b7a8087317d4839fa8a" title="Instructs the RtcPeerConnection to apply the supplied RtcSessionDescriptionInit as the local descript..." alt="" coords="14,764,163,792"/>
+<area shape="poly" id="edge35_Node000031_Node000032" title=" " alt="" coords="202,793,164,790,163,784,207,791"/>
+<area shape="rect" id="Node000033" href="$group__PublicMemberFunctions.html#ga4378f3c6aec4d69c647c46852bdfe6ed" title="Instructs the RtcPeerConnection to apply the supplied RtcSessionDescriptionInit as the remote descrip..." alt="" coords="5,816,172,844"/>
+<area shape="poly" id="edge36_Node000031_Node000033" title=" " alt="" coords="202,818,173,823,171,818,207,815"/>
+<area shape="poly" id="edge38_Node000034_Node000031" title=" " alt="" coords="697,826,394,811,393,806,701,823"/>
+<area shape="rect" id="Node000036" href="$IceAgent_8c.html#a280d0eaca18dc63b38f215030511a500" title=" " alt="" coords="710,868,913,896"/>
+<area shape="poly" id="edge40_Node000035_Node000036" title=" " alt="" coords="954,881,913,884,913,879,960,881"/>
+<area shape="rect" id="Node000037" href="$IceAgent_8c.html#a74a49bdd9df7c624389e575b95764a61" title=" " alt="" coords="460,867,631,894"/>
+<area shape="poly" id="edge41_Node000036_Node000037" title=" " alt="" coords="692,881,632,884,632,878,697,881"/>
+<area shape="rect" id="Node000039" href="$IceAgent_8c.html#a888fc1a2a5c2fe190f30db87c85c6759" title=" " alt="" coords="441,919,650,946"/>
+<area shape="poly" id="edge42_Node000036_Node000039" title=" " alt="" coords="723,899,623,921,622,915,718,899"/>
+<area shape="poly" id="edge43_Node000039_Node000031" title=" " alt="" coords="456,913,440,908,404,888,371,864,322,821,323,816,374,860,407,883,442,903,461,914"/>
+<area shape="rect" id="Node000041" href="$IceAgent_8c.html#aad8b693b79de0b9b57770fb4efe64ee4" title=" " alt="" coords="1254,872,1472,900"/>
+<area shape="poly" id="edge45_Node000040_Node000041" title=" " alt="" coords="1540,865,1473,876,1472,870,1535,866"/>
+<area shape="rect" id="Node000042" href="$IceAgentStateMachine_8c.html#ae73bb89e7e9f087dd2ccfa8cf1f1833a" title=" " alt="" coords="982,918,1180,963"/>
+<area shape="poly" id="edge46_Node000041_Node000042" title=" " alt="" coords="1276,903,1180,924,1180,919,1271,903"/>
+<area shape="rect" id="Node000044" href="$IceAgent_8c.html#a29472fae79b73dc335a310925493391c" title=" " alt="" coords="698,633,925,678"/>
+<area shape="poly" id="edge48_Node000043_Node000044" title=" " alt="" coords="1538,587,1422,589,1280,592,1126,601,973,618,891,635,890,630,972,613,1126,596,1280,587,1422,584,1544,586"/>
+<area shape="poly" id="edge49_Node000044_Node000031" title=" " alt="" coords="696,683,575,717,442,756,343,793,341,788,440,751,573,712,701,681"/>
+<area shape="rect" id="Node000046" href="$IceAgent_8c.html#abd88ad7fca15a1a8d90ea9d3a0f2fc58" title=" " alt="" coords="1259,688,1467,732"/>
+<area shape="poly" id="edge51_Node000045_Node000046" title=" " alt="" coords="1575,667,1468,691,1467,686,1570,668"/>
+<area shape="rect" id="Node000049" href="$IceAgent_8c.html#a38eadbaca4b318947eb9d9397107493d" title=" " alt="" coords="1237,636,1489,664"/>
+<area shape="poly" id="edge54_Node000045_Node000049" title=" " alt="" coords="1519,650,1490,652,1490,647,1524,650"/>
+<area shape="rect" id="Node000047" href="$IceAgentStateMachine_8c.html#a6d1c63854bb87950e837be2cdb6793d3" title=" " alt="" coords="979,697,1183,742"/>
+<area shape="poly" id="edge52_Node000046_Node000047" title=" " alt="" coords="1241,714,1184,718,1183,713,1246,713"/>
+<area shape="rect" id="Node000048" href="$IceAgentStateMachine_8c.html#a5431027d18e1397eb1dfc8953099dbf6" title=" " alt="" coords="978,628,1184,672"/>
+<area shape="poly" id="edge53_Node000046_Node000048" title=" " alt="" coords="1241,685,1184,674,1184,669,1246,684"/>
+<area shape="poly" id="edge55_Node000049_Node000048" title=" " alt="" coords="1219,650,1184,652,1184,647,1224,649"/>
+<area shape="poly" id="edge57_Node000050_Node000016" title=" " alt="" coords="1811,470,1758,472,1757,467,1816,469"/>
+<area shape="poly" id="edge59_Node000051_Node000004" title=" " alt="" coords="2271,477,2346,470,2340,471,2272,482"/>
 </map>
