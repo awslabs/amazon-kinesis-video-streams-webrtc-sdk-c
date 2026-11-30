@@ -1196,6 +1196,7 @@ STATUS createPeerConnection(PRtcConfiguration pConfiguration, PRtcPeerConnection
         ? DEFAULT_MTU_SIZE_BYTES
         : pConfiguration->kvsRtcConfiguration.maximumTransmissionUnit;
     ATOMIC_STORE_BOOL(&pKvsPeerConnection->sctpIsEnabled, FALSE);
+    pKvsPeerConnection->keepTransceiverAddOrder = pConfiguration->kvsRtcConfiguration.keepTransceiverAddOrder;
 
     iceAgentCallbacks.customData = (UINT64) pKvsPeerConnection;
     iceAgentCallbacks.inboundPacketFn = onInboundPacket;
@@ -1970,9 +1971,14 @@ STATUS addTransceiver(PRtcPeerConnection pPeerConnection, PRtcMediaStreamTrack p
     // after pKvsRtpTransceiver is successfully created, jitterBuffer will be freed by pKvsRtpTransceiver.
     pJitterBuffer = NULL;
 
-    // Keep transceivers in addTransceiver() order, as browsers do: offer m-lines are emitted and
-    // remote offer m-lines are matched by walking this list from the head.
-    CHK_STATUS(doubleListInsertItemTail(pKvsPeerConnection->pTransceivers, (UINT64) pKvsRtpTransceiver));
+    // Offer m-lines are emitted and remote offer m-lines are matched by walking this list from the head.
+    // keepTransceiverAddOrder appends, so m-lines bind in addTransceiver() order as browsers do (RFC 8829 5.2.1, 5.10).
+    // Otherwise prepend, which keeps the legacy reverse add order that existing applications may rely on.
+    if (pKvsPeerConnection->keepTransceiverAddOrder) {
+        CHK_STATUS(doubleListInsertItemTail(pKvsPeerConnection->pTransceivers, (UINT64) pKvsRtpTransceiver));
+    } else {
+        CHK_STATUS(doubleListInsertItemHead(pKvsPeerConnection->pTransceivers, (UINT64) pKvsRtpTransceiver));
+    }
     *ppRtcRtpTransceiver = (PRtcRtpTransceiver) pKvsRtpTransceiver;
 
     CHK_STATUS(timerQueueAddTimer(pKvsPeerConnection->timerQueueHandle, RTCP_FIRST_REPORT_DELAY, TIMER_QUEUE_SINGLE_INVOCATION_PERIOD,
