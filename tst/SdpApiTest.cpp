@@ -4238,8 +4238,8 @@ a=extmap:7 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extension
         // Verify per-transceiver twccEnabled flags
         PKvsRtpTransceiver pKvsAudioTransceiver = (PKvsRtpTransceiver) pAudioTransceiver;
         PKvsRtpTransceiver pKvsVideoTransceiver = (PKvsRtpTransceiver) pVideoTransceiver;
-        EXPECT_FALSE(pKvsAudioTransceiver->twccEnabled);
-        EXPECT_TRUE(pKvsVideoTransceiver->twccEnabled);
+        EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pKvsAudioTransceiver->twccEnabled));
+        EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pKvsVideoTransceiver->twccEnabled));
 
         closePeerConnection(pRtcPeerConnection);
         freePeerConnection(&pRtcPeerConnection);
@@ -4344,12 +4344,371 @@ a=extmap:5 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extension
         // Verify per-transceiver twccEnabled flags
         PKvsRtpTransceiver pKvsAudioTransceiver = (PKvsRtpTransceiver) pAudioTransceiver;
         PKvsRtpTransceiver pKvsVideoTransceiver = (PKvsRtpTransceiver) pVideoTransceiver;
-        EXPECT_TRUE(pKvsAudioTransceiver->twccEnabled);
-        EXPECT_TRUE(pKvsVideoTransceiver->twccEnabled);
+        EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pKvsAudioTransceiver->twccEnabled));
+        EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pKvsVideoTransceiver->twccEnabled));
 
         closePeerConnection(pRtcPeerConnection);
         freePeerConnection(&pRtcPeerConnection);
     });
+}
+
+// Helper to create an offerer PeerConnection with audio (Opus) + video (H264) transceivers.
+// addTransceiver() inserts at the head of pTransceivers (LIFO), so adding video first puts audio at index 0 (m=audio, mid:0)
+// and video at index 1 (m=video, mid:1) in createOffer().
+static void setupAudioVideoOffererPeerConnection(BOOL disableBwe, PRtcPeerConnection* ppPc, PRtcRtpTransceiver* ppAudioTransceiver,
+                                                 PRtcRtpTransceiver* ppVideoTransceiver)
+{
+    RtcConfiguration rtcConfiguration{};
+    RtcMediaStreamTrack audioTrack{}, videoTrack{};
+    RtcRtpTransceiverInit rtcRtpTransceiverInit{};
+
+    rtcConfiguration.kvsRtcConfiguration.disableSenderSideBandwidthEstimation = disableBwe;
+    EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&rtcConfiguration, ppPc));
+    EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(*ppPc, RTC_CODEC_OPUS));
+    EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(*ppPc, RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE));
+
+    rtcRtpTransceiverInit.direction = RTC_RTP_TRANSCEIVER_DIRECTION_SENDONLY;
+
+    videoTrack.kind = MEDIA_STREAM_TRACK_KIND_VIDEO;
+    videoTrack.codec = RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE;
+    STRCPY(videoTrack.streamId, "myKvsStream");
+    STRCPY(videoTrack.trackId, "myVideoTrack");
+    EXPECT_EQ(STATUS_SUCCESS, addTransceiver(*ppPc, &videoTrack, &rtcRtpTransceiverInit, ppVideoTransceiver));
+
+    audioTrack.kind = MEDIA_STREAM_TRACK_KIND_AUDIO;
+    audioTrack.codec = RTC_CODEC_OPUS;
+    STRCPY(audioTrack.streamId, "myKvsStream");
+    STRCPY(audioTrack.trackId, "myAudioTrack");
+    EXPECT_EQ(STATUS_SUCCESS, addTransceiver(*ppPc, &audioTrack, &rtcRtpTransceiverInit, ppAudioTransceiver));
+}
+
+// Helper to build a browser-style SDP answer with configurable per-media TWCC lines
+static std::string buildRemoteAnswerSdp(const std::string& audioTwccLines, const std::string& videoTwccLines)
+{
+    return std::string(R"(v=0
+o=- 7732334361409071710 2 IN IP4 127.0.0.1
+s=-
+t=0 0
+a=group:BUNDLE 0 1
+a=msid-semantic: WMS
+m=audio 9 UDP/TLS/RTP/SAVPF 111
+c=IN IP4 0.0.0.0
+a=ice-ufrag:9YRc
+a=ice-pwd:/ELMEiczRSsx2OEi2ynq+TbZ
+a=ice-options:trickle
+a=fingerprint:sha-256 51:04:F9:20:45:5C:9D:85:AF:D7:AF:FB:2B:F8:DB:24:66:7B:6A:E3:E3:EF:EC:72:93:6E:01:B8:C9:53:A6:31
+a=setup:active
+a=mid:0
+a=recvonly
+a=rtcp-mux
+a=rtpmap:111 opus/48000/2
+)") + audioTwccLines +
+        R"(m=video 9 UDP/TLS/RTP/SAVPF 125
+c=IN IP4 0.0.0.0
+a=ice-ufrag:9YRc
+a=ice-pwd:/ELMEiczRSsx2OEi2ynq+TbZ
+a=ice-options:trickle
+a=fingerprint:sha-256 51:04:F9:20:45:5C:9D:85:AF:D7:AF:FB:2B:F8:DB:24:66:7B:6A:E3:E3:EF:EC:72:93:6E:01:B8:C9:53:A6:31
+a=setup:active
+a=mid:1
+a=recvonly
+a=rtcp-mux
+a=rtcp-rsize
+a=rtpmap:125 H264/90000
+a=fmtp:125 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f
+)" + videoTwccLines;
+}
+
+// Check: When local creates an offer with sender-side BWE enabled, both audio and video m-lines emit TWCC extmap and rtcp-fb transport-cc
+TEST_F(SdpApiTest, whenLocalCreatesOffer_thenOfferIncludesTwcc)
+{
+    PRtcPeerConnection pRtcPeerConnection = NULL;
+    PRtcRtpTransceiver pAudioTransceiver = NULL, pVideoTransceiver = NULL;
+    RtcSessionDescriptionInit offerSdp{};
+
+    setupAudioVideoOffererPeerConnection(FALSE, &pRtcPeerConnection, &pAudioTransceiver, &pVideoTransceiver);
+    EXPECT_EQ(STATUS_SUCCESS, createOffer(pRtcPeerConnection, &offerSdp));
+
+    PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pRtcPeerConnection;
+    EXPECT_EQ((SIZE_T) DEFAULT_TWCC_EXT_ID, ATOMIC_LOAD(&pKvsPeerConnection->twccExtId));
+
+    // twccEnabled must stay FALSE until the remote peer's answer accepts TWCC
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pAudioTransceiver)->twccEnabled));
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pVideoTransceiver)->twccEnabled));
+
+    std::string offerStr(offerSdp.sdp);
+    auto audioPos = offerStr.find("m=audio");
+    auto videoPos = offerStr.find("m=video");
+    ASSERT_NE(audioPos, std::string::npos);
+    ASSERT_NE(videoPos, std::string::npos);
+    ASSERT_LT(audioPos, videoPos);
+
+    std::string audioSection = offerStr.substr(audioPos, videoPos - audioPos);
+    std::string videoSection = offerStr.substr(videoPos);
+    std::string expectedExtmap = std::string("a=extmap:") + std::to_string(DEFAULT_TWCC_EXT_ID) + " " + TWCC_EXT_URL;
+
+    EXPECT_NE(audioSection.find("a=rtcp-fb:" + std::to_string(DEFAULT_PAYLOAD_OPUS) + " transport-cc"), std::string::npos);
+    EXPECT_NE(audioSection.find(expectedExtmap), std::string::npos);
+
+    EXPECT_NE(videoSection.find("a=rtcp-fb:" + std::to_string(DEFAULT_PAYLOAD_H264) + " transport-cc"), std::string::npos);
+    EXPECT_NE(videoSection.find(expectedExtmap), std::string::npos);
+
+    closePeerConnection(pRtcPeerConnection);
+    freePeerConnection(&pRtcPeerConnection);
+}
+
+// Check: When local disables sender-side BWE, createOffer omits TWCC lines and keeps twccExtId = 0
+TEST_F(SdpApiTest, whenLocalDisablesTwcc_thenOfferExcludesTwcc)
+{
+    PRtcPeerConnection pRtcPeerConnection = NULL;
+    PRtcRtpTransceiver pAudioTransceiver = NULL, pVideoTransceiver = NULL;
+    RtcSessionDescriptionInit offerSdp{};
+
+    setupAudioVideoOffererPeerConnection(TRUE, &pRtcPeerConnection, &pAudioTransceiver, &pVideoTransceiver);
+    EXPECT_EQ(STATUS_SUCCESS, createOffer(pRtcPeerConnection, &offerSdp));
+
+    PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pRtcPeerConnection;
+    EXPECT_EQ((SIZE_T) 0, ATOMIC_LOAD(&pKvsPeerConnection->twccExtId));
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pAudioTransceiver)->twccEnabled));
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pVideoTransceiver)->twccEnabled));
+
+    std::string offerStr(offerSdp.sdp);
+    EXPECT_EQ(offerStr.find(TWCC_EXT_URL), std::string::npos);
+    EXPECT_EQ(offerStr.find(TWCC_SDP_ATTR), std::string::npos);
+
+    closePeerConnection(pRtcPeerConnection);
+    freePeerConnection(&pRtcPeerConnection);
+}
+
+// Check: When offerer receives an answer accepting TWCC on both m-lines, twccExtId and per-transceiver twccEnabled are enabled
+TEST_F(SdpApiTest, whenOfferCreatedAndRemoteAnswerAcceptsTwcc_thenTwccEnabled)
+{
+    std::string answer =
+        buildRemoteAnswerSdp("a=rtcp-fb:111 transport-cc\na=extmap:1 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01\n",
+                             "a=rtcp-fb:125 transport-cc\na=extmap:1 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01\n");
+
+    assertLFAndCRLF((PCHAR) answer.c_str(), (INT32) answer.size(), [](PCHAR sdp) {
+        PRtcPeerConnection pRtcPeerConnection = NULL;
+        PRtcRtpTransceiver pAudioTransceiver = NULL, pVideoTransceiver = NULL;
+        RtcSessionDescriptionInit offerSdp{}, answerSdp{};
+
+        setupAudioVideoOffererPeerConnection(FALSE, &pRtcPeerConnection, &pAudioTransceiver, &pVideoTransceiver);
+        EXPECT_EQ(STATUS_SUCCESS, createOffer(pRtcPeerConnection, &offerSdp));
+
+        answerSdp.type = SDP_TYPE_ANSWER;
+        STRCPY(answerSdp.sdp, sdp);
+        EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &answerSdp));
+
+        PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pRtcPeerConnection;
+        EXPECT_EQ((SIZE_T) DEFAULT_TWCC_EXT_ID, ATOMIC_LOAD(&pKvsPeerConnection->twccExtId));
+        EXPECT_TRUE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pAudioTransceiver)->twccEnabled));
+        EXPECT_TRUE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pVideoTransceiver)->twccEnabled));
+
+        closePeerConnection(pRtcPeerConnection);
+        freePeerConnection(&pRtcPeerConnection);
+    });
+}
+
+// Check: When remote answer accepts TWCC on video only, twccEnabled is TRUE on video and FALSE on audio
+TEST_F(SdpApiTest, whenOfferCreatedAndRemoteAnswerAcceptsTwccOnVideoOnly_thenOnlyVideoTwccEnabled)
+{
+    std::string answer = buildRemoteAnswerSdp(
+        "", "a=rtcp-fb:125 transport-cc\na=extmap:1 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01\n");
+
+    assertLFAndCRLF((PCHAR) answer.c_str(), (INT32) answer.size(), [](PCHAR sdp) {
+        PRtcPeerConnection pRtcPeerConnection = NULL;
+        PRtcRtpTransceiver pAudioTransceiver = NULL, pVideoTransceiver = NULL;
+        RtcSessionDescriptionInit offerSdp{}, answerSdp{};
+
+        setupAudioVideoOffererPeerConnection(FALSE, &pRtcPeerConnection, &pAudioTransceiver, &pVideoTransceiver);
+        EXPECT_EQ(STATUS_SUCCESS, createOffer(pRtcPeerConnection, &offerSdp));
+
+        answerSdp.type = SDP_TYPE_ANSWER;
+        STRCPY(answerSdp.sdp, sdp);
+        EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &answerSdp));
+
+        PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pRtcPeerConnection;
+        EXPECT_EQ((SIZE_T) DEFAULT_TWCC_EXT_ID, ATOMIC_LOAD(&pKvsPeerConnection->twccExtId));
+        EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pAudioTransceiver)->twccEnabled));
+        EXPECT_TRUE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pVideoTransceiver)->twccEnabled));
+
+        closePeerConnection(pRtcPeerConnection);
+        freePeerConnection(&pRtcPeerConnection);
+    });
+}
+
+// Check: When remote answer omits TWCC completely, twccExtId is reset to 0 and local description does not re-enable it
+TEST_F(SdpApiTest, whenOfferCreatedAndRemoteAnswerOmitsTwcc_thenTwccReset)
+{
+    std::string answer = buildRemoteAnswerSdp("", "");
+
+    assertLFAndCRLF((PCHAR) answer.c_str(), (INT32) answer.size(), [](PCHAR sdp) {
+        PRtcPeerConnection pRtcPeerConnection = NULL;
+        PRtcRtpTransceiver pAudioTransceiver = NULL, pVideoTransceiver = NULL;
+        RtcSessionDescriptionInit offerSdp{}, answerSdp{}, localDesc{};
+
+        setupAudioVideoOffererPeerConnection(FALSE, &pRtcPeerConnection, &pAudioTransceiver, &pVideoTransceiver);
+        EXPECT_EQ(STATUS_SUCCESS, createOffer(pRtcPeerConnection, &offerSdp));
+        PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pRtcPeerConnection;
+        EXPECT_EQ((SIZE_T) DEFAULT_TWCC_EXT_ID, ATOMIC_LOAD(&pKvsPeerConnection->twccExtId));
+
+        answerSdp.type = SDP_TYPE_ANSWER;
+        STRCPY(answerSdp.sdp, sdp);
+        EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &answerSdp));
+
+        EXPECT_EQ((SIZE_T) 0, ATOMIC_LOAD(&pKvsPeerConnection->twccExtId));
+        EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pAudioTransceiver)->twccEnabled));
+        EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pVideoTransceiver)->twccEnabled));
+
+        // Calling getLocalDescription after rejection must not re-assign twccExtId
+        EXPECT_EQ(STATUS_SUCCESS, peerConnectionGetLocalDescription(pRtcPeerConnection, &localDesc));
+        EXPECT_EQ((SIZE_T) 0, ATOMIC_LOAD(&pKvsPeerConnection->twccExtId));
+        std::string localStr(localDesc.sdp);
+        EXPECT_EQ(localStr.find(TWCC_EXT_URL), std::string::npos);
+        EXPECT_EQ(localStr.find(TWCC_SDP_ATTR), std::string::npos);
+
+        closePeerConnection(pRtcPeerConnection);
+        freePeerConnection(&pRtcPeerConnection);
+    });
+}
+
+// Check: Partial TWCC acceptance (extmap without rtcp-fb, or rtcp-fb without extmap, or split across m-lines) resets twccExtId = 0
+TEST_F(SdpApiTest, whenOfferCreatedAndRemoteAnswerPartiallyAcceptsTwcc_thenTwccReset)
+{
+    const std::vector<std::string> partialAnswers = {
+        buildRemoteAnswerSdp("", "a=extmap:1 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01\n"),
+        buildRemoteAnswerSdp("", "a=rtcp-fb:125 transport-cc\n"),
+        buildRemoteAnswerSdp("a=extmap:1 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01\n",
+                             "a=rtcp-fb:125 transport-cc\n"),
+    };
+
+    for (const auto& answer : partialAnswers) {
+        PRtcPeerConnection pRtcPeerConnection = NULL;
+        PRtcRtpTransceiver pAudioTransceiver = NULL, pVideoTransceiver = NULL;
+        RtcSessionDescriptionInit offerSdp{}, answerSdp{};
+
+        setupAudioVideoOffererPeerConnection(FALSE, &pRtcPeerConnection, &pAudioTransceiver, &pVideoTransceiver);
+        EXPECT_EQ(STATUS_SUCCESS, createOffer(pRtcPeerConnection, &offerSdp));
+
+        answerSdp.type = SDP_TYPE_ANSWER;
+        STRCPY(answerSdp.sdp, answer.c_str());
+        EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &answerSdp));
+
+        PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pRtcPeerConnection;
+        EXPECT_EQ((SIZE_T) 0, ATOMIC_LOAD(&pKvsPeerConnection->twccExtId));
+        EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pAudioTransceiver)->twccEnabled));
+        EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pVideoTransceiver)->twccEnabled));
+
+        closePeerConnection(pRtcPeerConnection);
+        freePeerConnection(&pRtcPeerConnection);
+    }
+}
+
+// Check: Answer returning a different extmap ID than offered is rejected per strict RFC 8285
+TEST_F(SdpApiTest, whenOfferCreatedAndRemoteAnswerMismatchesExtId_thenTwccReset)
+{
+    std::string answer =
+        buildRemoteAnswerSdp("a=rtcp-fb:111 transport-cc\na=extmap:5 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01\n",
+                             "a=rtcp-fb:125 transport-cc\na=extmap:5 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01\n");
+
+    PRtcPeerConnection pRtcPeerConnection = NULL;
+    PRtcRtpTransceiver pAudioTransceiver = NULL, pVideoTransceiver = NULL;
+    RtcSessionDescriptionInit offerSdp{}, answerSdp{};
+
+    setupAudioVideoOffererPeerConnection(FALSE, &pRtcPeerConnection, &pAudioTransceiver, &pVideoTransceiver);
+    EXPECT_EQ(STATUS_SUCCESS, createOffer(pRtcPeerConnection, &offerSdp));
+
+    answerSdp.type = SDP_TYPE_ANSWER;
+    STRCPY(answerSdp.sdp, answer.c_str());
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &answerSdp));
+
+    PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pRtcPeerConnection;
+    EXPECT_EQ((SIZE_T) 0, ATOMIC_LOAD(&pKvsPeerConnection->twccExtId));
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pAudioTransceiver)->twccEnabled));
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pVideoTransceiver)->twccEnabled));
+
+    closePeerConnection(pRtcPeerConnection);
+    freePeerConnection(&pRtcPeerConnection);
+}
+
+// Check: Re-negotiation preserves twccExtId on re-offer and resets twccExtId and twccEnabled if the new answer drops TWCC
+TEST_F(SdpApiTest, whenRenegotiationAnswerDropsTwcc_thenTwccReset)
+{
+    PRtcPeerConnection pRtcPeerConnection = NULL;
+    PRtcRtpTransceiver pAudioTransceiver = NULL, pVideoTransceiver = NULL;
+    RtcSessionDescriptionInit offerSdp1{}, answerSdp1{}, offerSdp2{}, answerSdp2{};
+
+    setupAudioVideoOffererPeerConnection(FALSE, &pRtcPeerConnection, &pAudioTransceiver, &pVideoTransceiver);
+    PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pRtcPeerConnection;
+
+    // First negotiation: accepted
+    EXPECT_EQ(STATUS_SUCCESS, createOffer(pRtcPeerConnection, &offerSdp1));
+    std::string acceptedAnswer =
+        buildRemoteAnswerSdp("a=rtcp-fb:111 transport-cc\na=extmap:1 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01\n",
+                             "a=rtcp-fb:125 transport-cc\na=extmap:1 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01\n");
+    answerSdp1.type = SDP_TYPE_ANSWER;
+    STRCPY(answerSdp1.sdp, acceptedAnswer.c_str());
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &answerSdp1));
+    EXPECT_EQ((SIZE_T) DEFAULT_TWCC_EXT_ID, ATOMIC_LOAD(&pKvsPeerConnection->twccExtId));
+    EXPECT_TRUE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pAudioTransceiver)->twccEnabled));
+    EXPECT_TRUE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pVideoTransceiver)->twccEnabled));
+
+    // Second negotiation: re-offer preserves ID 1, answer drops TWCC
+    EXPECT_EQ(STATUS_SUCCESS, createOffer(pRtcPeerConnection, &offerSdp2));
+    EXPECT_EQ((SIZE_T) DEFAULT_TWCC_EXT_ID, ATOMIC_LOAD(&pKvsPeerConnection->twccExtId));
+    std::string rejectedAnswer = buildRemoteAnswerSdp("", "");
+    answerSdp2.type = SDP_TYPE_ANSWER;
+    STRCPY(answerSdp2.sdp, rejectedAnswer.c_str());
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &answerSdp2));
+
+    EXPECT_EQ((SIZE_T) 0, ATOMIC_LOAD(&pKvsPeerConnection->twccExtId));
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pAudioTransceiver)->twccEnabled));
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) pVideoTransceiver)->twccEnabled));
+
+    closePeerConnection(pRtcPeerConnection);
+    freePeerConnection(&pRtcPeerConnection);
+}
+
+// Check: End-to-end SDK offerer <-> SDK answerer TWCC negotiation honors both peers' BWE config
+TEST_F(SdpApiTest, whenSdkOffererNegotiatesWithSdkAnswerer_thenTwccHonorsBothConfigs)
+{
+    for (BOOL answererDisablesBwe : {FALSE, TRUE}) {
+        PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+        PRtcRtpTransceiver offerAudio = NULL, offerVideo = NULL, answerAudio = NULL, answerVideo = NULL;
+        RtcSessionDescriptionInit offerSdp{}, answerSdp{};
+
+        setupAudioVideoOffererPeerConnection(FALSE, &offerPc, &offerAudio, &offerVideo);
+        setupAudioVideoOffererPeerConnection(answererDisablesBwe, &answerPc, &answerAudio, &answerVideo);
+
+        EXPECT_EQ(STATUS_SUCCESS, createOffer(offerPc, &offerSdp));
+        EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(answerPc, &offerSdp));
+        EXPECT_EQ(STATUS_SUCCESS, createAnswer(answerPc, &answerSdp));
+        EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(offerPc, &answerSdp));
+
+        PKvsPeerConnection pOfferPc = (PKvsPeerConnection) offerPc;
+        PKvsPeerConnection pAnswerPc = (PKvsPeerConnection) answerPc;
+
+        if (!answererDisablesBwe) {
+            EXPECT_EQ((SIZE_T) DEFAULT_TWCC_EXT_ID, ATOMIC_LOAD(&pOfferPc->twccExtId));
+            EXPECT_EQ((SIZE_T) DEFAULT_TWCC_EXT_ID, ATOMIC_LOAD(&pAnswerPc->twccExtId));
+            EXPECT_TRUE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) offerAudio)->twccEnabled));
+            EXPECT_TRUE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) offerVideo)->twccEnabled));
+            EXPECT_TRUE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) answerAudio)->twccEnabled));
+            EXPECT_TRUE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) answerVideo)->twccEnabled));
+        } else {
+            EXPECT_EQ((SIZE_T) 0, ATOMIC_LOAD(&pOfferPc->twccExtId));
+            EXPECT_EQ((SIZE_T) 0, ATOMIC_LOAD(&pAnswerPc->twccExtId));
+            EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) offerAudio)->twccEnabled));
+            EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) offerVideo)->twccEnabled));
+            EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) answerAudio)->twccEnabled));
+            EXPECT_FALSE(ATOMIC_LOAD_BOOL(&((PKvsRtpTransceiver) answerVideo)->twccEnabled));
+        }
+
+        closePeerConnection(offerPc);
+        closePeerConnection(answerPc);
+        freePeerConnection(&offerPc);
+        freePeerConnection(&answerPc);
+    }
 }
 
 // Parse invalid codec type

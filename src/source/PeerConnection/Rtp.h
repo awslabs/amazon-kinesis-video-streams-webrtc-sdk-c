@@ -85,7 +85,6 @@ typedef struct {
     RtcRemoteInboundRtpStreamStats remoteInboundStats;
     RtcInboundRtpStreamStats inboundStats;
 
-    BOOL twccEnabled; // whether TWCC was negotiated for this transceiver's m-line
     BOOL pliEnabled;  // whether the remote m-line lists "nack pli" for this transceiver's payload type
 
     // Caller-supplied fmtp override (H264 only). Empty string means "use the default".
@@ -109,6 +108,11 @@ typedef struct {
     // (setTransceiverPayloadTypes, signaling thread) rewrites the payload types while
     // writeFrame (media thread) and the retransmitter (RTCP thread) read them.
     volatile SIZE_T atomicSenderPayloadTypes;
+
+    // Atomic: whether TWCC was negotiated for this transceiver's m-line. Written on the
+    // signaling thread (negotiateRemoteTwcc/populateSingleMediaSection) and read on the media
+    // thread (writeFrame).
+    volatile ATOMIC_BOOL twccEnabled;
 
     // Codec the sender's rolling buffer capacity was sized for. Re-negotiation reuses the
     // buffer rather than re-allocating it, so this is how a codec change is detected.

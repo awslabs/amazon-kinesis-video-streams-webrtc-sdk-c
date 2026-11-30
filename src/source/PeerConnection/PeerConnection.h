@@ -86,6 +86,9 @@ typedef struct {
     // for more see https://github.com/awslabs/amazon-kinesis-video-streams-webrtc-sdk-c/pull/987#discussion_r534432907
     UINT32 padding;
     volatile SIZE_T transportWideSequenceNumber;
+    // Atomic: written by negotiateRemoteTwcc/createOffer (signaling thread) and read concurrently
+    // by writeFrame (media thread) and resendPacketOnNack (RTCP thread) during renegotiation.
+    volatile SIZE_T twccExtId;
 
     PIceAgent pIceAgent;
     PDtlsSession pDtlsSession;
@@ -153,7 +156,6 @@ typedef struct {
 
     // congestion control
     // https://tools.ietf.org/html/draft-holmer-rmcat-transport-wide-cc-extensions-01
-    UINT16 twccExtId;
     BOOL remoteTwccOfferedPerMedia[MAX_SDP_SESSION_MEDIA_COUNT]; // tracks which remote m-lines offered TWCC extmap
     MUTEX twccLock;
     PTwccManager pTwccManager;

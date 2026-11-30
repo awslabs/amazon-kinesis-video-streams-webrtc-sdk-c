@@ -329,12 +329,13 @@ STATUS writeFrame(PRtcRtpTransceiver pRtcRtpTransceiver, PFrame pFrame)
 
     // temp vars :(
     UINT64 tmpFrames, tmpTime;
-    UINT16 twsn, firstSeqNum, lastSeqNum;
+    UINT16 twsn, firstSeqNum, lastSeqNum, twccExtId;
     UINT32 extpayload;
     STATUS sendStatus;
     RTC_RTP_TRANSCEIVER_DIRECTION direction;
     SIZE_T packedPayloadTypes;
     UINT8 payloadType, rtxPayloadType;
+    BOOL sendTwcc;
 
     CHK(pRtcRtpTransceiver != NULL && pFrame != NULL, STATUS_NULL_ARG);
     pKvsPeerConnection = pKvsRtpTransceiver->pKvsPeerConnection;
@@ -431,14 +432,16 @@ STATUS writeFrame(PRtcRtpTransceiver pRtcRtpTransceiver, PFrame pFrame)
     pKvsRtpTransceiver->sender.sequenceNumber = GET_UINT16_SEQ_NUM(pKvsRtpTransceiver->sender.sequenceNumber + pPayloadArray->payloadSubLenSize);
 
     bufferAfterEncrypt = (payloadType == rtxPayloadType);
+    twccExtId = (UINT16) ATOMIC_LOAD(&pKvsPeerConnection->twccExtId);
+    sendTwcc = (ATOMIC_LOAD_BOOL(&pKvsRtpTransceiver->twccEnabled) && twccExtId != 0);
     for (i = 0; i < pPayloadArray->payloadSubLenSize; i++) {
         pRtpPacket = pPacketList + i;
-        if (pKvsRtpTransceiver->twccEnabled) {
+        if (sendTwcc) {
             pRtpPacket->header.extension = TRUE;
             pRtpPacket->header.extensionProfile = TWCC_EXT_PROFILE;
             pRtpPacket->header.extensionLength = SIZEOF(UINT32);
             twsn = (UINT16) ATOMIC_INCREMENT(&pKvsRtpTransceiver->pKvsPeerConnection->transportWideSequenceNumber);
-            extpayload = TWCC_PAYLOAD(pKvsRtpTransceiver->pKvsPeerConnection->twccExtId, twsn);
+            extpayload = TWCC_PAYLOAD(twccExtId, twsn);
             pRtpPacket->header.extensionPayload = (PBYTE) &extpayload;
         }
         // Get the required size first
@@ -464,7 +467,7 @@ STATUS writeFrame(PRtcRtpTransceiver pRtcRtpTransceiver, PFrame pFrame)
             framesDiscardedOnSend = 1;
             SAFE_MEMFREE(rawPacket);
             continue;
-        } else if (sendStatus == STATUS_SUCCESS && pKvsRtpTransceiver->twccEnabled) {
+        } else if (sendStatus == STATUS_SUCCESS && sendTwcc) {
             pRtpPacket->sentTime = GETTIME();
             twccManagerOnPacketSent(pKvsPeerConnection, pRtpPacket);
         }

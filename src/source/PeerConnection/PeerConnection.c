@@ -1573,6 +1573,113 @@ CleanUp:
     return extid;
 }
 
+/*
+ * Negotiate TWCC capabilities from a remote SDP offer or answer:
+ * - Clears per-media TWCC state and checks each non-application m-line for both
+ *   a=extmap:<id> <TWCC_EXT_URL> (with RFC 8285 1-byte ID in 1..14) and a=rtcp-fb:<pt> transport-cc.
+ * - When we are the offerer (isOffer == TRUE), requires the answer's extmap ID to match our
+ *   offered twccExtId, resets twccExtId to 0 if rejected/omitted, and updates per-transceiver twccEnabled.
+ */
+static STATUS negotiateRemoteTwcc(PKvsPeerConnection pKvsPeerConnection, PSessionDescription pSessionDescription)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    UINT32 i, j;
+    BOOL anyMediaNegotiatedTwcc = FALSE;
+    UINT16 offeredTwccExtId = 0;
+    UINT16 negotiatedTwccExtId = 0;
+
+    CHK(pKvsPeerConnection != NULL && pSessionDescription != NULL, STATUS_NULL_ARG);
+
+    MEMSET(pKvsPeerConnection->remoteTwccOfferedPerMedia, 0x00, SIZEOF(pKvsPeerConnection->remoteTwccOfferedPerMedia));
+    offeredTwccExtId = pKvsPeerConnection->isOffer ? (UINT16) ATOMIC_LOAD(&pKvsPeerConnection->twccExtId) : 0;
+
+    for (i = 0; i < pSessionDescription->mediaCount; i++) {
+        BOOL mediaHasTwccExtmap = FALSE, mediaHasTwccRtcpFb = FALSE;
+        UINT16 mediaTwccExtId = 0;
+
+        if (STRNCMP(pSessionDescription->mediaDescriptions[i].mediaName, "application", ARRAY_SIZE("application") - 1) == 0) {
+            continue;
+        }
+
+        for (j = 0; j < pSessionDescription->mediaDescriptions[i].mediaAttributesCount; j++) {
+            PCHAR attrName = pSessionDescription->mediaDescriptions[i].sdpAttributes[j].attributeName;
+            PCHAR attrVal = pSessionDescription->mediaDescriptions[i].sdpAttributes[j].attributeValue;
+
+            if (STRCMP(attrName, "extmap") == 0 && STRSTR(attrVal, TWCC_EXT_URL) != NULL) {
+                UINT32 parsedExtId = parseExtId(attrVal);
+                if (parsedExtId >= TWCC_EXT_ID_MIN && parsedExtId <= TWCC_EXT_ID_MAX) {
+                    mediaHasTwccExtmap = TRUE;
+                    mediaTwccExtId = (UINT16) parsedExtId;
+                }
+            } else if (STRCMP(attrName, "rtcp-fb") == 0 && STRSTR(attrVal, TWCC_SDP_ATTR) != NULL) {
+                mediaHasTwccRtcpFb = TRUE;
+            }
+        }
+
+        if (pKvsPeerConnection->pTwccManager != NULL && i < MAX_SDP_SESSION_MEDIA_COUNT && mediaHasTwccExtmap && mediaHasTwccRtcpFb) {
+            if (!pKvsPeerConnection->isOffer || (offeredTwccExtId != 0 && mediaTwccExtId == offeredTwccExtId)) {
+                pKvsPeerConnection->remoteTwccOfferedPerMedia[i] = TRUE;
+                negotiatedTwccExtId = mediaTwccExtId;
+                anyMediaNegotiatedTwcc = TRUE;
+            } else {
+                DLOGW("Remote answer TWCC extmap ID %u does not match offered ID %u in media section %u, ignoring", mediaTwccExtId, offeredTwccExtId,
+                      i);
+            }
+        }
+    }
+
+    if (pKvsPeerConnection->pTwccManager == NULL) {
+        ATOMIC_STORE(&pKvsPeerConnection->twccExtId, 0);
+        DLOGD("TWCC disabled by local configuration");
+    } else if (anyMediaNegotiatedTwcc) {
+        ATOMIC_STORE(&pKvsPeerConnection->twccExtId, (SIZE_T) negotiatedTwccExtId);
+        DLOGD("TWCC enabled, ext id: %u", (UINT32) negotiatedTwccExtId);
+    } else {
+        SIZE_T prevTwccExtId = ATOMIC_LOAD(&pKvsPeerConnection->twccExtId);
+        if (prevTwccExtId != 0) {
+            DLOGD("Remote peer rejected or omitted TWCC, resetting twccExtId from %u to 0", (UINT32) prevTwccExtId);
+        } else {
+            DLOGD("TWCC not advertised by remote, not enabling");
+        }
+        ATOMIC_STORE(&pKvsPeerConnection->twccExtId, 0);
+    }
+
+    if (pKvsPeerConnection->isOffer) {
+        PDoubleListNode pCurNode = NULL;
+        PKvsRtpTransceiver pKvsRtpTransceiver = NULL;
+        UINT64 item = 0;
+        UINT32 mediaIdx = 0;
+        BOOL hasTwccExtId = (ATOMIC_LOAD(&pKvsPeerConnection->twccExtId) != 0);
+
+        CHK_STATUS(doubleListGetHeadNode(pKvsPeerConnection->pTransceivers, &pCurNode));
+        while (pCurNode != NULL) {
+            CHK_STATUS(doubleListGetNodeData(pCurNode, &item));
+            pCurNode = pCurNode->pNext;
+            pKvsRtpTransceiver = (PKvsRtpTransceiver) item;
+            if (pKvsRtpTransceiver != NULL) {
+                while (mediaIdx < pSessionDescription->mediaCount &&
+                       STRNCMP(pSessionDescription->mediaDescriptions[mediaIdx].mediaName, MEDIA_SECTION_AUDIO_VALUE,
+                               ARRAY_SIZE(MEDIA_SECTION_AUDIO_VALUE) - 1) != 0 &&
+                       STRNCMP(pSessionDescription->mediaDescriptions[mediaIdx].mediaName, MEDIA_SECTION_VIDEO_VALUE,
+                               ARRAY_SIZE(MEDIA_SECTION_VIDEO_VALUE) - 1) != 0) {
+                    mediaIdx++;
+                }
+                if (mediaIdx < pSessionDescription->mediaCount) {
+                    ATOMIC_STORE_BOOL(&pKvsRtpTransceiver->twccEnabled, (hasTwccExtId && pKvsPeerConnection->remoteTwccOfferedPerMedia[mediaIdx]));
+                    mediaIdx++;
+                } else {
+                    ATOMIC_STORE_BOOL(&pKvsRtpTransceiver->twccEnabled, FALSE);
+                }
+            }
+        }
+    }
+
+CleanUp:
+    LEAVES();
+    return retStatus;
+}
+
 STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescriptionInit pSessionDescriptionInit)
 {
     ENTERS();
@@ -1580,9 +1687,7 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
     PCHAR remoteIceUfrag = NULL, remoteIcePwd = NULL;
     UINT32 i, j;
     PSessionDescription pSessionDescription;
-    BOOL remoteHasTwccExtmap = FALSE, remoteHasTwccRtcpFb = FALSE;
     BOOL dtlsHandshakeDone = FALSE;
-    UINT16 remoteTwccExtId = 0;
 
     PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pPeerConnection;
 
@@ -1700,30 +1805,8 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
                 NULLABLE_SET_VALUE(pKvsPeerConnection->canTrickleIce, TRUE);
                 // This code is only here because Chrome does NOT adhere to the standard and adds ice-options as a media level attribute
                 // The standard dictates clearly that it should be a session level attribute:  https://tools.ietf.org/html/rfc5245#page-76
-            } else if (STRCMP(pSessionDescription->mediaDescriptions[i].sdpAttributes[j].attributeName, "extmap") == 0 &&
-                       STRSTR(pSessionDescription->mediaDescriptions[i].sdpAttributes[j].attributeValue, TWCC_EXT_URL) != NULL) {
-                remoteHasTwccExtmap = TRUE;
-                remoteTwccExtId = parseExtId(pSessionDescription->mediaDescriptions[i].sdpAttributes[j].attributeValue);
-                pKvsPeerConnection->remoteTwccOfferedPerMedia[i] = TRUE;
-            } else if (STRCMP(pSessionDescription->mediaDescriptions[i].sdpAttributes[j].attributeName, "rtcp-fb") == 0 &&
-                       STRSTR(pSessionDescription->mediaDescriptions[i].sdpAttributes[j].attributeValue, TWCC_SDP_ATTR) != NULL) {
-                remoteHasTwccRtcpFb = TRUE;
             }
         }
-    }
-
-    // Enable TWCC if all 3 conditions are met:
-    // 1: remote has TWCC extmap line
-    // 2: remote has rtcp-fb transport-cc line
-    // 3: local configuration allows it
-    if (pKvsPeerConnection->pTwccManager == NULL) {
-        DLOGD("TWCC disabled by local configuration");
-    } else if (remoteHasTwccExtmap && remoteHasTwccRtcpFb) {
-        pKvsPeerConnection->twccExtId = remoteTwccExtId;
-        DLOGD("TWCC enabled, ext id: %u", pKvsPeerConnection->twccExtId);
-    } else {
-        DLOGD("TWCC not advertised by remote (extmap=%s, rtcp-fb=%s), not enabling", remoteHasTwccExtmap ? "yes" : "no",
-              remoteHasTwccRtcpFb ? "yes" : "no");
     }
 
     CHK(remoteIceUfrag != NULL && remoteIcePwd != NULL, STATUS_SESSION_DESCRIPTION_MISSING_ICE_VALUES);
@@ -1751,6 +1834,7 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
     }
     CHK_STATUS(setTransceiverPayloadTypes(pKvsPeerConnection->pCodecTable, pKvsPeerConnection->pRtxTable, pKvsPeerConnection->pTransceivers));
     CHK_STATUS(setReceiversSsrc(pSessionDescription, pKvsPeerConnection->pTransceivers, pKvsPeerConnection->pCodecTable));
+    CHK_STATUS(negotiateRemoteTwcc(pKvsPeerConnection, pSessionDescription));
 
     /* Apply remote offer to transceiver directions (e.g. mark removed tracks INACTIVE) so the app sees updated state before createAnswer. */
     if (!pKvsPeerConnection->isOffer) {
@@ -1814,6 +1898,14 @@ STATUS createOffer(PRtcPeerConnection pPeerConnection, PRtcSessionDescriptionIni
 #ifdef ENABLE_DATA_CHANNEL
     ATOMIC_STORE_BOOL(&pKvsPeerConnection->sctpIsEnabled, TRUE);
 #endif
+
+    if (pKvsPeerConnection->pTwccManager != NULL && ATOMIC_LOAD(&pKvsPeerConnection->twccExtId) == 0) {
+        UINT32 transceiverCount = 0;
+        CHK_STATUS(doubleListGetNodeCount(pKvsPeerConnection->pTransceivers, &transceiverCount));
+        if (transceiverCount > 0) {
+            ATOMIC_STORE(&pKvsPeerConnection->twccExtId, DEFAULT_TWCC_EXT_ID);
+        }
+    }
 
     CHK_STATUS(setPayloadTypesForOffer(pKvsPeerConnection->pCodecTable));
     CHK_STATUS(populateSessionDescription(pKvsPeerConnection, pKvsPeerConnection->pRemoteSessionDescription, pSessionDescription));
