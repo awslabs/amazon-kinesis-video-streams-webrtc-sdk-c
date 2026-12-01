@@ -1,0 +1,24 @@
+<map id="socketConnectionRelease" name="socketConnectionRelease">
+<area shape="rect" id="Node000001" title=" " alt="" coords="5,136,194,164"/>
+<area shape="rect" id="Node000002" href="$SocketConnection_8c.html#afe083b86294ed5f16fe0746aa402e64c" title=" " alt="" coords="242,136,473,164"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="194,147,229,149,224,151,194,152"/>
+<area shape="rect" id="Node000003" href="$Network_8c.html#a8c64aed52ea980830d0f9db66fc93e1b" title=" " alt="" coords="534,57,632,85"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="399,133,523,91,529,90,400,138"/>
+<area shape="rect" id="Node000006" href="$Dtls__openssl_8c.html#aa1b6a668704b0b7ddf99be1f7977b8ba" title=" " alt="" coords="521,109,644,137"/>
+<area shape="poly" id="edge5_Node000002_Node000006" title=" " alt="" coords="473,133,508,132,503,133,474,139"/>
+<area shape="rect" id="Node000009" href="$Tls__openssl_8c.html#aa94c64c8b1c8378f85d7081459ec9425" title=" " alt="" coords="524,161,641,189"/>
+<area shape="poly" id="edge8_Node000002_Node000009" title=" " alt="" coords="473,160,512,167,506,167,473,166"/>
+<area shape="rect" id="Node000011" href="$Network_8c.html#afaa547109e09c5a34437553b7258e818" title=" " alt="" coords="532,213,634,241"/>
+<area shape="poly" id="edge11_Node000002_Node000011" title=" " alt="" coords="400,162,528,208,523,208,400,167"/>
+<area shape="rect" id="Node000004" href="$Network_8c.html#a4946ffd5e8761a38b4fc7bb253c1491a" title=" " alt="" coords="721,5,827,33"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="631,55,708,37,703,38,633,60"/>
+<area shape="rect" id="Node000005" href="$Network_8c.html#a3179b58589909af6767082bb0a81aa62" title=" " alt="" coords="718,57,830,85"/>
+<area shape="poly" id="edge4_Node000003_Node000005" title=" " alt="" coords="632,69,706,71,700,72,632,74"/>
+<area shape="rect" id="Node000007" href="$Dtls__mbedtls_8c.html#aa6d608da9c875fbfccf37bd3e716e836" title=" " alt="" coords="692,109,856,137"/>
+<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="645,121,679,123,674,123,645,126"/>
+<area shape="rect" id="Node000008" href="$IOBuffer_8c.html#a716982d27f4e9cf43d6737555e684289" title=" " alt="" coords="724,161,824,189"/>
+<area shape="poly" id="edge7_Node000006_Node000008" title=" " alt="" coords="637,135,712,158,706,158,636,140"/>
+<area shape="poly" id="edge9_Node000009_Node000008" title=" " alt="" coords="641,173,711,175,705,175,641,178"/>
+<area shape="rect" id="Node000010" href="$Tls__mbedtls_8c.html#aca41778af81f4d5b5a71dcaf5e686bb9" title=" " alt="" coords="698,213,850,241"/>
+<area shape="poly" id="edge10_Node000009_Node000010" title=" " alt="" coords="637,187,709,209,703,209,636,192"/>
+</map>
