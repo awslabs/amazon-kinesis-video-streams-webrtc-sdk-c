@@ -152,7 +152,9 @@ STATUS createIceAgent(PCHAR username, PCHAR password, PIceAgentCallbacks pIceAge
                 }
                 pIceAgent->iceServersCount++;
             } else {
-                DLOGE("Failed to parse ICE servers");
+                /* Skip this server. The others, and host candidates, still work. */
+                DLOGW("Failed to parse ICE server: %s, error: 0x%08x", pRtcConfiguration->iceServers[i].urls, retStatus);
+                retStatus = STATUS_SUCCESS;
             }
         }
     }
