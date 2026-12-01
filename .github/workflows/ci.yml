@@ -211,12 +211,22 @@ jobs:
           mkdir -p build
           cd build
 
+          # CMake 4 leaves CMAKE_OSX_SYSROOT empty, so the compiler gets no
+          # -isysroot. On the Intel runner, Homebrew puts OpenSSL 3 headers in
+          # /usr/local/include, and the test files then compile against them
+          # instead of the SDK's own crypto headers. Setting the sysroot gives
+          # the CMake 3 behavior, which builds the tests.
+          SYSROOT_FLAG=""
+          if [[ "${{ matrix.os.name }}" == "Mac Intel" ]]; then
+            SYSROOT_FLAG="-DCMAKE_OSX_SYSROOT=macosx"
+          fi
+
           if [[ "${{ matrix.compiler }}" == "gcc" ]]; then
             # Skip building the tests for Mac with GCC
             # https://github.com/awslabs/aws-crt-cpp/issues/605
-            cmake .. ${{ matrix.config.cmake_flags }} -DENABLE_AWS_SDK_IN_TESTS=OFF
+            cmake .. ${{ matrix.config.cmake_flags }} $SYSROOT_FLAG -DENABLE_AWS_SDK_IN_TESTS=OFF
           else
-            cmake .. ${{ matrix.config.cmake_flags }}
+            cmake .. ${{ matrix.config.cmake_flags }} $SYSROOT_FLAG
           fi
           make -j$(sysctl -n hw.ncpu)
         shell: bash
@@ -915,9 +925,12 @@ jobs:
   # change here. When that happens, read the failing host in the output before
   # touching the SDK. The offers the output lists for each host separate an SDK
   # regression from an endpoint that stopped accepting ML-KEM.
+  #
+  # Pinned to ubuntu-24.04. On the Ubuntu 26.04 image behind ubuntu-latest,
+  # tshark cannot read the capture file that sudo tcpdump writes.
   aws-lc-pqc-handshake:
     needs: cleanup-old-resources
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
 
     env:

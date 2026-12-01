@@ -119,6 +119,11 @@ endif()
 
 if (DEFINED CMAKE_OSX_SYSROOT AND NOT CMAKE_OSX_SYSROOT STREQUAL "")
   list(APPEND AWS_LC_BUILD_ARGS -DCMAKE_OSX_SYSROOT=${CMAKE_OSX_SYSROOT})
+elseif (APPLE AND USE_AWS_LC_FIPS)
+  # CMake 4 leaves CMAKE_OSX_SYSROOT empty. AWS-LC-FIPS-3.1.0 passes it to
+  # -isysroot when it builds the Apple FIPS marker objects, so an empty value
+  # breaks that compile.
+  list(APPEND AWS_LC_BUILD_ARGS -DCMAKE_OSX_SYSROOT=macosx)
 endif()
 
 if (DEFINED CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES STREQUAL "")
