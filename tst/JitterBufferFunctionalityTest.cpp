@@ -99,6 +99,28 @@ TEST_F(JitterBufferFunctionalityTest, pushErrorPathDoesNotDoubleFreePacket)
     freeJitterBuffer(&jitterBuffer);
 }
 
+// With head 0 and tail 65535 the buffered range covers every sequence number, so the closing parse drops nothing.
+// The fixture's TearDown fails the test if freeJitterBuffer() does not free the packets.
+TEST_F(JitterBufferFunctionalityTest, freeReleasesBufferedPackets)
+{
+    PJitterBuffer jitterBuffer = NULL;
+    UINT16 seqNums[] = {0, 1, 5, 40000, 65535};
+    UINT32 i;
+
+    EXPECT_EQ(STATUS_SUCCESS,
+              createJitterBuffer(reproFrameReadyFunc, reproFrameDroppedFunc, reproDepayRtpFunc, DEFAULT_JITTER_BUFFER_MAX_LATENCY,
+                                 TEST_JITTER_BUFFER_CLOCK_RATE, (UINT64) this, &jitterBuffer));
+
+    for (i = 0; i < ARRAY_SIZE(seqNums); i++) {
+        PRtpPacket pRtpPacket = reproMakePacket(seqNums[i], 100 + i, 0x01, FALSE);
+        if (STATUS_FAILED(jitterBufferPush(jitterBuffer, pRtpPacket, NULL))) {
+            freeRtpPacket(&pRtpPacket);
+        }
+    }
+
+    EXPECT_EQ(STATUS_SUCCESS, freeJitterBuffer(&jitterBuffer));
+}
+
 // Also works as closeBufferWithSingleContinousPacket
 TEST_F(JitterBufferFunctionalityTest, continousPacketsComeInOrder)
 {
@@ -1466,6 +1488,22 @@ TEST_F(JitterBufferFunctionalityTest, h264FrameOfMaxOutboundFrameSizeIsDelivered
     MEMFREE(pFrame);
     MEMFREE(pPayloads);
     MEMFREE(pPacketLengths);
+}
+
+// A late duplicate of a delivered frame's packet is stored below the head, where the closing parse does not look.
+// The fixture's TearDown fails the test if freeJitterBuffer() does not free it.
+TEST_F(JitterBufferFunctionalityTest, freeReleasesPacketBelowHead)
+{
+    FrameSizeLimitEvents events;
+    createFrameSizeLimitJitterBuffer(events);
+
+    pushFrameSizeLimitPacket(events, 0, 100, 1, TRUE);               // A
+    pushFrameSizeLimitPacket(events, 1, 200, 1, TRUE);               // B: A is delivered
+    pushFrameSizeLimitPacket(events, 2, 300, 1, TRUE);               // C: B is delivered
+    EXPECT_FALSE(pushFrameSizeLimitPacket(events, 0, 100, 1, TRUE)); // late duplicate of A's packet, stored below the head
+    EXPECT_EQ(std::vector<UINT32>({100, 200}), events.readyTimestamps);
+
+    EXPECT_EQ(STATUS_SUCCESS, freeJitterBuffer(&events.pJitterBuffer));
 }
 
 TEST_F(JitterBufferFunctionalityTest, latePacketsOfAlreadyDroppedFrame)

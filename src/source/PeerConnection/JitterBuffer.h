@@ -54,6 +54,8 @@ STATUS freeJitterBuffer(PJitterBuffer*);
 STATUS jitterBufferPush(PJitterBuffer, PRtpPacket, PBOOL);
 STATUS jitterBufferDropBufferData(PJitterBuffer, UINT16, UINT16, UINT32);
 STATUS jitterBufferFillFrameData(PJitterBuffer, PBYTE, UINT32, PUINT32, UINT16, UINT16);
+// hashTableIterateEntries() callback that frees the RtpPacket stored in an entry
+STATUS jitterBufferFreePacketCallback(UINT64, PHashEntry);
 
 #ifdef __cplusplus
 }
