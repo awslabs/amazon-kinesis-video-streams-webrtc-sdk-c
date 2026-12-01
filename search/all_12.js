@@ -264,7 +264,7 @@ var searchData=
   ['rtcppacket_2ec_261',['RtcpPacket.c',['../RtcpPacket_8c.html',1,'']]],
   ['rtcppacket_2eh_262',['RtcpPacket.h',['../RtcpPacket_8h.html',1,'']]],
   ['rtcppacketheader_263',['RtcpPacketHeader',['../structRtcpPacketHeader.html',1,'']]],
-  ['rtcpreportscallback_264',['rtcpReportsCallback',['../PeerConnection_8c.html#a4afea8c5d470548d2889fb8d3218ba0f',1,'PeerConnection.c']]],
+  ['rtcpreportscallback_264',['rtcpReportsCallback',['../PeerConnection_8c.html#a4afea8c5d470548d2889fb8d3218ba0f',1,'rtcpReportsCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData):&#160;PeerConnection.c'],['../PeerConnection_8h.html#a647b653d9aca55423c2137fe9177c2ee',1,'rtcpReportsCallback(UINT32, UINT64, UINT64):&#160;PeerConnection.c']]],
   ['rtcpreportstimerid_265',['rtcpReportsTimerId',['../structKvsRtpTransceiver.html#a2a7df5c6a4b21f873becf592da744b3b',1,'KvsRtpTransceiver']]],
   ['rtcpstatuscodes_266',['RTCPStatusCodes',['../group__RTCPStatusCodes.html',1,'']]],
   ['rtcptransportstatsid_267',['rtcpTransportStatsId',['../structRtcTransportStats.html#a07bfb515944cd5aa6dd183fb888e3b26',1,'RtcTransportStats']]],
