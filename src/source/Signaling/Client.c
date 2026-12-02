@@ -67,6 +67,12 @@ STATUS createSignalingClientSync(PSignalingClientInfo pClientInfo, PChannelInfo 
     DLOGI("Creating Signaling Client Sync");
     CHK(pSignalingHandle != NULL && pClientInfo != NULL, STATUS_NULL_ARG);
 
+#ifdef KVS_USE_AWS_LC
+    // A FIPS build must not make TLS calls through a non-FIPS AWS-LC. The
+    // signaling client can be used without initKvsWebRtc(), so check here too.
+    CHK_STATUS(awsLcCheckFipsMode());
+#endif
+
     // Convert the client info to the internal structure with empty values
     MEMSET(&signalingClientInfoInternal, 0x00, SIZEOF(signalingClientInfoInternal));
     signalingClientInfoInternal.signalingClientInfo = *pClientInfo;
