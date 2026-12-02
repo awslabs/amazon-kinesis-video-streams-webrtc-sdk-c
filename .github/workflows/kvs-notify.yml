@@ -1,0 +1,43 @@
+name: kvs-notify
+
+# The trigger, permissions, environment and secrets belong to this repository. The bounded event
+# parsing and SNS publish implementation tracks the reviewed demos default branch.
+on:
+  pull_request_target:
+    types: [opened, ready_for_review, reopened]
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  notify:
+    if: ${{ github.event.repository.fork == false }}
+    environment: kvs-notify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Explicit trusted repository and path: never check out contributor-controlled PR code.
+      # Callers intentionally track demos master so reviewed publisher updates roll out centrally.
+      - name: Checkout shared notifier
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: aws-samples/amazon-kinesis-video-streams-demos
+          ref: master
+          sparse-checkout: .github/scripts/kvs-notify
+          path: kvs-notify-shared
+          persist-credentials: false
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.KVS_NOTIFY_ROLE_ARN }}
+          aws-region: us-west-2
+          mask-aws-account-id: true
+
+      - name: Publish event
+        env:
+          TOPIC_ARN: ${{ secrets.KVS_NOTIFY_TOPIC_ARN }}
+        run: bash kvs-notify-shared/.github/scripts/kvs-notify/publish-event.sh
