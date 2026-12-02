@@ -28,44 +28,32 @@ jobs:
       contents: read
     secrets: inherit
 
-  # One job per target, each building every configuration in turn, so a run
-  # pulls the container image 4 times instead of once per configuration.
+  # Checks .github/cross-compilation-matrix.yaml and reads the targets and the
+  # option combinations from it. See scripts/load-cross-compilation-matrix.sh.
+  load-matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      targets: ${{ steps.load.outputs.targets }}
+      configurations: ${{ steps.load.outputs.configurations }}
+      timeout-minutes: ${{ steps.load.outputs.timeout-minutes }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Load matrix
+        id: load
+        run: bash scripts/load-cross-compilation-matrix.sh .github/cross-compilation-matrix.yaml
+
+  # One job per target, each building every combination in turn, so a run
+  # pulls the container image once per target instead of once per combination.
   linux-cross-compilation:
-    needs: ecr-login
-    timeout-minutes: 45
+    needs: [ecr-login, load-matrix]
+    timeout-minutes: ${{ fromJSON(needs.load-matrix.outputs.timeout-minutes) }}
 
     strategy:
       matrix:
-        compiler:
-          - name: mips-32
-            runner: public.ecr.aws/ubuntu/ubuntu:22.04_stable
-            install: gcc-mips-linux-gnu g++-mips-linux-gnu
-            cc: mips-linux-gnu-gcc
-            cxx: mips-linux-gnu-g++
-            cmake_flags: -DBUILD_OPENSSL_PLATFORM=linux-mips32 -DBUILD_LIBSRTP_HOST_PLATFORM=x86_64-unknown-linux-gnu -DBUILD_LIBSRTP_DESTINATION_PLATFORM=mips-unknown-linux-gnu
-            file-expected-output: "ELF 32-bit MSB executable, MIPS, MIPS32"
-          - name: arm-32
-            runner: public.ecr.aws/ubuntu/ubuntu:22.04_stable
-            install: gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
-            cc: arm-linux-gnueabihf-gcc
-            cxx: arm-linux-gnueabihf-g++
-            cmake_flags: -DBUILD_OPENSSL_PLATFORM=linux-generic32 -DBUILD_LIBSRTP_HOST_PLATFORM=x86_64-unknown-linux-gnu -DBUILD_LIBSRTP_DESTINATION_PLATFORM=arm-unknown-linux-uclibcgnueabi
-            file-expected-output: "ELF 32-bit LSB pie executable, ARM"
-          - name: arm-64
-            runner: public.ecr.aws/ubuntu/ubuntu:22.04_stable
-            install: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
-            cc: aarch64-linux-gnu-gcc
-            cxx: aarch64-linux-gnu-g++
-            cmake_flags: -DBUILD_OPENSSL_PLATFORM=linux-generic64 -DBUILD_LIBSRTP_HOST_PLATFORM=x86_64-unknown-linux-gnu -DBUILD_LIBSRTP_DESTINATION_PLATFORM=arm-unknown-linux-uclibcgnueabi
-            file-expected-output: "ELF 64-bit LSB pie executable, ARM"
-          - name: aarch-64
-            runner: public.ecr.aws/ubuntu/ubuntu:22.04_stable
-            install: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
-            cc: aarch64-linux-gnu-gcc
-            cxx: aarch64-linux-gnu-g++
-            cmake_flags: -DBUILD_OPENSSL_PLATFORM=linux-aarch64 -DBUILD_LIBSRTP_HOST_PLATFORM=x86_64-unknown-linux-gnu -DBUILD_LIBSRTP_DESTINATION_PLATFORM=arm-unknown-linux-uclibcgnueabi
-            file-expected-output: "ELF 64-bit LSB pie executable, ARM"
-
+        compiler: ${{ fromJSON(needs.load-matrix.outputs.targets) }}
       fail-fast: false
 
     runs-on: ubuntu-latest
@@ -74,71 +62,103 @@ jobs:
       # Authenticated pull; see ecr-public-login.yml.
       credentials: ${{ fromJSON(needs.ecr-login.outputs.attempt == github.run_attempt && needs.ecr-login.outputs.credentials || '{}') }}
 
-    name: ${{ matrix.compiler.name }}
+    name: Cross-compile ${{ matrix.compiler.name }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
       - name: Install dependencies
+        env:
+          TARGET_PACKAGES: ${{ matrix.compiler.install }}
         run: |
+          set -f
           apt-get update
-          apt-get install -y build-essential cmake git pkg-config file ${{ matrix.compiler.install }}
+          apt-get install -y build-essential cmake git pkg-config file jq $TARGET_PACKAGES
+        shell: bash
 
-      - name: Build and check every configuration
+      # The matrix values come in through env, not ${{ }}, so quotes or $ in a
+      # value cannot change the script.
+      - name: Build and check every combination
+        env:
+          CONFIGURATIONS: ${{ needs.load-matrix.outputs.configurations }}
+          TARGET_NAME: ${{ matrix.compiler.name }}
+          TARGET_CC: ${{ matrix.compiler.cc }}
+          TARGET_CXX: ${{ matrix.compiler.cxx }}
+          TARGET_CMAKE_FLAGS: ${{ matrix.compiler.cmake_flags }}
+          EXPECTED_FILE_OUTPUT: ${{ matrix.compiler.file-expected-output }}
         run: |
-          export CC=${{ matrix.compiler.cc }}
-          export CXX=${{ matrix.compiler.cxx }}
+          # The flags are split into words below. Don't expand * or ? in them.
+          set -f
+          export CC="$TARGET_CC"
+          export CXX="$TARGET_CXX"
           echo "Using $CC and $CXX"
 
-          declare -A BUILD_TYPE_FLAGS=([Shared]="-DBUILD_STATIC_LIBS=OFF" [Static]="-DBUILD_STATIC_LIBS=ON")
-          declare -A CRYPTO_FLAGS=([OpenSSL]="-DUSE_OPENSSL=ON -DUSE_MBEDTLS=OFF" [MbedTLS]="-DUSE_OPENSSL=OFF -DUSE_MBEDTLS=ON")
-          declare -A THREADPOOL_FLAGS=([On]="-DENABLE_KVS_THREADPOOL=ON" [Off]="-DENABLE_KVS_THREADPOOL=OFF")
+          # An output or matrix key renamed in only one place arrives here empty.
+          # Fail, instead of building nothing or matching any file.
+          [[ -n "$EXPECTED_FILE_OUTPUT" ]] || { echo "::error::$TARGET_NAME: file-expected-output is empty"; exit 1; }
+          # A key missing from a combination would be read below as the text "null".
+          [[ $(jq 'type == "array" and length > 0 and all(.[]; [.name, .deps, .cmake_flags] | all(type == "string"))' <<< "$CONFIGURATIONS") == true ]] ||
+            { echo "::error::$TARGET_NAME: no combinations to build, or one without a name, deps or cmake_flags"; exit 1; }
 
           failed=()
-          for build_type in Shared Static; do
-            for crypto in OpenSSL MbedTLS; do
-              # The thread pool option changes only the SDK, so the second
-              # thread pool build reuses the dependencies in ./open-source.
+          first=true
+          deps=""
+          # One value per line, so an empty value (deps can be empty) keeps its place.
+          while IFS= read -r -u 3 name && IFS= read -r -u 3 config_deps && IFS= read -r -u 3 config_flags; do
+            # Combinations with the same dependency flags reuse ./open-source.
+            if $first || [[ "$config_deps" != "$deps" ]]; then
               rm -rf open-source
-              for threadpool in On Off; do
-                name="$build_type, $crypto, Threadpool $threadpool"
-                echo "::group::$name"
-                set +e
-                (
-                  set -e
-                  rm -rf build
-                  mkdir build
-                  cd build
+              deps="$config_deps"
+              first=false
+            fi
 
-                  cmake .. -DBUILD_TEST=ON \
-                    -DENABLE_AWS_SDK_IN_TESTS=OFF \
-                    -DPARALLEL_BUILD=ON \
-                    ${BUILD_TYPE_FLAGS[$build_type]} \
-                    ${CRYPTO_FLAGS[$crypto]} \
-                    ${{ matrix.compiler.cmake_flags }} \
-                    ${THREADPOOL_FLAGS[$threadpool]}
-                  make -j"$(nproc)"
+            echo "::group::$name"
+            set +e
+            (
+              set -e
+              rm -rf build
+              mkdir build
+              cd build
 
-                  file ./tst/webrtc_client_test
-                  file ./samples/kvsWebrtcClientMaster
+              # The trace records every build_dependency() call with its arguments expanded,
+              # in any file, including calls made from a function or an included file.
+              cmake .. -DBUILD_TEST=ON \
+                -DENABLE_AWS_SDK_IN_TESTS=OFF \
+                -DPARALLEL_BUILD=ON \
+                $config_flags \
+                $TARGET_CMAKE_FLAGS \
+                --trace-expand --trace-format=json-v1 --trace-redirect=trace.json
 
-                  readelf -a ./tst/webrtc_client_test
-                  readelf -a ./samples/kvsWebrtcClientMaster
+              # A combination that reuses ./open-source must pass the dependency builds
+              # the same arguments as the combination that built them. This also catches
+              # an option that reaches them indirectly, such as through CMAKE_C_FLAGS.
+              jq -c 'select((.cmd // "") | ascii_downcase == "build_dependency") | .args' trace.json > dependency-args
+              [[ -s dependency-args ]] || { echo "::error::$TARGET_NAME, $name: the cmake trace has no build_dependency() calls"; exit 1; }
+              if [[ -f ../open-source/.dependency-args ]]; then
+                diff ../open-source/.dependency-args dependency-args ||
+                  { echo "::error::$TARGET_NAME, $name: changes the dependency builds that it reuses (their arguments, or which ones run); move that option to dependency-options"; exit 1; }
+                echo "The $(wc -l < dependency-args | tr -d ' ') build_dependency() calls match the ones that built ./open-source"
+              else
+                cp dependency-args ../open-source/.dependency-args
+                echo "Recorded $(wc -l < dependency-args | tr -d ' ') build_dependency() calls for the combinations that reuse ./open-source"
+              fi
+              make -j"$(nproc)"
 
-                  file ./tst/webrtc_client_test | grep "${{ matrix.compiler.file-expected-output }}"
-                  file ./samples/kvsWebrtcClientMaster | grep "${{ matrix.compiler.file-expected-output }}"
-                )
-                status=$?
-                set -e
-                echo "::endgroup::"
-                if [[ $status -ne 0 ]]; then
-                  echo "::error::${{ matrix.compiler.name }}, $name: build or binary check failed"
-                  failed+=("$name")
-                fi
+              for binary in ./tst/webrtc_client_test ./samples/kvsWebrtcClientMaster; do
+                file "$binary"
+                readelf -h -d "$binary"
+                file "$binary" | grep -F -- "$EXPECTED_FILE_OUTPUT"
               done
-            done
-          done
+            )
+            status=$?
+            set -e
+            echo "::endgroup::"
+            if [[ $status -ne 0 ]]; then
+              echo "::error::$TARGET_NAME, $name: build or binary check failed"
+              failed+=("$name")
+            fi
+          done 3< <(jq -r '.[] | .name, .deps, .cmake_flags' <<< "$CONFIGURATIONS")
 
           if [[ ${#failed[@]} -ne 0 ]]; then
             printf 'Failed: %s\n' "${failed[@]}"
