@@ -1543,6 +1543,7 @@ typedef struct {
 typedef struct {
     ICE_TRANSPORT_POLICY iceTransportPolicy;        //!< Indicates which candidates the ICE Agent is allowed to use.
     RtcIceServer iceServers[MAX_ICE_SERVERS_COUNT]; //!< Servers available to be used by ICE, such as STUN and TURN servers.
+                                                    //!< A server that fails to parse is skipped and logged.
     KvsRtcConfiguration kvsRtcConfiguration;        //!< Non-standard configuration options
 
     RtcCertificate
