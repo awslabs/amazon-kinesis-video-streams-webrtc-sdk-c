@@ -22,7 +22,7 @@ jobs:
       # Explicit trusted repository and path: never check out contributor-controlled PR code.
       # Callers intentionally track demos master so reviewed publisher updates roll out centrally.
       - name: Checkout shared notifier
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@v6
         with:
           repository: aws-samples/amazon-kinesis-video-streams-demos
           ref: master
@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.KVS_NOTIFY_ROLE_ARN }}
           aws-region: us-west-2
