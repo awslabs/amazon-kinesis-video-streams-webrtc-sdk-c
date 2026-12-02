@@ -678,7 +678,8 @@ VOID onNewIceLocalCandidate(UINT64 customData, PCHAR candidateSdpStr)
     CHK(pKvsPeerConnection->onIceCandidate != NULL, retStatus); // do nothing if onIceCandidate is not implemented
 
     if (candidateSdpStr != NULL) {
-        strCompleteLen = SNPRINTF(jsonStrBuffer, ARRAY_SIZE(jsonStrBuffer), ICE_CANDIDATE_JSON_TEMPLATE, candidateSdpStr);
+        strCompleteLen = SNPRINTF(jsonStrBuffer, ARRAY_SIZE(jsonStrBuffer), ICE_CANDIDATE_JSON_TEMPLATE, candidateSdpStr,
+                                  pKvsPeerConnection->localCandidateMid, pKvsPeerConnection->localCandidateMLineIndex);
         CHK(strCompleteLen > 0, STATUS_INTERNAL_ERROR);
         CHK(strCompleteLen < (INT32) ARRAY_SIZE(jsonStrBuffer), STATUS_BUFFER_TOO_SMALL);
         pIceCandidateStr = jsonStrBuffer;
@@ -1238,6 +1239,7 @@ STATUS createPeerConnection(PRtcConfiguration pConfiguration, PRtcPeerConnection
 
     pKvsPeerConnection->pSrtpSessionLock = MUTEX_CREATE(TRUE);
     pKvsPeerConnection->peerConnectionObjLock = MUTEX_CREATE(FALSE);
+    STRCPY(pKvsPeerConnection->localCandidateMid, "0");
     pKvsPeerConnection->dataChannelsLock = MUTEX_CREATE(TRUE);
     pKvsPeerConnection->connectionState = RTC_PEER_CONNECTION_STATE_NONE;
     pKvsPeerConnection->MTU = pConfiguration->kvsRtcConfiguration.maximumTransmissionUnit == 0
@@ -1822,6 +1824,11 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
         CHK_LOG_ERR(hashTableFree(pUnknownCodecPayloadTypesTable));
         CHK_LOG_ERR(hashTableFree(pUnknownCodecRtpmapTable));
         CHK_STATUS(retStatus);
+    }
+
+    // Candidates may be gathered before createAnswer
+    if (!pKvsPeerConnection->isOffer) {
+        setLocalCandidateMid(pKvsPeerConnection, pSessionDescription);
     }
 
     if (NULL != GETENV(DEBUG_LOG_SDP)) {

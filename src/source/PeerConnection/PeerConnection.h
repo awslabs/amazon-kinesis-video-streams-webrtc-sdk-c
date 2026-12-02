@@ -23,9 +23,12 @@ extern "C" {
 // A non-comprehensive list of valid JSON characters
 #define VALID_CHAR_SET_FOR_JSON "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/"
 
-#define ICE_CANDIDATE_JSON_TEMPLATE (PCHAR) "{\"candidate\":\"candidate:%s\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0}"
+#define ICE_CANDIDATE_JSON_TEMPLATE (PCHAR) "{\"candidate\":\"candidate:%s\",\"sdpMid\":\"%s\",\"sdpMLineIndex\":%" PRIu32 "}"
 
-#define MAX_ICE_CANDIDATE_JSON_LEN (MAX_SDP_ATTRIBUTE_VALUE_LENGTH + SIZEOF(ICE_CANDIDATE_JSON_TEMPLATE) + 1)
+// Longest mid a trickled candidate carries. A longer offered mid falls back to "0".
+#define MAX_ICE_CANDIDATE_MID_LEN 32
+
+#define MAX_ICE_CANDIDATE_JSON_LEN (MAX_SDP_ATTRIBUTE_VALUE_LENGTH + SIZEOF(ICE_CANDIDATE_JSON_TEMPLATE) + MAX_ICE_CANDIDATE_MID_LEN + 10 + 1)
 
 #define CODEC_HASH_TABLE_BUCKET_COUNT  50
 #define CODEC_HASH_TABLE_BUCKET_LENGTH 2
@@ -141,6 +144,9 @@ typedef struct {
     RtcOnDataChannel onDataChannel;
 
     UINT64 onIceCandidateCustomData;
+    // The mid and m-line index trickled candidates carry, under peerConnectionObjLock
+    CHAR localCandidateMid[MAX_ICE_CANDIDATE_MID_LEN + 1];
+    UINT32 localCandidateMLineIndex;
     RtcOnIceCandidate onIceCandidate;
 
     UINT64 onConnectionStateChangeCustomData;
