@@ -1085,6 +1085,155 @@ CleanUp:
     return retStatus;
 }
 
+// Answer an offered m-line that this build cannot take (a data channel without
+// ENABLE_DATA_CHANNEL) as rejected: the offer's line with port 0, and the offer's mid.
+// RFC 3264 section 6: the answer must keep one m-line per offered m-line.
+static STATUS populateRejectedMediaSection(PSdpMediaDescription pRemoteMediaDescription, PSdpMediaDescription pSdpMediaDescription,
+                                           UINT32 mediaSectionId)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    PCHAR pPort, pAfterPort;
+    UINT32 i;
+    INT32 amountWritten = 0;
+
+    // "<media> <port> <proto> <fmt>": keep <media>, <proto> and <fmt>, set the port to 0
+    pPort = STRCHR(pRemoteMediaDescription->mediaName, ' ');
+    CHK_ERR(pPort != NULL, STATUS_SDP_MEDIA_NAME_ERROR, "Offered m-line has no port: %s", pRemoteMediaDescription->mediaName);
+    pAfterPort = STRCHR(pPort + 1, ' ');
+    amountWritten =
+        SNPRINTF(pSdpMediaDescription->mediaName, SIZEOF(pSdpMediaDescription->mediaName), "%.*s 0%s",
+                 (int) (pPort - pRemoteMediaDescription->mediaName), pRemoteMediaDescription->mediaName, pAfterPort == NULL ? "" : pAfterPort);
+    CHK_ERR(amountWritten > 0 && (UINT32) amountWritten < SIZEOF(pSdpMediaDescription->mediaName), STATUS_INTERNAL_ERROR,
+            "Rejected m-line could not be written");
+
+    STRCPY(pSdpMediaDescription->sdpAttributes[0].attributeName, MID_KEY);
+    amountWritten = SNPRINTF(pSdpMediaDescription->sdpAttributes[0].attributeValue, SIZEOF(pSdpMediaDescription->sdpAttributes[0].attributeValue),
+                             "%" PRIu32, mediaSectionId);
+    for (i = 0; i < pRemoteMediaDescription->mediaAttributesCount; i++) {
+        if (STRCMP(pRemoteMediaDescription->sdpAttributes[i].attributeName, MID_KEY) == 0 &&
+            pRemoteMediaDescription->sdpAttributes[i].attributeValue[0] != '\0') {
+            amountWritten =
+                SNPRINTF(pSdpMediaDescription->sdpAttributes[0].attributeValue, SIZEOF(pSdpMediaDescription->sdpAttributes[0].attributeValue), "%s",
+                         pRemoteMediaDescription->sdpAttributes[i].attributeValue);
+            break;
+        }
+    }
+    CHK_ERR(amountWritten > 0, STATUS_INTERNAL_ERROR, "Rejected m-line mid could not be written");
+    pSdpMediaDescription->mediaAttributesCount = 1;
+
+    DLOGI("Rejected offered m-line \"%s\" (mid %s): not supported in this build", pRemoteMediaDescription->mediaName,
+          pSdpMediaDescription->sdpAttributes[0].attributeValue);
+
+CleanUp:
+
+    LEAVES();
+    return retStatus;
+}
+
+// A rejected m-line has port 0
+static BOOL isRejectedMediaSection(PSdpMediaDescription pSdpMediaDescription)
+{
+    PCHAR pPort = STRCHR(pSdpMediaDescription->mediaName, ' ');
+
+    return pPort != NULL && pPort[1] == '0' && (pPort[2] == ' ' || pPort[2] == '\0');
+}
+
+// Whether the mid pMid, midLen characters long, is that of an m-line the answer rejects
+static BOOL isRejectedMid(PSessionDescription pLocalSessionDescription, PCHAR pMid, UINT32 midLen)
+{
+    PSdpMediaDescription pMedia;
+    UINT32 i, j;
+
+    for (i = 0; i < pLocalSessionDescription->mediaCount; i++) {
+        pMedia = &pLocalSessionDescription->mediaDescriptions[i];
+        if (!isRejectedMediaSection(pMedia)) {
+            continue;
+        }
+        for (j = 0; j < pMedia->mediaAttributesCount; j++) {
+            if (STRCMP(pMedia->sdpAttributes[j].attributeName, MID_KEY) == 0 && STRLEN(pMedia->sdpAttributes[j].attributeValue) == midLen &&
+                STRNCMP(pMedia->sdpAttributes[j].attributeValue, pMid, midLen) == 0) {
+                return TRUE;
+            }
+        }
+    }
+
+    return FALSE;
+}
+
+// Append the offer's BUNDLE mids to the answer's "BUNDLE" value, less those of the m-lines the answer rejects.
+// RFC 8843 section 7.3.3: a rejected m-line must not be in the answer's BUNDLE group.
+static STATUS appendAnswerBundleMids(PSessionDescription pLocalSessionDescription, PCHAR pOfferMids, PCHAR pBundleValue)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    PCHAR pMid = pOfferMids, pEnd, curr = pBundleValue + STRLEN(pBundleValue);
+    UINT32 midLen, midCount = 0, rejectedCount = 0;
+
+    while (*pMid != '\0') {
+        if (*pMid == ' ') {
+            pMid++;
+            continue;
+        }
+        pEnd = STRCHR(pMid, ' ');
+        midLen = (pEnd == NULL) ? (UINT32) STRLEN(pMid) : (UINT32) (pEnd - pMid);
+        if (isRejectedMid(pLocalSessionDescription, pMid, midLen)) {
+            rejectedCount++;
+        } else {
+            // A space, the mid and the terminating NUL
+            CHK(midLen + 2 <= MAX_SDP_ATTRIBUTE_VALUE_LENGTH - (UINT32) (curr - pBundleValue), STATUS_BUFFER_TOO_SMALL);
+            *curr++ = ' ';
+            MEMCPY(curr, pMid, midLen);
+            curr += midLen;
+            *curr = '\0';
+            midCount++;
+        }
+        pMid += midLen;
+    }
+
+    // RFC 8843 section 7.3.1: no BUNDLE group without a bundled m-line
+    CHK_ERR(midCount > 0 || rejectedCount == 0, STATUS_INVALID_OPERATION,
+            "The offer has no m-line this build can accept, for example a data-channel-only offer without data channels");
+
+CleanUp:
+    return retStatus;
+}
+
+VOID setLocalCandidateMid(PKvsPeerConnection pKvsPeerConnection, PSessionDescription pSessionDescription)
+{
+    PSdpMediaDescription pMedia;
+    PCHAR pMid = "0";
+    PCHAR pValue;
+    UINT32 i, j, mLineIndex = 0;
+
+    // With SCTP, nothing offered is rejected and the first m-line is taken as mid "0"
+    if (pSessionDescription != NULL && !ATOMIC_LOAD_BOOL(&pKvsPeerConnection->sctpIsEnabled)) {
+        for (i = 0; i < pSessionDescription->mediaCount; i++) {
+            pMedia = &pSessionDescription->mediaDescriptions[i];
+            if (isRejectedMediaSection(pMedia) || STRNCMP(pMedia->mediaName, "application", ARRAY_SIZE("application") - 1) == 0) {
+                continue;
+            }
+            for (j = 0; j < pMedia->mediaAttributesCount; j++) {
+                pValue = pMedia->sdpAttributes[j].attributeValue;
+                if (STRCMP(pMedia->sdpAttributes[j].attributeName, MID_KEY) == 0) {
+                    // The mid goes into JSON unescaped
+                    if (pValue[0] != '\0' && STRLEN(pValue) <= MAX_ICE_CANDIDATE_MID_LEN && STRCHR(pValue, '"') == NULL &&
+                        STRCHR(pValue, '\\') == NULL) {
+                        pMid = pValue;
+                        mLineIndex = i;
+                    }
+                    break;
+                }
+            }
+            break;
+        }
+    }
+
+    MUTEX_LOCK(pKvsPeerConnection->peerConnectionObjLock);
+    STRCPY(pKvsPeerConnection->localCandidateMid, pMid);
+    pKvsPeerConnection->localCandidateMLineIndex = mLineIndex;
+    MUTEX_UNLOCK(pKvsPeerConnection->peerConnectionObjLock);
+}
+
 BOOL isPresentInRemote(PKvsRtpTransceiver pKvsRtpTransceiver, PSessionDescription pRemoteSessionDescription)
 {
     PCHAR remoteAttributeValue, end;
@@ -1209,8 +1358,14 @@ STATUS populateSessionDescriptionMedia(PKvsPeerConnection pKvsPeerConnection, PS
                     CHK_STATUS(populateSessionDescriptionDataChannel(
                         pKvsPeerConnection, &(pLocalSessionDescription->mediaDescriptions[pLocalSessionDescription->mediaCount]),
                         certificateFingerprint, pLocalSessionDescription->mediaCount, pDtlsRole));
-                    pLocalSessionDescription->mediaCount++;
+                } else {
+                    // Built without data channels: reject the m-line in place. Leaving it out
+                    // makes browsers refuse the answer.
+                    CHK_STATUS(populateRejectedMediaSection(&pRemoteSessionDescription->mediaDescriptions[remoteIdx],
+                                                            &(pLocalSessionDescription->mediaDescriptions[pLocalSessionDescription->mediaCount]),
+                                                            pLocalSessionDescription->mediaCount));
                 }
+                pLocalSessionDescription->mediaCount++;
                 continue;
             }
 
@@ -1340,8 +1495,8 @@ STATUS populateSessionDescription(PKvsPeerConnection pKvsPeerConnection, PSessio
     // check if we already have a value for the "group" session attribute from remote description. If we have it, we use it.
     // If we don't have it, we loop over, create and add them
     if (STRLEN(remoteSdpAttributeValue) > 0) {
-        CHK(STRLEN(remoteSdpAttributeValue) < MAX_SDP_ATTRIBUTE_VALUE_LENGTH, STATUS_BUFFER_TOO_SMALL);
-        STRCAT(pLocalSessionDescription->sdpAttributes[0].attributeValue, remoteSdpAttributeValue);
+        CHK_STATUS(
+            appendAnswerBundleMids(pLocalSessionDescription, remoteSdpAttributeValue, pLocalSessionDescription->sdpAttributes[0].attributeValue));
     } else {
         for (curr = (pLocalSessionDescription->sdpAttributes[0].attributeValue + ARRAY_SIZE(BUNDLE_KEY) - 1), i = 0;
              i < pLocalSessionDescription->mediaCount; i++) {
@@ -1363,6 +1518,8 @@ STATUS populateSessionDescription(PKvsPeerConnection pKvsPeerConnection, PSessio
     STRCPY(pLocalSessionDescription->sdpAttributes[pLocalSessionDescription->sessionAttributesCount].attributeName, "msid-semantic");
     STRCPY(pLocalSessionDescription->sdpAttributes[pLocalSessionDescription->sessionAttributesCount].attributeValue, " WMS myKvsVideoStream");
     pLocalSessionDescription->sessionAttributesCount++;
+
+    setLocalCandidateMid(pKvsPeerConnection, pKvsPeerConnection->isOffer ? NULL : pLocalSessionDescription);
 
 CleanUp:
 
