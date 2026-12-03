@@ -1575,8 +1575,9 @@ CleanUp:
 
 /*
  * Negotiate TWCC capabilities from a remote SDP offer or answer:
- * - Clears per-media TWCC state and checks each non-application m-line for both
- *   a=extmap:<id> <TWCC_EXT_URL> (with RFC 8285 1-byte ID in 1..14) and a=rtcp-fb:<pt> transport-cc.
+ * - Clears per-media TWCC state and, when locally enabled (pTwccManager != NULL), checks each
+ *   non-application m-line for both a=extmap:<id> <TWCC_EXT_URL> (RFC 8285 1-byte ID in 1..14)
+ *   and a=rtcp-fb:<pt> transport-cc.
  * - When we are the offerer (isOffer == TRUE), requires the answer's extmap ID to match our
  *   offered twccExtId, resets twccExtId to 0 if rejected/omitted, and updates per-transceiver twccEnabled.
  */
@@ -1623,8 +1624,8 @@ static STATUS negotiateRemoteTwcc(PKvsPeerConnection pKvsPeerConnection, PSessio
                 negotiatedTwccExtId = mediaTwccExtId;
                 anyMediaNegotiatedTwcc = TRUE;
             } else {
-                DLOGW("Remote answer TWCC extmap ID %u does not match offered ID %u in media section %u, ignoring", mediaTwccExtId, offeredTwccExtId,
-                      i);
+                DLOGW("Remote answer TWCC extmap ID %u does not match offered ID %u in media section %u, ignoring", (UINT32) mediaTwccExtId,
+                      (UINT32) offeredTwccExtId, i);
             }
         }
     }
@@ -1636,13 +1637,8 @@ static STATUS negotiateRemoteTwcc(PKvsPeerConnection pKvsPeerConnection, PSessio
         ATOMIC_STORE(&pKvsPeerConnection->twccExtId, (SIZE_T) negotiatedTwccExtId);
         DLOGD("TWCC enabled, ext id: %u", (UINT32) negotiatedTwccExtId);
     } else {
-        SIZE_T prevTwccExtId = ATOMIC_LOAD(&pKvsPeerConnection->twccExtId);
-        if (prevTwccExtId != 0) {
-            DLOGD("Remote peer rejected or omitted TWCC, resetting twccExtId from %u to 0", (UINT32) prevTwccExtId);
-        } else {
-            DLOGD("TWCC not advertised by remote, not enabling");
-        }
         ATOMIC_STORE(&pKvsPeerConnection->twccExtId, 0);
+        DLOGD("TWCC not advertised by remote, not enabling");
     }
 
     if (pKvsPeerConnection->isOffer) {
