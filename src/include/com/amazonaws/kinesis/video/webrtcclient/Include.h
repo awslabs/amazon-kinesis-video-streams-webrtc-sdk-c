@@ -1532,6 +1532,12 @@ typedef struct {
                                                 //!< candidate has resolved instead of running to iceLocalCandidateGatheringTimeout. Defaults to
                                                 //!< FALSE, which keeps gathering open for TURN servers added later. When TRUE,
                                                 //!< peerConnectionUpdateIceServers returns STATUS_ICE_SERVERS_FINAL.
+    BOOL keepTransceiverAddOrder;               //!< Set to TRUE to bind m-lines to transceivers in the order they were added with addTransceiver(),
+                                                //!< as browsers do (JSEP, RFC 8829 sections 5.2.1 and 5.10): the offer has one m-line per
+                                                //!< transceiver in add order, and each offered m-line binds to the first unbound matching
+                                                //!< transceiver in add order. Defaults to FALSE, which keeps the legacy reverse add order
+                                                //!< (the last added transceiver gets the first m-line). It only matters when several
+                                                //!< transceivers share a codec, or for the order of m-lines of different kinds in an offer.
 } KvsRtcConfiguration, *PKvsRtcConfiguration;
 
 /**
