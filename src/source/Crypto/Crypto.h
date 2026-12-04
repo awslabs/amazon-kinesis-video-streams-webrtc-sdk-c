@@ -84,16 +84,6 @@ VOID awsLcLogCryptoBackend(VOID);
 #define KVS_SSL_GET_PEER_CERTIFICATE(ssl) SSL_get_peer_certificate(ssl)
 #endif
 
-/* OpenSSL 4.0 removes X509_get_notBefore and X509_get_notAfter. The getm
- * versions exist since 1.1.0. */
-#if OPENSSL_VERSION_NUMBER >= 0x10100000L
-#define KVS_X509_GET_NOT_BEFORE(x) X509_getm_notBefore(x)
-#define KVS_X509_GET_NOT_AFTER(x)  X509_getm_notAfter(x)
-#else
-#define KVS_X509_GET_NOT_BEFORE(x) X509_get_notBefore(x)
-#define KVS_X509_GET_NOT_AFTER(x)  X509_get_notAfter(x)
-#endif
-
 #define KVS_RSA_F4             RSA_F4
 #define KVS_MD5_DIGEST_LENGTH  MD5_DIGEST_LENGTH
 #define KVS_SHA1_DIGEST_LENGTH SHA_DIGEST_LENGTH
