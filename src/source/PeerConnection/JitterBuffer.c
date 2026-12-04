@@ -63,6 +63,15 @@ CleanUp:
     return retStatus;
 }
 
+STATUS jitterBufferFreePacketCallback(UINT64 customData, PHashEntry pHashEntry)
+{
+    PRtpPacket pRtpPacket = (PRtpPacket) pHashEntry->value;
+
+    UNUSED_PARAM(customData);
+    freeRtpPacket(&pRtpPacket);
+    return STATUS_SUCCESS;
+}
+
 STATUS freeJitterBuffer(PJitterBuffer* ppJitterBuffer)
 {
     ENTERS();
@@ -77,7 +86,8 @@ STATUS freeJitterBuffer(PJitterBuffer* ppJitterBuffer)
     pJitterBuffer = *ppJitterBuffer;
 
     jitterBufferInternalParse(pJitterBuffer, TRUE);
-    jitterBufferDropBufferData(pJitterBuffer, 0, MAX_RTP_SEQUENCE_NUM, 0);
+    // A 0 to MAX_RTP_SEQUENCE_NUM range is empty for jitterBufferDropBufferData, so free what is left directly
+    hashTableIterateEntries(pJitterBuffer->pPkgBufferHashTable, 0, jitterBufferFreePacketCallback);
     hashTableFree(pJitterBuffer->pPkgBufferHashTable);
 
     SAFE_MEMFREE(*ppJitterBuffer);

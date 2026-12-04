@@ -77,6 +77,7 @@ STATUS createIceAgent(PCHAR username, PCHAR password, PIceAgentCallbacks pIceAge
     pIceAgent->iceAgentStatus = STATUS_SUCCESS;
     pIceAgent->iceAgentStateTimerTask = MAX_UINT32;
     pIceAgent->keepAliveTimerTask = MAX_UINT32;
+    pIceAgent->consentTimerTask = MAX_UINT32;
     pIceAgent->iceCandidateGatheringTimerTask = MAX_UINT32;
     pIceAgent->timerQueueHandle = timerQueueHandle;
     pIceAgent->lastDataReceivedTime = INVALID_TIMESTAMP_VALUE;
@@ -85,7 +86,6 @@ STATUS createIceAgent(PCHAR username, PCHAR password, PIceAgentCallbacks pIceAge
     pIceAgent->pConnectionListener = pConnectionListener;
     pIceAgent->pDataSendingIceCandidatePair = NULL;
     pIceAgent->iceAgentState = ICE_AGENT_STATE_NEW;
-    CHK_STATUS(createTransactionIdStore(DEFAULT_MAX_STORED_TRANSACTION_ID_COUNT, &pIceAgent->pStunBindingRequestTransactionIdStore));
 
     pIceAgent->relayCandidateCount = 0;
 
@@ -153,7 +153,9 @@ STATUS createIceAgent(PCHAR username, PCHAR password, PIceAgentCallbacks pIceAge
                 }
                 pIceAgent->iceServersCount++;
             } else {
-                DLOGE("Failed to parse ICE servers");
+                /* Skip this server. The others, and host candidates, still work. */
+                DLOGW("Failed to parse ICE server: %s, error: 0x%08x", pRtcConfiguration->iceServers[i].urls, retStatus);
+                retStatus = STATUS_SUCCESS;
             }
         }
     }
@@ -184,6 +186,52 @@ CleanUp:
 }
 
 /**
+ * Not thread-safe. Must not be called from the connection listener thread (for example from
+ * a frame, RTCP or connection state callback), since it joins that thread.
+ */
+STATUS iceAgentStopConnectionListener(PIceAgent pIceAgent)
+{
+    ENTERS();
+
+    STATUS retStatus = STATUS_SUCCESS;
+    PDoubleListNode pCurNode = NULL;
+    PIceCandidate pIceCandidate = NULL;
+
+    CHK(pIceAgent != NULL, STATUS_NULL_ARG);
+    // Idempotent: nothing to do once the listener is gone
+    CHK(pIceAgent->pConnectionListener != NULL, retStatus);
+
+    // TURN connections keep their own pointer to the listener. Clear it so that
+    // freeTurnConnection() does not use the listener after it is freed below.
+    if (pIceAgent->localCandidates != NULL) {
+        CHK_STATUS(doubleListGetHeadNode(pIceAgent->localCandidates, &pCurNode));
+        while (pCurNode != NULL) {
+            pIceCandidate = (PIceCandidate) pCurNode->data;
+            pCurNode = pCurNode->pNext;
+            if (pIceCandidate->iceCandidateType == ICE_CANDIDATE_TYPE_RELAYED && pIceCandidate->pTurnConnection != NULL) {
+                pIceCandidate->pTurnConnection->pConnectionListener = NULL;
+            }
+        }
+    }
+
+    // During an ICE restart the old data sending pair is no longer in localCandidates. freeIceAgent() frees its
+    // TURN connection later, so clear that pointer too.
+    if (pIceAgent->pDataSendingIceCandidatePair != NULL && IS_CANN_PAIR_SENDING_FROM_RELAYED(pIceAgent->pDataSendingIceCandidatePair) &&
+        pIceAgent->pDataSendingIceCandidatePair->local->pTurnConnection != NULL) {
+        pIceAgent->pDataSendingIceCandidatePair->local->pTurnConnection->pConnectionListener = NULL;
+    }
+
+    // Stops and joins the receive thread. Once this returns, no received packet
+    // (RTP, RTCP, DTLS, SCTP or STUN) is being delivered, and none will be.
+    CHK_STATUS(freeConnectionListener(&pIceAgent->pConnectionListener));
+
+CleanUp:
+
+    LEAVES();
+    return retStatus;
+}
+
+/**
  * Not thread-safe
  * @param ppIceAgent
  * @return
@@ -206,20 +254,9 @@ STATUS freeIceAgent(PIceAgent* ppIceAgent)
 
     pIceAgent = *ppIceAgent;
 
-    // Join the listener thread first so it is no longer accessing any sockets
-    if (pIceAgent->pConnectionListener != NULL) {
-        if (pIceAgent->localCandidates != NULL) {
-            CHK_STATUS(doubleListGetHeadNode(pIceAgent->localCandidates, &pCurNode));
-            while (pCurNode != NULL) {
-                pIceCandidate = (PIceCandidate) pCurNode->data;
-                pCurNode = pCurNode->pNext;
-                if (pIceCandidate->iceCandidateType == ICE_CANDIDATE_TYPE_RELAYED && pIceCandidate->pTurnConnection != NULL) {
-                    pIceCandidate->pTurnConnection->pConnectionListener = NULL;
-                }
-            }
-        }
-        CHK_LOG_ERR(freeConnectionListener(&pIceAgent->pConnectionListener));
-    }
+    // Join the listener thread first so it is no longer accessing any sockets.
+    // freePeerConnection() has normally done this already, in which case this is a no-op.
+    CHK_LOG_ERR(iceAgentStopConnectionListener(pIceAgent));
 
     if (pIceAgent->localCandidates != NULL) {
         CHK_STATUS(doubleListGetHeadNode(pIceAgent->localCandidates, &pCurNode));
@@ -300,10 +337,6 @@ STATUS freeIceAgent(PIceAgent* ppIceAgent)
 
     if (pIceAgent->pBindingRequest != NULL) {
         freeStunPacket(&pIceAgent->pBindingRequest);
-    }
-
-    if (pIceAgent->pStunBindingRequestTransactionIdStore != NULL) {
-        freeTransactionIdStore(&pIceAgent->pStunBindingRequestTransactionIdStore);
     }
 
     CHK_LOG_ERR(hashTableFree(pIceAgent->requestTimestampDiagnostics));
@@ -968,6 +1001,11 @@ STATUS iceAgentShutdown(PIceAgent pIceAgent)
         pIceAgent->keepAliveTimerTask = MAX_UINT32;
     }
 
+    if (pIceAgent->consentTimerTask != MAX_UINT32) {
+        CHK_STATUS(timerQueueCancelTimer(pIceAgent->timerQueueHandle, pIceAgent->consentTimerTask, (UINT64) pIceAgent));
+        pIceAgent->consentTimerTask = MAX_UINT32;
+    }
+
     if (pIceAgent->iceCandidateGatheringTimerTask != MAX_UINT32) {
         CHK_STATUS(timerQueueCancelTimer(pIceAgent->timerQueueHandle, pIceAgent->iceCandidateGatheringTimerTask, (UINT64) pIceAgent));
         pIceAgent->iceCandidateGatheringTimerTask = MAX_UINT32;
@@ -1056,6 +1094,11 @@ STATUS iceAgentRestart(PIceAgent pIceAgent, PCHAR localIceUfrag, PCHAR localIceP
         pIceAgent->keepAliveTimerTask = MAX_UINT32;
     }
 
+    if (pIceAgent->consentTimerTask != MAX_UINT32) {
+        CHK_STATUS(timerQueueCancelTimer(pIceAgent->timerQueueHandle, pIceAgent->consentTimerTask, (UINT64) pIceAgent));
+        pIceAgent->consentTimerTask = MAX_UINT32;
+    }
+
     if (pIceAgent->iceCandidateGatheringTimerTask != MAX_UINT32) {
         CHK_STATUS(timerQueueCancelTimer(pIceAgent->timerQueueHandle, pIceAgent->iceCandidateGatheringTimerTask, (UINT64) pIceAgent));
         pIceAgent->iceCandidateGatheringTimerTask = MAX_UINT32;
@@ -1137,11 +1180,10 @@ STATUS iceAgentRestart(PIceAgent pIceAgent, PCHAR localIceUfrag, PCHAR localIceP
 
     pIceAgent->iceAgentStateTimerTask = MAX_UINT32;
     pIceAgent->keepAliveTimerTask = MAX_UINT32;
+    pIceAgent->consentTimerTask = MAX_UINT32;
     pIceAgent->iceCandidateGatheringTimerTask = MAX_UINT32;
     pIceAgent->detectedDisconnection = FALSE;
     pIceAgent->disconnectionGracePeriodEndTime = INVALID_TIMESTAMP_VALUE;
-
-    transactionIdStoreClear(pIceAgent->pStunBindingRequestTransactionIdStore);
 
     STRNCPY(pIceAgent->localUsername, localIceUfrag, MAX_ICE_CONFIG_USER_NAME_LEN);
     STRNCPY(pIceAgent->localPassword, localIcePwd, MAX_ICE_CONFIG_CREDENTIAL_LEN);
@@ -1608,6 +1650,7 @@ STATUS iceAgentSendSrflxCandidateRequest(PIceAgent pIceAgent)
     PStunPacket pBindingRequest = NULL;
     UINT64 checkSum = 0;
     PKvsIpAddress pStunServerAddr = NULL;
+    BOOL requestSent = FALSE;
     CHK(pIceAgent != NULL, STATUS_NULL_ARG);
 
     // Assume holding pIceAgent->lock
@@ -1671,17 +1714,18 @@ STATUS iceAgentSendSrflxCandidateRequest(PIceAgent pIceAgent)
                     CHK_ERR(pStunServerAddr != NULL, STATUS_INVALID_ARG, "No IP-family-compatible STUN server address found for candidate %s",
                             pCandidate->id);
 
-                    // update transactionId
-                    CHK_STATUS(
-                        iceUtilsGenerateTransactionId(pBindingRequest->header.transactionId, ARRAY_SIZE(pBindingRequest->header.transactionId)));
-
-                    transactionIdStoreInsert(pIceAgent->pStunBindingRequestTransactionIdStore, pBindingRequest->header.transactionId);
+                    // A re-send keeps the candidate's transaction ID, so a reply to any earlier send still matches (RFC 5389 7.2.1)
+                    MEMCPY(pBindingRequest->header.transactionId, pCandidate->srflxTransactionId, STUN_TRANSACTION_ID_LEN);
                     checkSum = COMPUTE_CRC32(pBindingRequest->header.transactionId, ARRAY_SIZE(pBindingRequest->header.transactionId));
 
                     CHK_STATUS(iceAgentSendStunPacket(pBindingRequest, NULL, 0, pIceAgent, pCandidate, pStunServerAddr));
                     if (pIceAgent->pRtcIceServerDiagnostics[pCandidate->iceServerIndex] != NULL) {
-                        pIceAgent->pRtcIceServerDiagnostics[pCandidate->iceServerIndex]->totalRequestsSent++;
-                        CHK_STATUS(hashTableUpsert(pIceAgent->requestTimestampDiagnostics, checkSum, GETTIME()));
+                        // A request and its re-sends are one transaction: count it once, and time it from the first send
+                        CHK_STATUS(hashTableContains(pIceAgent->requestTimestampDiagnostics, checkSum, &requestSent));
+                        if (!requestSent) {
+                            pIceAgent->pRtcIceServerDiagnostics[pCandidate->iceServerIndex]->totalRequestsSent++;
+                            CHK_STATUS(hashTableUpsert(pIceAgent->requestTimestampDiagnostics, checkSum, GETTIME()));
+                        }
                     }
                     break;
 
@@ -1801,6 +1845,54 @@ CleanUp:
     }
 
     return retStatus;
+}
+
+STATUS iceAgentConsentTimerCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    PIceAgent pIceAgent = (PIceAgent) customData;
+    PIceCandidatePair pIceCandidatePair = NULL;
+    BOOL locked = FALSE;
+    UINT64 period;
+
+    CHK(pIceAgent != NULL, STATUS_NULL_ARG);
+
+    MUTEX_LOCK(pIceAgent->lock);
+    locked = TRUE;
+
+    // The peer's answer renews consent both ways; a missed one is not an error, the next check follows. Consent lost,
+    // KVS stops sending on the pair (RFC 7675 section 5.1) and fails ICE, like a closed socket.
+    pIceCandidatePair = pIceAgent->pDataSendingIceCandidatePair;
+    if (pIceCandidatePair != NULL && pIceCandidatePair->state == ICE_CANDIDATE_PAIR_STATE_SUCCEEDED && pIceAgent->pBindingRequest != NULL) {
+        if (currentTime >= pIceAgent->lastConsentTime + KVS_ICE_CONSENT_EXPIRY) {
+            DLOGW("No answer to consent checks for %" PRIu64 " s, consent expired",
+                  (currentTime - pIceAgent->lastConsentTime) / HUNDREDS_OF_NANOS_IN_A_SECOND);
+            pIceAgent->iceAgentStatus = STATUS_ICE_CONSENT_EXPIRED;
+            // Sending, keepalives and consent checks all skip a failed pair
+            pIceCandidatePair->state = ICE_CANDIDATE_PAIR_STATE_FAILED;
+        } else {
+            CHK_STATUS(iceCandidatePairCheckConnection(pIceAgent->pBindingRequest, pIceAgent, pIceCandidatePair));
+        }
+    }
+
+    MUTEX_UNLOCK(pIceAgent->lock);
+    locked = FALSE;
+
+    // Randomized, so that checks of many sessions do not go out together (RFC 7675 section 5.1)
+    period =
+        KVS_ICE_CONSENT_CHECK_INTERVAL * (100 - KVS_ICE_CONSENT_CHECK_JITTER_PERCENT + RAND() % (2 * KVS_ICE_CONSENT_CHECK_JITTER_PERCENT + 1)) / 100;
+    DLOGD("Next consent check in %" PRIu64 " ms", period / HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    CHK_STATUS(timerQueueUpdateTimerPeriod(pIceAgent->timerQueueHandle, (UINT64) pIceAgent, timerId, period));
+
+CleanUp:
+
+    CHK_LOG_ERR(retStatus);
+
+    if (locked) {
+        MUTEX_UNLOCK(pIceAgent->lock);
+    }
+
+    return STATUS_SUCCESS;
 }
 
 STATUS iceAgentGatherCandidateTimerCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData)
@@ -2004,6 +2096,7 @@ STATUS iceAgentInitSrflxCandidate(PIceAgent pIceAgent)
                     pNewCandidate->iceCandidateType = ICE_CANDIDATE_TYPE_SERVER_REFLEXIVE;
                     pNewCandidate->state = ICE_CANDIDATE_STATE_NEW;
                     pNewCandidate->iceServerIndex = j;
+                    CHK_STATUS(iceUtilsGenerateTransactionId(pNewCandidate->srflxTransactionId, ARRAY_SIZE(pNewCandidate->srflxTransactionId)));
                     pNewCandidate->foundation = pIceAgent->foundationCounter++; // we dont generate candidates that have the same foundation.
                     pNewCandidate->priority = computeCandidatePriority(pNewCandidate);
 
@@ -2457,6 +2550,11 @@ STATUS iceAgentConnectedStateSetup(PIceAgent pIceAgent)
     // schedule sending keep alive
     CHK_STATUS(timerQueueAddTimer(pIceAgent->timerQueueHandle, KVS_ICE_DEFAULT_TIMER_START_DELAY, KVS_ICE_SEND_KEEP_ALIVE_INTERVAL,
                                   iceAgentSendKeepAliveTimerCallback, (UINT64) pIceAgent, &pIceAgent->keepAliveTimerTask));
+    if (!pIceAgent->kvsRtcConfiguration.disableIceConsentChecks) {
+        pIceAgent->lastConsentTime = GETTIME();
+        CHK_STATUS(timerQueueAddTimer(pIceAgent->timerQueueHandle, KVS_ICE_CONSENT_CHECK_INTERVAL, KVS_ICE_CONSENT_CHECK_INTERVAL,
+                                      iceAgentConsentTimerCallback, (UINT64) pIceAgent, &pIceAgent->consentTimerTask));
+    }
 
 CleanUp:
 
@@ -2707,10 +2805,20 @@ STATUS incomingRelayedDataHandler(UINT64 customData, PSocketConnection pSocketCo
     STATUS retStatus = STATUS_SUCCESS;
     PIceCandidate pRelayedCandidate = (PIceCandidate) customData;
     // this should be more than enough. Usually the number of channel data in each tcp message is around 4
+#ifdef PREFER_DYNAMIC_ALLOCS
+    // ~16 KB: too large for the small thread stacks of constrained platforms
+    PTurnChannelData turnChannelData = NULL;
+#else
     TurnChannelData turnChannelData[DEFAULT_TURN_CHANNEL_DATA_BUFFER_SIZE] = {0};
-    UINT32 turnChannelDataCount = ARRAY_SIZE(turnChannelData), i = 0;
+#endif
+    UINT32 turnChannelDataCount = DEFAULT_TURN_CHANNEL_DATA_BUFFER_SIZE, i = 0;
 
     CHK(pRelayedCandidate != NULL && pSocketConnection != NULL, STATUS_NULL_ARG);
+
+#ifdef PREFER_DYNAMIC_ALLOCS
+    CHK(NULL != (turnChannelData = (PTurnChannelData) MEMCALLOC(DEFAULT_TURN_CHANNEL_DATA_BUFFER_SIZE, SIZEOF(TurnChannelData))),
+        STATUS_NOT_ENOUGH_MEMORY);
+#endif
 
     CHK_STATUS(turnConnectionIncomingDataHandler(pRelayedCandidate->pTurnConnection, pBuffer, bufferLen, pSrc, pDest, turnChannelData,
                                                  &turnChannelDataCount));
@@ -2720,6 +2828,9 @@ STATUS incomingRelayedDataHandler(UINT64 customData, PSocketConnection pSocketCo
     }
 
 CleanUp:
+#ifdef PREFER_DYNAMIC_ALLOCS
+    SAFE_MEMFREE(turnChannelData);
+#endif
     CHK_LOG_ERR(retStatus);
 
     return retStatus;
@@ -2826,6 +2937,101 @@ CleanUp:
     return retStatus;
 }
 
+STATUS iceAgentDeserializeBindingRequest(PBYTE pBuffer, UINT32 bufferLen, PCHAR localUsername, PCHAR localPassword, PStunPacket* ppStunPacket)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    PCHAR pUsername = NULL;
+    UINT16 usernameLen = 0;
+    BOOL hasMessageIntegrity = FALSE;
+    UINT32 localUsernameLen;
+
+    CHK(pBuffer != NULL && localUsername != NULL && localPassword != NULL && ppStunPacket != NULL, STATUS_NULL_ARG);
+
+    // deserializeStunPacket() only verifies MESSAGE-INTEGRITY when present, so presence and USERNAME are checked here first
+    CHK_STATUS(getStunUsernameAndIntegrity(pBuffer, bufferLen, &pUsername, &usernameLen, &hasMessageIntegrity));
+    CHK(hasMessageIntegrity, STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND);
+    CHK(pUsername != NULL, STATUS_STUN_USERNAME_NOT_FOUND);
+
+    // USERNAME is "<local ufrag>:<remote ufrag>"
+    localUsernameLen = (UINT32) STRLEN(localUsername);
+    CHK(usernameLen > localUsernameLen && pUsername[localUsernameLen] == ':' && STRNCMP(pUsername, localUsername, localUsernameLen) == 0,
+        STATUS_STUN_USERNAME_MISMATCH);
+
+    CHK_STATUS(deserializeStunPacket(pBuffer, bufferLen, (PBYTE) localPassword, (UINT32) STRLEN(localPassword) * SIZEOF(CHAR), ppStunPacket));
+
+CleanUp:
+
+    return retStatus;
+}
+
+UINT16 iceAgentGetBindingErrorCode(STATUS status)
+{
+    switch (status) {
+        case STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND:
+        case STATUS_STUN_USERNAME_NOT_FOUND:
+            return STUN_ERROR_BAD_REQUEST;
+        case STATUS_STUN_USERNAME_MISMATCH:
+        case STATUS_STUN_MESSAGE_INTEGRITY_MISMATCH:
+            return STUN_ERROR_UNAUTHORIZED;
+        default:
+            return 0;
+    }
+}
+
+STATUS iceAgentCreateBindingErrorResponse(PBYTE transactionId, UINT16 errorCode, PStunPacket* ppStunResponse)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    PStunPacket pStunResponse = NULL;
+
+    CHK(transactionId != NULL && ppStunResponse != NULL, STATUS_NULL_ARG);
+    CHK(errorCode == STUN_ERROR_BAD_REQUEST || errorCode == STUN_ERROR_UNAUTHORIZED, STATUS_INVALID_ARG);
+
+    CHK_STATUS(createStunPacket(STUN_PACKET_TYPE_BINDING_RESPONSE_ERROR, transactionId, &pStunResponse));
+    // The reason phrases RFC 8489 section 14.8 recommends
+    CHK_STATUS(appendStunErrorCodeAttribute(pStunResponse, errorCode == STUN_ERROR_BAD_REQUEST ? (PCHAR) "Bad Request" : (PCHAR) "Unauthenticated",
+                                            errorCode));
+
+CleanUp:
+
+    if (STATUS_FAILED(retStatus)) {
+        freeStunPacket(&pStunResponse);
+    }
+
+    if (ppStunResponse != NULL) {
+        *ppStunResponse = pStunResponse;
+    }
+
+    return retStatus;
+}
+
+STATUS iceAgentSendBindingErrorResponse(PIceAgent pIceAgent, PBYTE transactionId, UINT16 errorCode, PSocketConnection pSocketConnection,
+                                        PKvsIpAddress pDestAddr)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    PStunPacket pStunResponse = NULL;
+    PIceCandidate pIceCandidate = NULL;
+
+    CHK(pIceAgent != NULL && pSocketConnection != NULL && pDestAddr != NULL, STATUS_NULL_ARG);
+
+    CHK_STATUS(findCandidateWithSocketConnection(pSocketConnection, pIceAgent->localCandidates, &pIceCandidate));
+    // After an ICE restart, a socket kept for the selected pair has no local candidate: the request is dropped without a response
+    if (pIceCandidate == NULL) {
+        DLOGD("No local candidate for the socket, no STUN error response sent");
+        CHK(FALSE, retStatus);
+    }
+    CHK_STATUS(iceAgentCreateBindingErrorResponse(transactionId, errorCode, &pStunResponse));
+    // Without MESSAGE-INTEGRITY: the request was not authenticated
+    CHK_STATUS(iceAgentSendStunPacket(pStunResponse, NULL, 0, pIceAgent, pIceCandidate, pDestAddr));
+
+CleanUp:
+
+    if (pStunResponse != NULL) {
+        freeStunPacket(&pStunResponse);
+    }
+
+    return retStatus;
+}
+
 STATUS handleStunPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen, PSocketConnection pSocketConnection, PKvsIpAddress pSrcAddr,
                         PKvsIpAddress pDestAddr, PSocketConnection* ppSocketConnectionToShutdown)
 {
@@ -2848,6 +3054,7 @@ STATUS handleStunPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen, PS
     UINT64 connectivityCheckResponsesSent = 0;
     UINT64 connectivityCheckResponsesReceived = 0;
     UINT32 count = 0;
+    UINT16 errorCode = 0;
 
     CHK(ppSocketConnectionToShutdown != NULL, STATUS_NULL_ARG);
     *ppSocketConnectionToShutdown = NULL;
@@ -2858,8 +3065,20 @@ STATUS handleStunPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen, PS
     switch (stunPacketType) {
         case STUN_PACKET_TYPE_BINDING_REQUEST:
             connectivityCheckRequestsReceived++;
-            CHK_STATUS(deserializeStunPacket(pBuffer, bufferLen, (PBYTE) pIceAgent->localPassword,
-                                             (UINT32) STRLEN(pIceAgent->localPassword) * SIZEOF(CHAR), &pStunPacket));
+            retStatus = iceAgentDeserializeBindingRequest(pBuffer, bufferLen, pIceAgent->localUsername, pIceAgent->localPassword, &pStunPacket);
+            if (STATUS_FAILED(retStatus) && (errorCode = iceAgentGetBindingErrorCode(retStatus)) != 0) {
+                // RFC 8489 section 9.1.3: an unauthenticated request gets an error response, sent back as a success response would be.
+                // A USERNAME for another ufrag is expected after an ICE restart, from checks with the previous credentials.
+                if (retStatus == STATUS_STUN_USERNAME_MISMATCH) {
+                    DLOGD("Binding request for another ufrag rejected with %u", errorCode);
+                } else {
+                    DLOGW("Binding request rejected with %u (0x%08x)", errorCode, retStatus);
+                }
+                CHK_LOG_ERR(
+                    iceAgentSendBindingErrorResponse(pIceAgent, pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET, errorCode, pSocketConnection, pSrcAddr));
+                CHK(FALSE, STATUS_SUCCESS);
+            }
+            CHK_STATUS(retStatus);
             CHK_STATUS(createStunPacket(STUN_PACKET_TYPE_BINDING_RESPONSE_SUCCESS, pStunPacket->header.transactionId, &pStunResponse));
             CHK_STATUS(appendStunAddressAttribute(pStunResponse, STUN_ATTRIBUTE_TYPE_XOR_MAPPED_ADDRESS, pSrcAddr));
             CHK_STATUS(appendStunIceControllAttribute(
@@ -2913,10 +3132,10 @@ STATUS handleStunPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen, PS
             connectivityCheckResponsesReceived++;
             checkSum = COMPUTE_CRC32(pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET, STUN_TRANSACTION_ID_LEN);
             // check if Binding Response is for finding srflx candidate
-            if (transactionIdStoreHasId(pIceAgent->pStunBindingRequestTransactionIdStore, pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET)) {
-                CHK_STATUS(findCandidateWithSocketConnection(pSocketConnection, pIceAgent->localCandidates, &pIceCandidate));
-                CHK_WARN(pIceCandidate != NULL, retStatus, "Local candidate with socket %d not found. Dropping STUN binding success response",
-                         pSocketConnection->localSocket);
+            CHK_STATUS(findCandidateWithSocketConnection(pSocketConnection, pIceAgent->localCandidates, &pIceCandidate));
+            if (pIceCandidate != NULL && pIceCandidate->iceCandidateType == ICE_CANDIDATE_TYPE_SERVER_REFLEXIVE &&
+                pIceCandidate->state == ICE_CANDIDATE_STATE_NEW &&
+                MEMCMP(pIceCandidate->srflxTransactionId, pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET, STUN_TRANSACTION_ID_LEN) == 0) {
                 CHK_WARN(pIceCandidate->iceServerIndex < pIceAgent->iceServersCount, retStatus,
                          "Invalid ice server index %u for candidate %s. Dropping STUN binding success response", pIceCandidate->iceServerIndex,
                          pIceCandidate->id);
@@ -2948,12 +3167,9 @@ STATUS handleStunPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen, PS
                     *ppSocketConnectionToShutdown = pIceCandidate->pSocketConnection;
                 }
 
-                // Remove from the transaction id store as we no longer are awaiting for the bind response
-                transactionIdStoreRemove(pIceAgent->pStunBindingRequestTransactionIdStore, pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET);
                 CHK(FALSE, retStatus);
             }
 
-            CHK_STATUS(findCandidateWithSocketConnection(pSocketConnection, pIceAgent->localCandidates, &pIceCandidate));
             if (pIceCandidate != NULL && pIceCandidate->iceCandidateType == ICE_CANDIDATE_TYPE_SERVER_REFLEXIVE) {
                 CHK_WARN(pIceCandidate->iceServerIndex < pIceAgent->iceServersCount, retStatus,
                          "Invalid ice server index %u for candidate %s. Dropping STUN binding success response", pIceCandidate->iceServerIndex,
@@ -2965,7 +3181,7 @@ STATUS handleStunPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen, PS
                 // The STUN server can still send responses after this srflx candidate has already been resolved. This packet
                 // is not a peer ICE success response and does not belong to any candidate pair and thus can ignored.
                 if (pIceServerAddress->family != KVS_IP_FAMILY_TYPE_NOT_SET && isSameIpAddress(pSrcAddr, pIceServerAddress, TRUE)) {
-                    DLOGW("Ignoring late STUN binding success response from ICE server %s on srflx candidate %s",
+                    DLOGD("Ignoring late STUN binding success response from ICE server %s on srflx candidate %s",
                           pIceAgent->iceServers[pIceCandidate->iceServerIndex].url, pIceCandidate->id);
                     CHK(FALSE, retStatus);
                 }
@@ -2986,6 +3202,11 @@ STATUS handleStunPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen, PS
                     pIceCandidatePair->pRtcIceCandidatePairDiagnostics->currentRoundTripTime =
                         (DOUBLE) (pIceCandidatePair->roundTripTime) / HUNDREDS_OF_NANOS_IN_A_SECOND;
                 }
+                // Consent checks go on all session long: an answered request is forgotten, here once the pair has
+                // succeeded, below for the response that makes it succeed
+                if (pIceCandidatePair->state == ICE_CANDIDATE_PAIR_STATE_SUCCEEDED) {
+                    CHK_STATUS(hashTableRemove(pIceCandidatePair->requestSentTime, checkSum));
+                }
             } else {
                 DLOGW("Unable to fetch request Timestamp from the hash table. No update to RTT for the pair (error code: 0x%08x)", retStatus);
             }
@@ -3003,9 +3224,23 @@ STATUS handleStunPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen, PS
                         CHK_STATUS(hashTableRemove(pIceAgent->requestTimestampDiagnostics, checkSum));
                     }
                 }
+            } else if (hashTableGet(pIceAgent->requestTimestampDiagnostics, checkSum, &requestSentTime) == STATUS_SUCCESS) {
+                // Only relay candidates read it
+                CHK_STATUS(hashTableRemove(pIceAgent->requestTimestampDiagnostics, checkSum));
             }
             CHK_STATUS(deserializeStunPacket(pBuffer, bufferLen, (PBYTE) pIceAgent->remotePassword,
                                              (UINT32) STRLEN(pIceAgent->remotePassword) * SIZEOF(CHAR), &pStunPacket));
+
+            // The response is authenticated too (RFC 8445 section 7.3), and discarded without MESSAGE-INTEGRITY (RFC 8489
+            // section 9.1.4)
+            CHK_STATUS(getStunAttribute(pStunPacket, STUN_ATTRIBUTE_TYPE_MESSAGE_INTEGRITY, &pStunAttr));
+            CHK(pStunAttr != NULL, STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND);
+
+            // An authenticated answer on the pair in use renews consent
+            if (pIceCandidatePair == pIceAgent->pDataSendingIceCandidatePair) {
+                pIceAgent->lastConsentTime = GETTIME();
+            }
+
             CHK_STATUS(getStunAttribute(pStunPacket, STUN_ATTRIBUTE_TYPE_XOR_MAPPED_ADDRESS, &pStunAttr));
             CHK_WARN(pStunAttr != NULL, retStatus, "No mapped address attribute found in STUN response. Dropping Packet");
 
@@ -3066,7 +3301,7 @@ STATUS handleStunPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen, PS
                 hexStr = MEMCALLOC(1, hexStrLen * SIZEOF(CHAR));
                 CHK(hexStr != NULL, STATUS_NOT_ENOUGH_MEMORY);
                 CHK_STATUS(hexEncode(pBuffer, bufferLen, hexStr, &hexStrLen));
-                DLOGW("Error STUN packet. Packet type: 0x%02x. Packet content: \n\t%s", stunPacketType, hexStr);
+                DLOGD("Error STUN packet. Packet type: 0x%02x. Packet content: \n\t%s", stunPacketType, hexStr);
                 if (stunPacketType == STUN_PACKET_TYPE_BINDING_RESPONSE_ERROR) {
                     CHK_STATUS(
                         findIceCandidatePairWithLocalSocketConnectionAndRemoteAddr(pIceAgent, pSocketConnection, pSrcAddr, TRUE, &pIceCandidatePair));
@@ -3078,7 +3313,7 @@ STATUS handleStunPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen, PS
                                  "response",
                                  ipAddrStr2, ipAddrStr);
                     }
-                    DLOGW("Error binding response! %s %s", pIceCandidatePair->local->id, pIceCandidatePair->remote->id);
+                    DLOGD("Error binding response! %s %s", pIceCandidatePair->local->id, pIceCandidatePair->remote->id);
                 }
                 SAFE_MEMFREE(hexStr);
             }

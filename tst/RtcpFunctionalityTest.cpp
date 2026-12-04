@@ -174,6 +174,96 @@ TEST_F(RtcpFunctionalityTest, rtcpNackListGetSmallBuffer)
     SAFE_MEMFREE(pSeqList);
 }
 
+// The list fills up on the PID of an FCI. The count must stop there and not include the rest of the NACK.
+TEST_F(RtcpFunctionalityTest, rtcpNackListGetSmallBufferFullAtPid)
+{
+    UINT32 senderSsrc = 0, receiverSsrc = 0;
+    // 8-byte SSRC header + two FCIs with no BLP bits: PID 0x0ca8 (3240), then PID 0x0cff (3327).
+    BYTE twoPid[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0c, 0xa8, 0x00, 0x00, 0x0c, 0xff, 0x00, 0x00};
+    UINT16 seqList[1] = {0};
+    UINT32 seqListLen = ARRAY_SIZE(seqList);
+
+    EXPECT_EQ(STATUS_SUCCESS, rtcpNackListGet(twoPid, SIZEOF(twoPid), &senderSsrc, &receiverSsrc, seqList, &seqListLen));
+    EXPECT_EQ(ARRAY_SIZE(seqList), seqListLen);
+    EXPECT_EQ(3240, seqList[0]);
+}
+
+// A NACK can list more sequence numbers than the retransmitter's list holds. The list is filled and the count
+// covers only what was written. The sizing call (NULL list) still reports the total.
+TEST_F(RtcpFunctionalityTest, rtcpNackListGetMoreThanRetransmitterList)
+{
+    // RFC 4585 section 6.2.1: each FCI is a 16-bit PID and a 16-bit BLP, and lists the PID plus one number per BLP bit
+    const UINT32 fciLen = SIZEOF(UINT16) + SIZEOF(UINT16);
+    const UINT32 seqNumsPerFci = 1 + SIZEOF(UINT16) * 8;
+    // One FCI more than the list holds: seq 0 onwards, with every BLP bit set
+    const UINT32 fciCount = DEFAULT_SEQ_NUM_BUFFER_SIZE / seqNumsPerFci + 1;
+    UINT32 senderSsrc = 0, receiverSsrc = 0, seqListLen = 0, i;
+    std::vector<BYTE> nack(RTCP_NACK_LIST_LEN + fciLen * fciCount, 0);
+    std::unique_ptr<UINT16[]> seqList(new UINT16[DEFAULT_SEQ_NUM_BUFFER_SIZE]);
+
+    for (i = 0; i < fciCount; i++) {
+        putInt16((PINT16) (nack.data() + RTCP_NACK_LIST_LEN + fciLen * i), (INT16) (seqNumsPerFci * i));
+        putInt16((PINT16) (nack.data() + RTCP_NACK_LIST_LEN + fciLen * i + SIZEOF(UINT16)), (INT16) 0xffff);
+    }
+
+    EXPECT_EQ(STATUS_SUCCESS, rtcpNackListGet(nack.data(), (UINT32) nack.size(), &senderSsrc, &receiverSsrc, NULL, &seqListLen));
+    EXPECT_EQ(seqNumsPerFci * fciCount, seqListLen);
+
+    seqListLen = DEFAULT_SEQ_NUM_BUFFER_SIZE;
+    EXPECT_EQ(STATUS_SUCCESS, rtcpNackListGet(nack.data(), (UINT32) nack.size(), &senderSsrc, &receiverSsrc, seqList.get(), &seqListLen));
+    EXPECT_EQ(DEFAULT_SEQ_NUM_BUFFER_SIZE, seqListLen);
+    for (i = 0; i < DEFAULT_SEQ_NUM_BUFFER_SIZE; i++) {
+        EXPECT_EQ((UINT16) i, seqList[i]);
+    }
+}
+
+// A NACK that lists more sequence numbers than the retransmitter's list holds is answered from the entries that
+// fit. Without the cap, the lookup reads past the list and resends more packets than are buffered.
+TEST_F(RtcpFunctionalityTest, onRtcpPacketNackLongerThanRetransmitterList)
+{
+    // RFC 4585 section 6.2.1: each FCI is a 16-bit PID and a 16-bit BLP, and lists the PID plus one number per BLP bit
+    const UINT32 fciLen = SIZEOF(UINT16) + SIZEOF(UINT16);
+    const UINT32 seqNumsPerFci = 1 + SIZEOF(UINT16) * 8;
+    // More sequence numbers than fit in the retransmitter's allocation
+    const UINT32 retransmitterAllocationSize =
+        SIZEOF(Retransmitter) + SIZEOF(UINT16) * DEFAULT_SEQ_NUM_BUFFER_SIZE + SIZEOF(UINT64) * DEFAULT_VALID_INDEX_BUFFER_SIZE;
+    const UINT32 fciCount = retransmitterAllocationSize / SIZEOF(UINT16) / seqNumsPerFci + 1;
+    // The NACK starts at the first buffered number, so the buffered packets are among the entries that fit
+    const UINT16 firstNackedSeqNum = DEFAULT_SEQ_NUM_BUFFER_SIZE;
+    const UINT32 bufferedPacketCount = 3;
+    // Media SSRC 44000, the transceiver's
+    BYTE header[] = {0x81, 0xcd, 0x00, 0x00, 0x2c, 0xd1, 0xa0, 0xde, 0x00, 0x00, 0xab, 0xe0};
+    std::vector<BYTE> nack(SIZEOF(header) + fciLen * fciCount, 0);
+    PRtpPacket pRtpPacket = nullptr;
+    RtcOutboundRtpStreamStats stats{};
+    UINT32 i;
+
+    MEMCPY(nack.data(), header, SIZEOF(header));
+    putInt16((PINT16) (nack.data() + RTCP_PACKET_LEN_OFFSET), (INT16) (nack.size() / RTCP_PACKET_LEN_WORD_SIZE - 1));
+    for (i = 0; i < fciCount; i++) {
+        putInt16((PINT16) (nack.data() + SIZEOF(header) + fciLen * i), (INT16) (firstNackedSeqNum + seqNumsPerFci * i));
+        putInt16((PINT16) (nack.data() + SIZEOF(header) + fciLen * i + SIZEOF(UINT16)), (INT16) 0xffff);
+    }
+
+    initTransceiver(44000);
+    ASSERT_EQ(STATUS_SUCCESS, createRtpRollingBuffer(bufferedPacketCount, &pKvsRtpTransceiver->sender.packetBuffer));
+    ASSERT_EQ(STATUS_SUCCESS,
+              createRetransmitter(DEFAULT_SEQ_NUM_BUFFER_SIZE, DEFAULT_VALID_INDEX_BUFFER_SIZE, &pKvsRtpTransceiver->sender.retransmitter));
+    // Send more packets than the buffer holds, so only the numbers from DEFAULT_SEQ_NUM_BUFFER_SIZE onwards are buffered
+    for (i = 0; i < DEFAULT_SEQ_NUM_BUFFER_SIZE + bufferedPacketCount; i++) {
+        ASSERT_EQ(STATUS_SUCCESS, createRtpPacketWithSeqNum((UINT16) i, &pRtpPacket));
+        ASSERT_EQ(STATUS_SUCCESS, rtpRollingBufferAddRtpPacket(pKvsRtpTransceiver->sender.packetBuffer, pRtpPacket));
+        freeRtpPacket(&pRtpPacket);
+    }
+
+    EXPECT_EQ(STATUS_SUCCESS, onRtcpPacket(pKvsPeerConnection, nack.data(), (UINT32) nack.size()));
+    getRtpOutboundStats(pRtcPeerConnection, nullptr, &stats);
+    EXPECT_EQ(1, stats.nackCount);
+    EXPECT_EQ(bufferedPacketCount, stats.retransmittedPacketsSent);
+
+    freePeerConnection(&pRtcPeerConnection);
+}
+
 TEST_F(RtcpFunctionalityTest, onRtcpPacketCompoundNack)
 {
     PRtpPacket pRtpPacket = nullptr;
@@ -241,6 +331,78 @@ TEST_F(RtcpFunctionalityTest, onRtcpPacketNackPutsPacketBackAtExtractedIndex)
     getRtpOutboundStats(pRtcPeerConnection, nullptr, &stats);
     EXPECT_EQ(2, stats.nackCount);
     EXPECT_EQ(4, stats.retransmittedPacketsSent);
+
+    freePeerConnection(&pRtcPeerConnection);
+}
+
+// After 65,536 packets the rolling buffer index no longer fits in a 16-bit sequence number. Each NACKed
+// packet must still go back to the index it came from, so a repeated NACK can resend it.
+TEST_F(RtcpFunctionalityTest, onRtcpPacketNackPutsPacketBackAfterSeqNumWrap)
+{
+    PRtpPacket pRtpPacket = nullptr;
+    UINT32 i;
+    // NACK PID 65535, BLP 0x0003 -> seq 65535, 0, 1
+    BYTE nackSeqWrap[] = {0x81, 0xcd, 0x00, 0x03, 0x2c, 0xd1, 0xa0, 0xde, 0x00, 0x00, 0xab, 0xe0, 0xff, 0xff, 0x00, 0x03};
+    RtcOutboundRtpStreamStats stats{};
+
+    initTransceiver(44000);
+    ASSERT_EQ(STATUS_SUCCESS, createRtpRollingBuffer(4, &pKvsRtpTransceiver->sender.packetBuffer));
+    ASSERT_EQ(STATUS_SUCCESS,
+              createRetransmitter(DEFAULT_SEQ_NUM_BUFFER_SIZE, DEFAULT_VALID_INDEX_BUFFER_SIZE, &pKvsRtpTransceiver->sender.retransmitter));
+    // 65,538 packets: the buffer holds indices 65534 to 65537, which carry seq 65534, 65535, 0 and 1.
+    for (i = 0; i < MAX_UINT16 + 3; i++) {
+        ASSERT_EQ(STATUS_SUCCESS, createRtpPacketWithSeqNum(GET_UINT16_SEQ_NUM(i), &pRtpPacket));
+        ASSERT_EQ(STATUS_SUCCESS, rtpRollingBufferAddRtpPacket(pKvsRtpTransceiver->sender.packetBuffer, pRtpPacket));
+        freeRtpPacket(&pRtpPacket);
+    }
+
+    // Both NACKs resend all three packets.
+    EXPECT_EQ(STATUS_SUCCESS, onRtcpPacket(pKvsPeerConnection, nackSeqWrap, SIZEOF(nackSeqWrap)));
+    EXPECT_EQ(STATUS_SUCCESS, onRtcpPacket(pKvsPeerConnection, nackSeqWrap, SIZEOF(nackSeqWrap)));
+    getRtpOutboundStats(pRtcPeerConnection, nullptr, &stats);
+    EXPECT_EQ(2, stats.nackCount);
+    EXPECT_EQ(6, stats.retransmittedPacketsSent);
+
+    freePeerConnection(&pRtcPeerConnection);
+}
+
+// A rolling buffer index is the packet's extended sequence number. If a slot holds another packet, the
+// retransmitter must not send it in place of the NACKed one, and must leave it buffered at its index.
+TEST_F(RtcpFunctionalityTest, onRtcpPacketNackSkipsPacketWithMismatchedSequenceNumber)
+{
+    PRtpPacket pRtpPacket = nullptr;
+    UINT64 item = 0;
+    const UINT16 bufferedSeqNums[] = {0, 7, 2};
+    // NACK PID 0, BLP 0x0003 -> seq 0, 1, 2
+    BYTE nackSeq012[] = {0x81, 0xcd, 0x00, 0x03, 0x2c, 0xd1, 0xa0, 0xde, 0x00, 0x00, 0xab, 0xe0, 0x00, 0x00, 0x00, 0x03};
+    RtcOutboundRtpStreamStats stats{};
+
+    initTransceiver(44000);
+    ASSERT_EQ(STATUS_SUCCESS, createRtpRollingBuffer(8, &pKvsRtpTransceiver->sender.packetBuffer));
+    ASSERT_EQ(STATUS_SUCCESS,
+              createRetransmitter(DEFAULT_SEQ_NUM_BUFFER_SIZE, DEFAULT_VALID_INDEX_BUFFER_SIZE, &pKvsRtpTransceiver->sender.retransmitter));
+    // Index 1 holds seq 7, as if the buffer had fallen out of step with the sender's sequence numbers.
+    for (UINT16 seqNum : bufferedSeqNums) {
+        ASSERT_EQ(STATUS_SUCCESS, createRtpPacketWithSeqNum(seqNum, &pRtpPacket));
+        ASSERT_EQ(STATUS_SUCCESS, rtpRollingBufferAddRtpPacket(pKvsRtpTransceiver->sender.packetBuffer, pRtpPacket));
+        freeRtpPacket(&pRtpPacket);
+    }
+
+    // Only seq 0 and 2 go out; seq 7 is not sent for a NACK of seq 1.
+    ASSERT_EQ(STATUS_SUCCESS, onRtcpPacket(pKvsPeerConnection, nackSeq012, SIZEOF(nackSeq012)));
+    getRtpOutboundStats(pRtcPeerConnection, nullptr, &stats);
+    EXPECT_EQ(1, stats.nackCount);
+    EXPECT_EQ(2, stats.retransmittedPacketsSent);
+
+    // Every packet, including the skipped one, is back at its own index.
+    for (UINT64 index = 0; index < ARRAY_SIZE(bufferedSeqNums); index++) {
+        EXPECT_EQ(STATUS_SUCCESS, rollingBufferExtractData(pKvsRtpTransceiver->sender.packetBuffer->pRollingBuffer, index, &item));
+        pRtpPacket = (PRtpPacket) item;
+        ASSERT_TRUE(pRtpPacket != nullptr);
+        EXPECT_EQ(bufferedSeqNums[index], pRtpPacket->header.sequenceNumber);
+        EXPECT_EQ(STATUS_SUCCESS, rollingBufferInsertData(pKvsRtpTransceiver->sender.packetBuffer->pRollingBuffer, index, item));
+    }
+    pRtpPacket = nullptr;
 
     freePeerConnection(&pRtcPeerConnection);
 }
@@ -771,6 +933,38 @@ TEST_F(RtcpFunctionalityTest, onpli)
     freePeerConnection(&pRtcPeerConnection);
 }
 
+// A sub-packet whose handler fails must not stop the rest of the compound packet from being processed.
+// The first PLI names an SSRC that no transceiver has, so onRtcpPLIPacket fails. The second PLI names the
+// transceiver's SSRC and must still be handled.
+TEST_F(RtcpFunctionalityTest, onRtcpPacketCompoundContinuesAfterHandlerFailure)
+{
+    // 1. PLI, sender SSRC 0x00000001, media SSRC 0x0BADC0DE (no transceiver has it)
+    // 2. PLI, sender SSRC 0x00000001, media SSRC 0x1DC86991 (the transceiver's SSRC)
+    BYTE compound[] = {0x81, 0xCE, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x0B, 0xAD, 0xC0, 0xDE,
+                       0x81, 0xCE, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x1D, 0xC8, 0x69, 0x91};
+    RtcpPacket firstPli{};
+    UINT32 pictureLossCount = 0;
+    RtcOutboundRtpStreamStats stats{};
+
+    ASSERT_EQ(STATUS_SUCCESS, setRtcpPacketFromBytes(compound, SIZEOF(compound), &firstPli));
+    ASSERT_EQ(RTCP_PSFB_PLI, firstPli.header.receptionReportCount);
+
+    initTransceiver(0x1DC86991);
+    pKvsRtpTransceiver->onPictureLossCustomData = (UINT64) &pictureLossCount;
+    pKvsRtpTransceiver->onPictureLoss = [](UINT64 customData) -> void { (*(PUINT32) customData)++; };
+
+    // The first PLI on its own fails, so the compound packet does reach a failing handler.
+    EXPECT_TRUE(STATUS_FAILED(onRtcpPLIPacket(&firstPli, pKvsPeerConnection)));
+    EXPECT_EQ(0, pictureLossCount);
+
+    EXPECT_EQ(STATUS_SUCCESS, onRtcpPacket(pKvsPeerConnection, compound, SIZEOF(compound)));
+    EXPECT_EQ(1, pictureLossCount);
+    EXPECT_EQ(STATUS_SUCCESS, getRtpOutboundStats(pRtcPeerConnection, nullptr, &stats));
+    EXPECT_EQ(1, stats.pliCount);
+
+    freePeerConnection(&pRtcPeerConnection);
+}
+
 TEST_F(RtcpFunctionalityTest, createRtcpPLIPacket)
 {
     BYTE expected[] = {0x81, 0xCE, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x1D, 0xC8, 0x69, 0x91};
@@ -860,6 +1054,111 @@ TEST_F(RtcpFunctionalityTest, transceiverSendPictureLossReachesRemoteSender)
     closePeerConnection(answerPc);
     freePeerConnection(&offerPc);
     freePeerConnection(&answerPc);
+}
+
+namespace {
+
+// For senderReportIsEncryptedUnderSrtpSessionLock: on the thread running the probe, count the ICE agent lock taken by
+// iceAgentSendPacket() with and without pSrtpSessionLock held.
+lockMutex gOriginalLockMutex = NULL;
+unlockMutex gOriginalUnlockMutex = NULL;
+MUTEX gTrackedSrtpSessionLock = INVALID_MUTEX_VALUE, gTrackedIceAgentLock = INVALID_MUTEX_VALUE;
+thread_local BOOL tInSenderReportProbe = FALSE;
+thread_local UINT32 tSrtpSessionLockDepth = 0;
+std::atomic<UINT32> gSendsUnderSrtpSessionLock(0), gSendsWithoutSrtpSessionLock(0);
+
+VOID trackingLockMutex(MUTEX mutex)
+{
+    gOriginalLockMutex(mutex);
+    if (tInSenderReportProbe) {
+        if (mutex == gTrackedSrtpSessionLock) {
+            tSrtpSessionLockDepth++;
+        } else if (mutex == gTrackedIceAgentLock) {
+            (tSrtpSessionLockDepth > 0 ? gSendsUnderSrtpSessionLock : gSendsWithoutSrtpSessionLock)++;
+        }
+    }
+}
+
+VOID trackingUnlockMutex(MUTEX mutex)
+{
+    if (tInSenderReportProbe && mutex == gTrackedSrtpSessionLock) {
+        tSrtpSessionLockDepth--;
+    }
+    gOriginalUnlockMutex(mutex);
+}
+
+struct SenderReportProbe {
+    PKvsRtpTransceiver pKvsRtpTransceiver;
+    UINT64 currentTime;
+    STATUS status;
+    std::atomic<bool> done;
+};
+
+STATUS senderReportProbeCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData)
+{
+    SenderReportProbe* pProbe = (SenderReportProbe*) customData;
+    UNUSED_PARAM(currentTime);
+    tInSenderReportProbe = TRUE;
+    pProbe->status = rtcpReportsCallback(timerId, pProbe->currentTime, (UINT64) pProbe->pKvsRtpTransceiver);
+    tInSenderReportProbe = FALSE;
+    pProbe->done = true;
+    return STATUS_SUCCESS;
+}
+
+} // namespace
+
+// rtcpReportsCallback() runs on the timer thread while writeFrame(), the retransmitter and transceiverSendPictureLoss()
+// encrypt on other threads. libsrtp is not thread safe, and the streams it clones from the outbound template share one
+// RTCP auth and cipher context, so the sender report has to be encrypted and sent under pSrtpSessionLock as well.
+TEST_F(RtcpFunctionalityTest, senderReportIsEncryptedUnderSrtpSessionLock)
+{
+    BYTE key[30];
+    SenderReportProbe probe;
+    UINT32 timerId = 0, i;
+    UINT64 firstFrameTime;
+
+    MEMSET(key, 0x5a, SIZEOF(key));
+    probe.status = STATUS_SUCCESS;
+    probe.done = false;
+    gSendsUnderSrtpSessionLock = 0;
+    gSendsWithoutSrtpSessionLock = 0;
+    // Hook the mutex functions before the peer connection starts its threads, and restore them after it is freed.
+    gOriginalLockMutex = globalLockMutex;
+    gOriginalUnlockMutex = globalUnlockMutex;
+    globalLockMutex = trackingLockMutex;
+    globalUnlockMutex = trackingUnlockMutex;
+
+    initTransceiver(44000);
+    gTrackedSrtpSessionLock = pKvsPeerConnection->pSrtpSessionLock;
+    gTrackedIceAgentLock = pKvsPeerConnection->pIceAgent->lock;
+
+    // The state DTLS completion and the first writeFrame() leave behind. allocateSrtp() and writeFrame() write it under pSrtpSessionLock.
+    firstFrameTime = GETTIME();
+    MUTEX_LOCK(pKvsPeerConnection->pSrtpSessionLock);
+    // Only DTLS completion creates the session, so there is none yet to overwrite.
+    EXPECT_TRUE(pKvsPeerConnection->pSrtpSession == NULL);
+    EXPECT_EQ(STATUS_SUCCESS, initSrtpSession(key, key, KVS_SRTP_PROFILE_AES128_CM_HMAC_SHA1_80, &pKvsPeerConnection->pSrtpSession));
+    pKvsRtpTransceiver->sender.firstFrameWallClockTime = firstFrameTime;
+    MUTEX_UNLOCK(pKvsPeerConnection->pSrtpSessionLock);
+
+    // Run a sender report on the timer thread, as the real timer does, 3 s after the first frame so that it is sent.
+    probe.pKvsRtpTransceiver = pKvsRtpTransceiver;
+    probe.currentTime = firstFrameTime + 3 * HUNDREDS_OF_NANOS_IN_A_SECOND;
+    EXPECT_EQ(STATUS_SUCCESS,
+              timerQueueAddTimer(pKvsPeerConnection->timerQueueHandle, HUNDREDS_OF_NANOS_IN_A_MILLISECOND, TIMER_QUEUE_SINGLE_INVOCATION_PERIOD,
+                                 senderReportProbeCallback, (UINT64) &probe, &timerId));
+    for (i = 0; i < 500 && !probe.done.load(); i++) {
+        THREAD_SLEEP(10 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+
+    freePeerConnection(&pRtcPeerConnection);
+    globalLockMutex = gOriginalLockMutex;
+    globalUnlockMutex = gOriginalUnlockMutex;
+
+    EXPECT_TRUE(probe.done.load());
+    EXPECT_EQ(STATUS_SUCCESS, probe.status);
+    EXPECT_EQ(1, gSendsUnderSrtpSessionLock.load());
+    EXPECT_EQ(0, gSendsWithoutSrtpSessionLock.load());
 }
 
 TEST_F(RtcpFunctionalityTest, transceiverSendPictureLossAudioTransceiver)
@@ -1037,45 +1336,269 @@ static void parseTwcc(const std::string& hex, const uint32_t expectedReceived, c
     EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
 }
 
+// Expected counts are decoded by hand from the packet chunks (draft-holmer-rmcat-transport-wide-cc-extensions-01
+// section 3.1.4): run-length chunk 0b0SSRRRRRRRRRRRRR, one-bit status vector 0b10 + 14 symbols,
+// two-bit status vector 0b11 + 7 symbols, first symbol in the highest bits.
 TEST_F(RtcpFunctionalityTest, twccParsePacketTest)
 {
     parseTwcc("", 0, 0);
     parseTwcc("4487A9E754B3E6FD01810001147A75A62001C801", 1, 0);
-    parseTwcc("4487A9E754B3E6FD12740004148566AAC1402C00", 1, 3);
-    parseTwcc("4487A9E754B3E6FD04FA0006147CAF88C554B80400000001", 1, 5);
+    parseTwcc("4487A9E754B3E6FD12740004148566AAC1402C00", 2, 2);
+    parseTwcc("4487A9E754B3E6FD04FA0006147CAF88C554B80400000001", 5, 1);
     parseTwcc("4487A9E754B3E6FD00000002147972002002BC00", 2, 0);
-    parseTwcc("4487A9E754B3E6FD06D40004147DDE41D6403C00FFEC0001", 2, 2);
-    parseTwcc("4487A9E754B3E6FD04FA0006147CB089D95420FF9804000000000003", 2, 4);
+    parseTwcc("4487A9E754B3E6FD06D40004147DDE41D6403C00FFEC0001", 4, 0);
+    parseTwcc("4487A9E754B3E6FD04FA0006147CB089D95420FF9804000000000003", 6, 0);
     parseTwcc("4487A9E754B3E6FD000C000314797A052003E40004000003", 3, 0);
-    parseTwcc("4487A9E754B3E6FD12740006148568ABD6648800FDA4000268000002", 3, 3);
-    parseTwcc("4487A9E754B3E6FD1431000C14868C5A803CEC0028000002", 3, 9);
+    parseTwcc("4487A9E754B3E6FD12740006148568ABD6648800FDA4000268000002", 6, 0);
+    parseTwcc("4487A9E754B3E6FD1431000C14868C5A803CEC0028000002", 4, 8);
     parseTwcc("4487A9E754B3E6FD00020004147974012004140000000002", 4, 0);
-    parseTwcc("4487A9E754B3E6FD12670008148560A8D66520016C00FD780402902800040002", 4, 4);
+    parseTwcc("4487A9E754B3E6FD12670008148560A8D66520016C00FD780402902800040002", 8, 0);
     parseTwcc("4487A9E754B3E6FD012E0005147A45872005900000000401", 5, 0);
     parseTwcc("4487A9E754B3E6FD01F20006147AC6D22006600004000000", 6, 0);
     parseTwcc("4487A9E754B3E6FD06690007147D9111200748000000040000000003", 7, 0);
     parseTwcc("4487A9E754B3E6FD020C0008147AD3D8200898000000000008000002", 8, 0);
     parseTwcc("4487A9E754B3E6FD07C20009147E7B8B200990000800000000000001", 9, 0);
     parseTwcc("4487A9E754B3E6FD0177000A147A74A5200A70000000000000040000", 10, 0);
-    parseTwcc("4487A9E754B3E6FD1431000C14868E5B2008E540DC00000000000000FE10002800000003", 10, 2);
+    parseTwcc("4487A9E754B3E6FD1431000C14868E5B2008E540DC00000000000000FE10002800000003", 12, 0);
     parseTwcc("4487A9E754B3E6FD03C6000B147BEB6F200B3000380400000400040000000003", 11, 0);
     parseTwcc("4487A9E754B3E6FD02AB000D147B3013200D4800000004000000000000000401", 13, 0);
     parseTwcc("4487A9E754B3E6FD01BA000E147AA4C3200EA400000000000000000000000400", 14, 0);
     parseTwcc("4487A9E754B3E6FD0610000F147D62F3200FCC0000000000000400000000100000000003", 15, 0);
     parseTwcc("4487A9E754B3E6FD08120010147EAAA92010F80000000000000004040000000000000002", 16, 0);
     parseTwcc("4487A9E754B3E6FD05B80011147D33D52011F40014000000000000000000040000000001", 17, 0);
-    parseTwcc("4487A9E754B3E6FD04DA001E147CAC86D556D999D6652009D40000000000EF840001040001DC0004D4000400031400", 17, 13);
+    parseTwcc("4487A9E754B3E6FD04DA001E147CAC86D556D999D6652009D40000000000EF840001040001DC0004D4000400031400", 30, 0);
     parseTwcc("4487A9E754B3E6FD11EA0012148514932012B40000000000000400000000000000000000", 18, 0);
     parseTwcc("4487A9E754B3E6FD09BC0013147FC45D201348000400000000000000000000000000000000000003", 19, 0);
     parseTwcc("4487A9E754B3E6FD05720014147D05B7201414000000000000100000000000040000000400000002", 20, 0);
     parseTwcc("4487A9E754B3E6FD03820015147BBD5A201554000000000000000000000000000000000400009801", 21, 0);
-    parseTwcc("4487A9E754B3E6FD114B001B1484B87381FF200DE41000000000000000000000000000000000140000000002", 21, 6);
+    parseTwcc("4487A9E754B3E6FD114B001B1484B87381FF200DE41000000000000000000000000000000000140000000002", 22, 5);
     parseTwcc("4487A9E754B3E6FD0B6700161480DD11201678000000000000000000040000000000000000000000", 22, 0);
     parseTwcc("4487A9E754B3E6FD07790017147E4E6F2017D400000000000400000000000000000004000400080000000003", 23, 0);
-    parseTwcc("4487A9E754B3E6FD114B001D1484BB74D5592014E4008400000000FD60100000000000000000000000000000000014", 24, 5);
+    parseTwcc("4487A9E754B3E6FD114B001D1484BB74D5592014E4008400000000FD60100000000000000000000000000000000014", 29, 0);
     parseTwcc("4487A9E754B3E6FD1230002914854FA22027E4002400000000000400000000000000040000000000040000001C0000", 41, 0);
-    parseTwcc("4487A9E754B3E6FD04B60036147CAA852024C002D999D6407800000000000000000000000000040000000000000000", 43, 11);
-    parseTwcc("4487A9E754B3E6FD040200E4147C9F81202700B7E6649000000000000000000004000000000008000018000000001", 43, 185);
+    parseTwcc("4487A9E754B3E6FD04B60036147CAA852024C002D999D6407800000000000000000000000000040000000000000000", 48, 6);
+    parseTwcc("4487A9E754B3E6FD040200E4147C9F81202700B7E6649000000000000000000004000000000008000018000000001", 45, 183);
+}
+
+// TWCC feedback reference time is in 64 ms units, recv deltas are in 250 us units.
+#define TWCC_TEST_REF_TIME_UNIT_HNS   (64 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
+#define TWCC_TEST_RECV_DELTA_UNIT_HNS (250 * HUNDREDS_OF_NANOS_IN_A_MICROSECOND)
+
+// Feeds a hand-built TWCC feedback payload (exact length, no implicit zero padding) through
+// parseRtcpTwccPacket after registering every sequence number of the report as sent, and
+// returns the reconstructed remote arrival time (hundreds of nanos) of seq baseSeqNum + i in
+// pRemoteTimes[i]. A packet that the parser never visits keeps the TWCC_PACKET_LOST_TIME that
+// twccManagerOnPacketSent assigns, so a misaligned decode shows up as an unexpected lost packet.
+static void parseTwccHandBuilt(PBYTE payload, UINT32 payloadLen, PUINT64 pRemoteTimes, UINT32 remoteTimesLen)
+{
+    PRtcPeerConnection pRtcPeerConnection = nullptr;
+    PKvsPeerConnection pKvsPeerConnection;
+    RtcpPacket rtcpPacket{};
+    RtpPacket rtpPacket{};
+    RtcConfiguration config{};
+    UINT64 value;
+    UINT16 twsn;
+    UINT32 i, extpayload;
+    UINT16 baseSeqNum = getUnalignedInt16BigEndian(payload + 8);
+    UINT16 pktCount = TWCC_PACKET_STATUS_COUNT(payload);
+
+    ASSERT_EQ(pktCount, remoteTimesLen);
+
+    rtcpPacket.header.packetLength = payloadLen / 4;
+    rtcpPacket.payload = payload;
+    rtcpPacket.payloadLength = payloadLen;
+
+    EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&config, &pRtcPeerConnection));
+    pKvsPeerConnection = reinterpret_cast<PKvsPeerConnection>(pRtcPeerConnection);
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnSenderBandwidthEstimation(pRtcPeerConnection, 0, testBwHandler));
+
+    for (i = 0; i < pktCount; i++) {
+        rtpPacket.header.extension = TRUE;
+        rtpPacket.header.extensionProfile = TWCC_EXT_PROFILE;
+        rtpPacket.header.extensionLength = SIZEOF(UINT32);
+        twsn = (UINT16) (baseSeqNum + i);
+        extpayload = TWCC_PAYLOAD(parseExtId(TWCC_EXT_URL), twsn);
+        rtpPacket.header.extensionPayload = (PBYTE) &extpayload;
+        EXPECT_EQ(STATUS_SUCCESS, twccManagerOnPacketSent(pKvsPeerConnection, &rtpPacket));
+    }
+
+    EXPECT_EQ(STATUS_SUCCESS, parseRtcpTwccPacket(&rtcpPacket, pKvsPeerConnection->pTwccManager));
+
+    for (i = 0; i < pktCount; i++) {
+        pRemoteTimes[i] = TWCC_PACKET_UNITIALIZED_TIME;
+        if (STATUS_SUCCEEDED(hashTableGet(pKvsPeerConnection->pTwccManager->pTwccRtpPktInfosHashTable, (UINT16) (baseSeqNum + i), &value))) {
+            pRemoteTimes[i] = ((PTwccRtpPacketInfo) value)->remoteTimeKvs;
+        }
+    }
+
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
+}
+
+// draft-holmer-rmcat-transport-wide-cc-extensions-01 section 3.1.4, two-bit status vector:
+//   bit 15 = 1 (status vector), bit 14 = 1 (two-bit symbols), bits 13..0 = seven symbols, first
+//   symbol in the highest bits. 00 = not received, 01 = received small delta (1 byte follows),
+//   10 = received large or negative delta (2 bytes follow).
+TEST_F(RtcpFunctionalityTest, twccStatusVectorTwoBitMixedDeltas)
+{
+    // Chunk 0xE440 = 1 1 10 01 00 01 00 00 00
+    //   seq 100: 10 large delta  0xFF38 = -200 * 250 us = -50 ms
+    //   seq 101: 01 small delta  0x28   =  +40 * 250 us = +10 ms
+    //   seq 102: 00 not received
+    //   seq 103: 01 small delta  0x04   =   +4 * 250 us =  +1 ms
+    //   three unused symbols (status count is 4)
+    // 16 header + 2 chunk + 4 delta bytes = 22, padded to a 4-byte boundary with 2 zero bytes.
+    BYTE payload[] = {
+        0x44, 0x87, 0xA9, 0xE7, // sender SSRC
+        0x54, 0xB3, 0xE6, 0xFD, // media SSRC
+        0x00, 0x64,             // base sequence number 100
+        0x00, 0x04,             // packet status count 4
+        0x00, 0x01, 0x00,       // reference time 0x000100 = 256 * 64 ms
+        0x01,                   // feedback packet count
+        0xE4, 0x40,             // two-bit status vector chunk
+        0xFF, 0x38,             // large delta for seq 100
+        0x28,                   // small delta for seq 101
+        0x04,                   // small delta for seq 103
+        0x00, 0x00,             // padding
+    };
+    UINT64 remoteTimes[4];
+    UINT64 referenceTime = 256 * TWCC_TEST_REF_TIME_UNIT_HNS;
+
+    parseTwccHandBuilt(payload, SIZEOF(payload), remoteTimes, ARRAY_SIZE(remoteTimes));
+
+    EXPECT_EQ(referenceTime - 200 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[0]); // ref - 50 ms
+    EXPECT_EQ(referenceTime - 160 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[1]); // ref - 40 ms
+    EXPECT_EQ(TWCC_PACKET_LOST_TIME, remoteTimes[2]);
+    EXPECT_EQ(referenceTime - 156 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[3]); // ref - 39 ms
+}
+
+// One-bit status vector: bit 15 = 1, bit 14 = 0, bits 13..0 = fourteen symbols, symbol i in bit
+// 13 - i. 1 = received (one delta byte follows), 0 = not received.
+TEST_F(RtcpFunctionalityTest, twccStatusVectorOneBitFirstAndLastSymbol)
+{
+    // Chunk 0xBF3F = 1 0 111111 00 111111
+    //   seq 200..205 received, seq 206 and 207 not received, seq 208..213 received.
+    //   Twelve one-byte deltas: 0x10 (4 ms) for seq 200, then 0x04 (1 ms) for each later received packet.
+    // 16 header + 2 chunk + 12 delta bytes = 30, padded with 2 zero bytes.
+    BYTE payload[] = {
+        0x44, 0x87, 0xA9, 0xE7,                                     // sender SSRC
+        0x54, 0xB3, 0xE6, 0xFD,                                     // media SSRC
+        0x00, 0xC8,                                                 // base sequence number 200
+        0x00, 0x0E,                                                 // packet status count 14
+        0x00, 0x02, 0x00,                                           // reference time 0x000200 = 512 * 64 ms
+        0x02,                                                       // feedback packet count
+        0xBF, 0x3F,                                                 // one-bit status vector chunk
+        0x10, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, // deltas for seq 200..205 and 208..211
+        0x04, 0x04,                                                 // deltas for seq 212 and 213
+        0x00, 0x00,                                                 // padding
+    };
+    UINT64 remoteTimes[14];
+    UINT64 referenceTime = 512 * TWCC_TEST_REF_TIME_UNIT_HNS;
+    UINT32 i, received = 0;
+
+    parseTwccHandBuilt(payload, SIZEOF(payload), remoteTimes, ARRAY_SIZE(remoteTimes));
+
+    for (i = 0; i < ARRAY_SIZE(remoteTimes); i++) {
+        if (remoteTimes[i] != TWCC_PACKET_LOST_TIME) {
+            received++;
+        }
+    }
+    EXPECT_EQ(12u, received);
+    EXPECT_EQ(referenceTime + 16 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[0]); // seq 200: ref + 4 ms
+    EXPECT_EQ(referenceTime + 36 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[5]); // seq 205: ref + 4 ms + 5 * 1 ms
+    EXPECT_EQ(TWCC_PACKET_LOST_TIME, remoteTimes[6]);
+    EXPECT_EQ(TWCC_PACKET_LOST_TIME, remoteTimes[7]);
+    EXPECT_EQ(referenceTime + 40 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[8]);  // seq 208: ref + 4 ms + 6 * 1 ms
+    EXPECT_EQ(referenceTime + 60 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[13]); // seq 213: ref + 4 ms + 11 * 1 ms
+}
+
+// Two-bit status vector with every symbol 01: all seven packets received with a small delta.
+TEST_F(RtcpFunctionalityTest, twccStatusVectorTwoBitAllSmallDelta)
+{
+    // Chunk 0xD555 = 1 1 01 01 01 01 01 01 01, seven one-byte deltas 1..7 (250 us .. 1750 us).
+    // 16 header + 2 chunk + 7 delta bytes = 25, padded with 3 zero bytes.
+    BYTE payload[] = {
+        0x44, 0x87, 0xA9, 0xE7,                   // sender SSRC
+        0x54, 0xB3, 0xE6, 0xFD,                   // media SSRC
+        0x01, 0x2C,                               // base sequence number 300
+        0x00, 0x07,                               // packet status count 7
+        0x00, 0x00, 0x0A,                         // reference time 0x00000A = 10 * 64 ms
+        0x03,                                     // feedback packet count
+        0xD5, 0x55,                               // two-bit status vector chunk
+        0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, // small deltas for seq 300..306
+        0x00, 0x00, 0x00,                         // padding
+    };
+    UINT64 remoteTimes[7];
+    UINT64 referenceTime = 10 * TWCC_TEST_REF_TIME_UNIT_HNS;
+    UINT32 i;
+
+    parseTwccHandBuilt(payload, SIZEOF(payload), remoteTimes, ARRAY_SIZE(remoteTimes));
+
+    for (i = 0; i < ARRAY_SIZE(remoteTimes); i++) {
+        EXPECT_NE(TWCC_PACKET_LOST_TIME, remoteTimes[i]) << "seq " << (300 + i);
+    }
+    EXPECT_EQ(referenceTime + 1 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[0]);  // seq 300: ref + 250 us
+    EXPECT_EQ(referenceTime + 28 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[6]); // seq 306: ref + (1+2+...+7) * 250 us = ref + 7 ms
+}
+
+// Two-bit status vector whose first symbol is a large delta followed by six small deltas. This is
+// the chunk pattern reported in #2024; on the previous decode its symbols read as 2, 2, 0, 0, 0, 0, 0.
+TEST_F(RtcpFunctionalityTest, twccStatusVectorTwoBitLargeThenSmallDeltas)
+{
+    // Chunk 0xE555 = 1 1 10 01 01 01 01 01 01
+    //   seq 500: 10 large delta 0x0102 = 258 * 250 us = 64.5 ms
+    //   seq 501..506: 01 small delta 0x08 = 8 * 250 us = 2 ms each
+    // 16 header + 2 chunk + 2 + 6 delta bytes = 26, padded with 2 zero bytes.
+    BYTE payload[] = {
+        0x44, 0x87, 0xA9, 0xE7,             // sender SSRC
+        0x54, 0xB3, 0xE6, 0xFD,             // media SSRC
+        0x01, 0xF4,                         // base sequence number 500
+        0x00, 0x07,                         // packet status count 7
+        0x00, 0x00, 0x14,                   // reference time 0x000014 = 20 * 64 ms
+        0x05,                               // feedback packet count
+        0xE5, 0x55,                         // two-bit status vector chunk
+        0x01, 0x02,                         // large delta for seq 500
+        0x08, 0x08, 0x08, 0x08, 0x08, 0x08, // small deltas for seq 501..506
+        0x00, 0x00,                         // padding
+    };
+    UINT64 remoteTimes[7];
+    UINT64 referenceTime = 20 * TWCC_TEST_REF_TIME_UNIT_HNS;
+    UINT32 i;
+
+    parseTwccHandBuilt(payload, SIZEOF(payload), remoteTimes, ARRAY_SIZE(remoteTimes));
+
+    for (i = 0; i < ARRAY_SIZE(remoteTimes); i++) {
+        EXPECT_NE(TWCC_PACKET_LOST_TIME, remoteTimes[i]) << "seq " << (500 + i);
+    }
+    EXPECT_EQ(referenceTime + 258 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[0]); // seq 500: ref + 64.5 ms
+    EXPECT_EQ(referenceTime + 266 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[1]); // seq 501: ref + 66.5 ms
+    EXPECT_EQ(referenceTime + 306 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[6]); // seq 506: ref + 64.5 ms + 6 * 2 ms
+}
+
+// Run-length chunk: bit 15 = 0, bits 14..13 = symbol, bits 12..0 = run length. Unchanged by the
+// status vector decode, included to pin the behavior of the other chunk type.
+TEST_F(RtcpFunctionalityTest, twccRunLengthChunkSmallDelta)
+{
+    // Chunk 0x2003 = 0 01 0000000000011: three packets received with a small delta, 0x04 (1 ms) each.
+    // 16 header + 2 chunk + 3 delta bytes = 21, padded with 3 zero bytes.
+    BYTE payload[] = {
+        0x44, 0x87, 0xA9, 0xE7, // sender SSRC
+        0x54, 0xB3, 0xE6, 0xFD, // media SSRC
+        0x01, 0x90,             // base sequence number 400
+        0x00, 0x03,             // packet status count 3
+        0x00, 0x00, 0x05,       // reference time 0x000005 = 5 * 64 ms
+        0x04,                   // feedback packet count
+        0x20, 0x03,             // run-length chunk
+        0x04, 0x04, 0x04,       // small deltas for seq 400..402
+        0x00, 0x00, 0x00,       // padding
+    };
+    UINT64 remoteTimes[3];
+    UINT64 referenceTime = 5 * TWCC_TEST_REF_TIME_UNIT_HNS;
+
+    parseTwccHandBuilt(payload, SIZEOF(payload), remoteTimes, ARRAY_SIZE(remoteTimes));
+
+    EXPECT_EQ(referenceTime + 4 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[0]);  // seq 400: ref + 1 ms
+    EXPECT_EQ(referenceTime + 8 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[1]);  // seq 401: ref + 2 ms
+    EXPECT_EQ(referenceTime + 12 * TWCC_TEST_RECV_DELTA_UNIT_HNS, remoteTimes[2]); // seq 402: ref + 3 ms
 }
 
 TEST_F(RtcpFunctionalityTest, twccManagerOnPacketSentReusedSeqNum)
@@ -1114,6 +1637,127 @@ TEST_F(RtcpFunctionalityTest, twccManagerOnPacketSentReusedSeqNum)
     ASSERT_NE(nullptr, pTwccRtpPacketInfo);
     EXPECT_EQ(200, pTwccRtpPacketInfo->packetSize);
     EXPECT_EQ(2 * HUNDREDS_OF_NANOS_IN_A_SECOND, pTwccRtpPacketInfo->localTimeKvs);
+
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
+}
+
+// Without RTX, a NACK resends the original packet, so twccManagerOnPacketSent() sees its transport wide sequence
+// number a second time. The record of the first send has to be freed rather than overwritten; an overwritten record
+// is reported as a leak when the fixture resets its allocators.
+TEST_F(RtcpFunctionalityTest, onRtcpPacketNackWithoutRtxReusesTwccSequenceNumber)
+{
+    // NACK for seq 0 on media ssrc 44000
+    BYTE nackPacket[] = {0x81, 0xcd, 0x00, 0x03, 0x2c, 0xd1, 0xa0, 0xde, 0x00, 0x00, 0xab, 0xe0, 0x00, 0x00, 0x00, 0x00};
+    BYTE payload[10] = {0};
+    UINT16 twsn = 100;
+    UINT32 extPayload = TWCC_PAYLOAD(1u, twsn);
+    PRtpPacket pRtpPacket = nullptr;
+    UINT64 value = 0, originalSentTime = 0;
+    RtcOutboundRtpStreamStats stats{};
+
+    initTransceiver(44000);
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnSenderBandwidthEstimation(pRtcPeerConnection, 0, testBwHandler));
+    // RTX is not negotiated when the RTX payload type equals the payload type
+    ATOMIC_STORE(&pKvsRtpTransceiver->atomicSenderPayloadTypes, KVS_RTP_TRANSCEIVER_PACK_PAYLOAD_TYPES(96, 96));
+
+    EXPECT_EQ(STATUS_SUCCESS,
+              createRtpRollingBuffer(DEFAULT_ROLLING_BUFFER_DURATION_IN_SECONDS * DEFAULT_EXPECTED_VIDEO_BIT_RATE / 8 / DEFAULT_MTU_SIZE_BYTES,
+                                     &pKvsRtpTransceiver->sender.packetBuffer));
+    EXPECT_EQ(STATUS_SUCCESS,
+              createRetransmitter(DEFAULT_SEQ_NUM_BUFFER_SIZE, DEFAULT_VALID_INDEX_BUFFER_SIZE, &pKvsRtpTransceiver->sender.retransmitter));
+    EXPECT_EQ(STATUS_SUCCESS,
+              createRtpPacket(2, FALSE, TRUE, 0, FALSE, 96, 0, 100, 44000, NULL, TWCC_EXT_PROFILE, SIZEOF(UINT32), (PBYTE) &extPayload, payload,
+                              SIZEOF(payload), &pRtpPacket));
+    if (pRtpPacket != nullptr) {
+        EXPECT_EQ(STATUS_SUCCESS, createBytesFromRtpPacket(pRtpPacket, NULL, &pRtpPacket->rawPacketLength));
+        EXPECT_NE(nullptr, pRtpPacket->pRawPacket = (PBYTE) MEMALLOC(pRtpPacket->rawPacketLength));
+        EXPECT_EQ(STATUS_SUCCESS, createBytesFromRtpPacket(pRtpPacket, pRtpPacket->pRawPacket, &pRtpPacket->rawPacketLength));
+
+        // The original send, one second before the NACK so the two records can be told apart
+        originalSentTime = GETTIME() - HUNDREDS_OF_NANOS_IN_A_SECOND;
+        pRtpPacket->sentTime = originalSentTime;
+        EXPECT_EQ(STATUS_SUCCESS, twccManagerOnPacketSent(pKvsPeerConnection, pRtpPacket));
+        EXPECT_EQ(STATUS_SUCCESS, rtpRollingBufferAddRtpPacket(pKvsRtpTransceiver->sender.packetBuffer, pRtpPacket));
+
+        EXPECT_EQ(STATUS_SUCCESS, onRtcpPacket(pKvsPeerConnection, nackPacket, SIZEOF(nackPacket)));
+    }
+
+    EXPECT_EQ(STATUS_SUCCESS, getRtpOutboundStats(pRtcPeerConnection, nullptr, &stats));
+    EXPECT_EQ(1, stats.retransmittedPacketsSent);
+
+    // The retransmission went out under the original number and replaced the original record
+    MUTEX_LOCK(pKvsPeerConnection->twccLock);
+    EXPECT_EQ(1, pKvsPeerConnection->pTwccManager->pTwccRtpPktInfosHashTable->itemCount);
+    EXPECT_EQ(STATUS_SUCCESS, hashTableGet(pKvsPeerConnection->pTwccManager->pTwccRtpPktInfosHashTable, twsn, &value));
+    if (value != 0) {
+        EXPECT_GT(((PTwccRtpPacketInfo) value)->localTimeKvs, originalSentTime);
+    }
+    MUTEX_UNLOCK(pKvsPeerConnection->twccLock);
+
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
+    freeRtpPacket(&pRtpPacket);
+}
+
+// The rolling window skips a record whose send time is later than the packet being sent, and never visits it again.
+// The record stays in the table until the 16-bit transport wide sequence number wraps around to it. The packet that
+// reuses the number has to free the record rather than overwrite it; an overwritten record is reported as a leak
+// when the fixture resets its allocators.
+TEST_F(RtcpFunctionalityTest, twccManagerOnPacketSentReusedSeqNumAfterWraparound)
+{
+    PRtcPeerConnection pRtcPeerConnection = NULL;
+    PKvsPeerConnection pKvsPeerConnection = NULL;
+    RtcConfiguration config{};
+    RtpPacket rtpPacket{};
+    PHashTable pTable = NULL;
+    UINT64 value = 0, sentTime = HUNDREDS_OF_NANOS_IN_A_SECOND, strandedSentTime;
+    const UINT16 strandedSeqNum = 10;
+    UINT16 twsn;
+    UINT32 extpayload = 0;
+
+    EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&config, &pRtcPeerConnection));
+    pKvsPeerConnection = reinterpret_cast<PKvsPeerConnection>(pRtcPeerConnection);
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnSenderBandwidthEstimation(pRtcPeerConnection, 0, testBwHandler));
+    pTable = pKvsPeerConnection->pTwccManager->pTwccRtpPktInfosHashTable;
+
+    rtpPacket.header.extension = TRUE;
+    rtpPacket.header.extensionProfile = TWCC_EXT_PROFILE;
+    rtpPacket.header.extensionLength = SIZEOF(UINT32);
+    rtpPacket.header.extensionPayload = (PBYTE) &extpayload;
+    rtpPacket.payloadLength = 100;
+
+    // The stranded record is sent with a later time than the packet after it
+    strandedSentTime = sentTime + TWCC_ESTIMATOR_TIME_WINDOW;
+    extpayload = TWCC_PAYLOAD(1u, strandedSeqNum);
+    rtpPacket.sentTime = strandedSentTime;
+    EXPECT_EQ(STATUS_SUCCESS, twccManagerOnPacketSent(pKvsPeerConnection, &rtpPacket));
+
+    // Send every remaining sequence number once, wrapping from 65535 to 0. Each packet is sent more than the rolling
+    // window after the previous one, so the window evicts the previous record but never revisits the stranded one.
+    for (twsn = strandedSeqNum + 1; twsn != strandedSeqNum; twsn++) {
+        extpayload = TWCC_PAYLOAD(1u, twsn);
+        rtpPacket.sentTime = sentTime;
+        EXPECT_EQ(STATUS_SUCCESS, twccManagerOnPacketSent(pKvsPeerConnection, &rtpPacket));
+        sentTime += TWCC_ESTIMATOR_TIME_WINDOW + 1;
+    }
+
+    // The stranded record and the last packet's record are left
+    EXPECT_EQ(2, pTable->itemCount);
+    EXPECT_EQ(STATUS_SUCCESS, hashTableGet(pTable, strandedSeqNum, &value));
+    if (value != 0) {
+        EXPECT_EQ(strandedSentTime, ((PTwccRtpPacketInfo) value)->localTimeKvs);
+    }
+
+    // The sequence number has wrapped around to the stranded record
+    extpayload = TWCC_PAYLOAD(1u, strandedSeqNum);
+    rtpPacket.sentTime = sentTime;
+    EXPECT_EQ(STATUS_SUCCESS, twccManagerOnPacketSent(pKvsPeerConnection, &rtpPacket));
+
+    EXPECT_EQ(1, pTable->itemCount);
+    value = 0;
+    EXPECT_EQ(STATUS_SUCCESS, hashTableGet(pTable, strandedSeqNum, &value));
+    if (value != 0) {
+        EXPECT_EQ(sentTime, ((PTwccRtpPacketInfo) value)->localTimeKvs);
+    }
 
     EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
 }
@@ -1570,7 +2214,8 @@ TEST_F(RtcpFunctionalityTest, onTwccFeedbackReceived_excludesLostPackets)
     TwccCallbackCtx ctx{};
     ctx.delayTrendToReturn = -0.1;
 
-    // TWCC packet with 1 received, 3 lost (4 total)
+    // TWCC packet with base seq 4724, status count 4, two-bit status vector chunk 0xC140 = 1 1 00 00 01 01 ...:
+    // seq 4724 and 4725 not received, seq 4726 and 4727 received (2 received, 2 lost)
     const std::string hex = "4487A9E754B3E6FD12740004148566AAC1402C00";
     hexDecode(const_cast<PCHAR>(hex.data()), hex.size(), payload, &payloadLen);
 
@@ -1600,11 +2245,14 @@ TEST_F(RtcpFunctionalityTest, onTwccFeedbackReceived_excludesLostPackets)
 
     EXPECT_EQ(STATUS_SUCCESS, onRtcpTwccPacket(&rtcpPacket, pKvsPeerConnection));
 
-    // Only received packets should be in the list (1 received, 3 lost)
+    // Only received packets should be in the list (2 received, 2 lost)
     EXPECT_EQ(1u, ctx.callCount);
-    EXPECT_EQ(1u, ctx.feedbackCount);
+    EXPECT_EQ(2u, ctx.feedbackCount);
     ASSERT_NE(nullptr, ctx.pCapturedList);
+    EXPECT_EQ(4726, ctx.pCapturedList[0].twccSeqNum);
     EXPECT_NE(TWCC_PACKET_LOST_TIME, ctx.pCapturedList[0].recvTime);
+    EXPECT_EQ(4727, ctx.pCapturedList[1].twccSeqNum);
+    EXPECT_NE(TWCC_PACKET_LOST_TIME, ctx.pCapturedList[1].recvTime);
 
     SAFE_MEMFREE(ctx.pCapturedList);
     EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));

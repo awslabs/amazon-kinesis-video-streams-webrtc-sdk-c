@@ -25,6 +25,13 @@ extern "C" {
 #define KVS_ICE_DEFAULT_TIMER_START_DELAY        (3 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
 #define KVS_ICE_SHORT_CHECK_DELAY                (50 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
 
+// Consent freshness (RFC 7675): a binding request on the pair in use this often, give or take
+// KVS_ICE_CONSENT_CHECK_JITTER_PERCENT. An ICE-lite peer sends no checks of its own and may end the session once ours stop
+#define KVS_ICE_CONSENT_CHECK_INTERVAL       (5 * HUNDREDS_OF_NANOS_IN_A_SECOND)
+#define KVS_ICE_CONSENT_CHECK_JITTER_PERCENT 20
+// Consent is lost this long after the last authenticated answer on the pair in use, and ICE fails
+#define KVS_ICE_CONSENT_EXPIRY (30 * HUNDREDS_OF_NANOS_IN_A_SECOND)
+
 // Ta in https://tools.ietf.org/html/rfc8445
 #define KVS_ICE_CONNECTION_CHECK_POLLING_INTERVAL  (50 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
 #define KVS_ICE_STATE_READY_TIMER_POLLING_INTERVAL (1 * HUNDREDS_OF_NANOS_IN_A_SECOND)
@@ -168,6 +175,8 @@ typedef struct {
     BOOL reported;
     CHAR id[ICE_CANDIDATE_ID_LEN + 1];
     KVS_SOCKET_PROTOCOL remoteProtocol;
+    // Srflx only: transaction ID reused by every re-send of the STUN binding request
+    BYTE srflxTransactionId[STUN_TRANSACTION_ID_LEN];
 } IceCandidate, *PIceCandidate;
 
 typedef struct {
@@ -234,6 +243,7 @@ struct __IceAgent {
     // timer tasks
     UINT32 iceAgentStateTimerTask;
     UINT32 keepAliveTimerTask;
+    UINT32 consentTimerTask;
     UINT32 iceCandidateGatheringTimerTask;
 
     // Current ice agent state
@@ -259,6 +269,8 @@ struct __IceAgent {
 
     TIMER_QUEUE_HANDLE timerQueueHandle;
     UINT64 lastDataReceivedTime;
+    // Last authenticated answer to a check on the pair in use, for consent freshness
+    UINT64 lastConsentTime;
     BOOL detectedDisconnection;
     UINT64 disconnectionGracePeriodEndTime;
 
@@ -268,9 +280,6 @@ struct __IceAgent {
     // Pre-allocated stun packets
     PStunPacket pBindingIndication;
     PStunPacket pBindingRequest;
-
-    // store transaction ids for stun binding request.
-    PTransactionIdStore pStunBindingRequestTransactionIdStore;
 
     UINT64 candidateGatheringStartTime;
     UINT64 candidateGatheringProcessEndTime;
@@ -388,8 +397,10 @@ STATUS iceAgentInitHostCandidate(PIceAgent);
 STATUS iceAgentPopulateSdpMediaDescriptionCandidates(PIceAgent, PSdpMediaDescription, UINT32, PUINT32);
 
 /**
- * Start shutdown sequence for IceAgent. Once the function returns Ice will not deliver anymore data and
- * IceAgent is ready to be freed. User should stop calling iceAgentSendPacket after iceAgentShutdown returns.
+ * Start shutdown sequence for IceAgent. Once the function returns the sockets are marked closed, but the
+ * connection listener thread keeps delivering packets (the one in progress and any already queued on a
+ * socket) until iceAgentStopConnectionListener() returns. Call iceAgentStopConnectionListener() before
+ * freeing anything the receive path uses. User should stop calling iceAgentSendPacket after iceAgentShutdown returns.
  * iceAgentShutdown is idempotent.
  *
  * @param - PIceAgent - IN - IceAgent object
@@ -397,6 +408,18 @@ STATUS iceAgentPopulateSdpMediaDescriptionCandidates(PIceAgent, PSdpMediaDescrip
  * @return - STATUS - status of execution
  */
 STATUS iceAgentShutdown(PIceAgent);
+
+/**
+ * Stop the connection listener thread and wait for it to exit, then free the listener. When this returns,
+ * no inbound packet callback is running. Clears the TURN connections' pointers to the listener first,
+ * including the one kept for the old data sending pair during an ICE restart.
+ * Idempotent. Must not be called from the connection listener thread.
+ *
+ * @param - PIceAgent - IN - IceAgent object
+ *
+ * @return - STATUS - status of execution
+ */
+STATUS iceAgentStopConnectionListener(PIceAgent);
 
 /**
  * Restart IceAgent. IceAgent is reset back to the same state when it was first created. Once iceAgentRestart() return,
@@ -418,6 +441,57 @@ STATUS iceAgentValidateKvsRtcConfig(PKvsRtcConfiguration);
 STATUS incomingDataHandler(UINT64, PSocketConnection, PBYTE, UINT32, PKvsIpAddress, PKvsIpAddress);
 STATUS incomingRelayedDataHandler(UINT64, PSocketConnection, PBYTE, UINT32, PKvsIpAddress, PKvsIpAddress);
 STATUS handleStunPacket(PIceAgent, PBYTE, UINT32, PSocketConnection, PKvsIpAddress, PKvsIpAddress, PSocketConnection*);
+
+/**
+ * Authenticates and deserializes a Binding request, with the checks of RFC 8489 section 9.1.3 in their order: MESSAGE-INTEGRITY
+ * and USERNAME present, USERNAME valid, MESSAGE-INTEGRITY verified. A valid USERNAME's value before the colon is the local
+ * ufrag (RFC 8445 section 7.3); the part after it is not compared, as a check can arrive before the remote description.
+ *
+ * @param - PBYTE - IN - Binding request
+ * @param - UINT32 - IN - its size
+ * @param - PCHAR - IN - local ufrag
+ * @param - PCHAR - IN - local password
+ * @param - PStunPacket* - OUT - the deserialized request
+ *
+ * @return - STATUS - STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND, STATUS_STUN_USERNAME_NOT_FOUND, STATUS_STUN_USERNAME_MISMATCH or
+ *  STATUS_STUN_MESSAGE_INTEGRITY_MISMATCH for an unauthenticated request, another failure for a malformed one
+ */
+STATUS iceAgentDeserializeBindingRequest(PBYTE, UINT32, PCHAR, PCHAR, PStunPacket*);
+
+/**
+ * The error code RFC 8489 section 9.1.3 answers a Binding request with when iceAgentDeserializeBindingRequest() failed:
+ * 400 without MESSAGE-INTEGRITY or USERNAME, 401 for another USERNAME or a wrong MESSAGE-INTEGRITY
+ *
+ * @param - STATUS - IN - what iceAgentDeserializeBindingRequest() returned
+ *
+ * @return - UINT16 - STUN error code, 0 when the request gets no response
+ */
+UINT16 iceAgentGetBindingErrorCode(STATUS);
+
+/**
+ * Creates the error response to an unauthenticated Binding request: ERROR-CODE, and no MESSAGE-INTEGRITY or USERNAME
+ * (RFC 8489 section 9.1.3)
+ *
+ * @param - PBYTE - IN - the request's transaction ID
+ * @param - UINT16 - IN - STUN error code, 400 or 401
+ * @param - PStunPacket* - OUT - the error response
+ *
+ * @return - STATUS - status of execution
+ */
+STATUS iceAgentCreateBindingErrorResponse(PBYTE, UINT16, PStunPacket*);
+
+/**
+ * Sends the error response to an unauthenticated Binding request, from the local candidate it reached
+ *
+ * @param - PIceAgent - IN - IceAgent object
+ * @param - PBYTE - IN - the request's transaction ID
+ * @param - UINT16 - IN - STUN error code, 400 or 401
+ * @param - PSocketConnection - IN - socket the request came in on
+ * @param - PKvsIpAddress - IN - where the request came from
+ *
+ * @return - STATUS - status of execution
+ */
+STATUS iceAgentSendBindingErrorResponse(PIceAgent, PBYTE, UINT16, PSocketConnection, PKvsIpAddress);
 
 // IceCandidate functions
 STATUS updateCandidateAddress(PIceCandidate, PKvsIpAddress);
@@ -450,6 +524,7 @@ STATUS iceAgentReadyStateSetup(PIceAgent);
 // timer callbacks. timer callbacks are interlocked by time queue lock.
 STATUS iceAgentStateTransitionTimerCallback(UINT32, UINT64, UINT64);
 STATUS iceAgentSendKeepAliveTimerCallback(UINT32, UINT64, UINT64);
+STATUS iceAgentConsentTimerCallback(UINT32, UINT64, UINT64);
 STATUS iceAgentGatherCandidateTimerCallback(UINT32, UINT64, UINT64);
 
 // Default time callback for the state machine

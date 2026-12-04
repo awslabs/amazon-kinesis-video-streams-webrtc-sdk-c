@@ -61,7 +61,7 @@ To download run the following command:
 git clone https://github.com/awslabs/amazon-kinesis-video-streams-webrtc-sdk-c.git --single-branch -b main kvs-webrtc-sdk
 ```
 
-You will also need to install `pkg-config` and `CMake` (requires 3.x, `CMake` 4.x is not yet supported) and a build environment
+You will also need to install `pkg-config` and `CMake` and a build environment
 
 ### Configuring on Ubuntu / Unix
 
@@ -127,6 +127,7 @@ $env:Path += ';C:\webrtc\open-source\bin;C:\tools\pthreads-w32-2-9-1-release\Pre
 These would be applicable if the SDK is being linked with system dependencies instead of building from source by the SDK.
 `libmbedtls`: `>= 2.25.0` (default: 3.6.x — see mbedTLS build matrix below)
 `libopenssl`: `= 1.1.1x` or `>= 3.0.0`
+`aws-lc`: `>= 1.36.0` (only when `-DUSE_AWS_LC=ON`; default built from source is `v5.15.0`)
 `libsrtp2` : `<= 2.5.0`
 `libusrsctp` : `<= 0.9.5.0`
 `libwebsockets` : `>= 4.2.0`
@@ -166,6 +167,18 @@ These would be applicable if the SDK is being linked with system dependencies in
 > [!NOTE]
 > OpenSSL 3.x support was added in v1.20.0. The SDK still builds against 1.1.1t by default (OpenSSL 1.1.1 reached End-of-Life in September 2023). Enable 3.x by passing `-DUSE_OPENSSL3=ON`; when linking against a system OpenSSL that is already >= 3.0, the flag is auto-enabled. See [Building against OpenSSL 3.x](#building-against-openssl-3x) for details.
 
+#### Crypto backends
+
+| Backend | Flag | Post-quantum TLS 1.3 | FIPS 140-3 |
+|---|---|---|---|
+| OpenSSL 1.1.1t | (default) | no | no |
+| OpenSSL 3.x | `-DUSE_OPENSSL3=ON` | 3.5 and later, by default | no |
+| mbedTLS | `-DUSE_MBEDTLS=ON` | no | no |
+| **AWS-LC** | `-DUSE_AWS_LC=ON` | **yes** (`X25519MLKEM768`) | `-DUSE_AWS_LC_FIPS=ON` |
+
+> [!NOTE]
+> AWS-LC is the only backend the SDK can build with FIPS 140-3 validated crypto. A FIPS build uses `AWS-LC-FIPS-3.1.0`, which has FIPS 140-3 certificates #5298 (shared) and #5314 (static). The certificates cover Amazon Linux 2023 on Graviton4 and Intel Xeon. AWS-LC and OpenSSL 3.5 or later both offer post-quantum key exchange. The SDK offers it on the TLS 1.3 connections to AWS: the control plane HTTPS calls, the signaling channel over WSS, and TURN over TLS. A connection is post-quantum only when the endpoint also selects ML-KEM. The peer-to-peer DTLS-SRTP media path is DTLS 1.2 and has no ML-KEM. AWS-LC is not tested on Windows yet. See [docs/AWS_LC.md](docs/AWS_LC.md) for build instructions, which connections offer ML-KEM, and how to confirm a build.
+
 #### Cross-Compilation
 
 If you wish to cross-compile `CC` and `CXX` are respected when building the library and all its dependencies. You will also need to set `BUILD_OPENSSL_PLATFORM`, `BUILD_LIBSRTP_HOST_PLATFORM` and `BUILD_LIBSRTP_DESTINATION_PLATFORM`. See our codecov.io for an example of this. Every commit is cross compiled to ensure that it continues to work.
@@ -189,6 +202,9 @@ You can pass the following options to `cmake ..`:
 * `-DBUILD_SRTP` -- Build libsrtp from source. Defaults to value of BUILD_DEPENDENCIES.
 * `-DUSE_LIBSRTP3` -- Build and link against libsrtp 3.x (cisco/libsrtp `main`, renamed to `libsrtp3`) instead of the long-standing 2.x default. OFF by default. The 3.x line adds PSA Crypto / mbedTLS 4 support but introduces public API breaks (opaque `srtp_policy_t`, separate src/dst buffers on `srtp_protect`/`srtp_unprotect`, separate master key + salt) — these are handled internally by the SDK. Use this if your platform requires mbedTLS 4 (e.g. ESP-IDF v6).
 * `-DUSE_OPENSSL3` -- Build and link against OpenSSL 3.x (git tag `openssl-3.5.7`) instead of the default 1.1.1t (`OpenSSL_1_1_1t`). OFF by default. When linking against a system OpenSSL that is already >= 3.0, this flag is auto-enabled. The mbedTLS path is unaffected. See [Building against OpenSSL 3.x](#building-against-openssl-3x) for usage.
+* `-DUSE_AWS_LC` -- Build and link against [AWS-LC](https://github.com/aws/aws-lc) instead of OpenSSL or mbedTLS. OFF by default. Supersedes `-DUSE_OPENSSL` (you do not need to pass `-DUSE_OPENSSL=OFF`). Adds post-quantum TLS 1.3 key exchange via the `X25519MLKEM768` hybrid group. See [docs/AWS_LC.md](docs/AWS_LC.md).
+* `-DUSE_AWS_LC_FIPS` -- Build AWS-LC in FIPS 140-3 mode. OFF by default. Implies `-DUSE_AWS_LC=ON`. Requires Go >= 1.20 and Perl; static builds are Linux-only. See [docs/AWS_LC.md](docs/AWS_LC.md).
+* `-DAWS_LC_GIT_TAG` -- Override the AWS-LC git tag. Defaults to `v5.15.0`, or `AWS-LC-FIPS-3.1.0` when `-DUSE_AWS_LC_FIPS=ON`.
 * `-DBUILD_USRSCTP` -- Build libusrsctp from source. Defaults to value of BUILD_DEPENDENCIES.
 * `-DBUILD_OPENSSL_PLATFORM` -- If building OpenSSL what is the target platform
 * `-DBUILD_LIBSRTP_HOST_PLATFORM` -- If building LibSRTP what is the current platform
@@ -644,6 +660,30 @@ CHK_STATUS(configureTransceiverRollingBuffer(pVideoRtcRtpTransceiver, &videoTrac
 By setting these up, applications can have better control over the amount of memory that the application consumes. However, note, if the allocation is too small and the network bad leading to multiple nacks, it can lead to choppy media / dropped frames. Hence, care must be taken while deciding on the values to ensure the parameters satisfy necessary performance requirements.
 For more information, check the sample to see how these values are set up.
 
+### Preferring dynamic allocations over large static arrays
+
+The signaling API calls always build their URL and request body in heap
+buffers sized to fit, instead of fixed stack arrays. This needs no
+application change.
+
+Build with `-DPREFER_DYNAMIC_ALLOCS=ON` to move two more large buffers off
+the stack, which helps on platforms with small thread stacks (e.g. ESP32):
+
+* `SignalingMessage.payload` becomes a `PCHAR` allocated for each message
+  (`DYNAMIC_SIGNALING_PAYLOAD`) instead of
+  `CHAR[MAX_SIGNALING_MESSAGE_LEN + 1]`. This changes the layout of
+  `SignalingMessage`, so the application must be built with the same
+  setting as the SDK.
+* The TURN channel-data buffer used for each received TURN packet (about
+  16 KB) is allocated on the heap instead of the stack.
+
+A message passed to the `messageReceivedFn` callback is valid only until
+the callback returns, when the SDK frees its payload. To keep it, copy the
+payload too: a struct copy shares the pointer. Release the copy's payload
+with `freeSignalingMessagePayload()`. It is declared in every build and does
+nothing without the flag, so callers need no `#ifdef`. See
+`samples/common/Common.c` for usage.
+
 ## Setup IoT
 * To use IoT certificate to authenticate with KVS signaling, please refer to [Controlling Access to Kinesis Video Streams Resources Using AWS IoT](https://docs.aws.amazon.com/kinesisvideostreams/latest/dg/how-iot.html) for provisioning details.
 * A sample IAM policy for the IoT role looks like below, policy can be modified based on your permission requirement.
@@ -859,6 +899,8 @@ Let us look into when each of these could be changed:
 4. `iceConnectionCheckPollingInterval`: This value is set to a default of 50 ms per [spec](https://datatracker.ietf.org/doc/html/rfc8445#section-14.2). Changing this would change the frequency of connectivity checks and essentially, the ICE state machine transitions. Decreasing the value could help in faster connection establishment in a reliable high performant network setting with good system resources. Increasing the value could help in reducing the network load, however, the connection establishment could slow down. Unless there is a strong reasoning, it is **NOT** recommended to deviate from spec/default.
 
 Set `iceServersFinal` when every STUN/TURN server is passed at creation and `peerConnectionUpdateIceServers` is never called. Gathering then ends as soon as every candidate resolves instead of waiting for `iceLocalCandidateGatheringTimeout`, which helps non-trickle offers and answers. With the flag set, `peerConnectionUpdateIceServers` returns `STATUS_ICE_SERVERS_FINAL`.
+
+ICE consent freshness checks ([RFC 7675](https://www.rfc-editor.org/rfc/rfc7675)) are on by default. Once ICE connects, a binding request goes out on the selected candidate pair every few seconds. If the remote peer stops answering them for the consent timeout, the peer connection goes to `FAILED` with `STATUS_ICE_CONSENT_EXPIRED`. To turn the checks off, set `disableIceConsentChecks` to `TRUE`.
 
 ### Data channels
 

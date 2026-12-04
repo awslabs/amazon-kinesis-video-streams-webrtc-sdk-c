@@ -38,6 +38,11 @@ if(NOT USE_LIBSRTP3 AND BUILD_LIBSRTP_DESTINATION_PLATFORM STREQUAL BUILD_LIBSRT
 
     if (USE_OPENSSL)
       SET(CONFIGURE_COMMAND ${CONFIGURE_COMMAND} --prefix=${OPEN_SRC_INSTALL_PREFIX} --enable-openssl --with-openssl-dir=${OPENSSL_DIR})
+      # A static libcrypto calls pthread functions. Before glibc 2.34 they are in
+      # libpthread, so the configure check that links libcrypto needs it.
+      if (BUILD_STATIC_LIBS AND NOT APPLE)
+        SET(CONFIGURE_COMMAND ${CONFIGURE_COMMAND} LIBS=-lpthread)
+      endif()
       # OpenSSL 3.x may install .pc files to lib64/pkgconfig; ensure pkg-config can find them
       SET(CONFIGURE_COMMAND ${CMAKE_COMMAND} -E env PKG_CONFIG_PATH=${OPEN_SRC_INSTALL_PREFIX}/lib64/pkgconfig:${OPEN_SRC_INSTALL_PREFIX}/lib/pkgconfig ${CONFIGURE_COMMAND})
     else()
@@ -61,6 +66,10 @@ else()
   set(LIBSRTP_SHARED_LIBS ON)
 endif()
 
+# USE_OPENSSL arrives as "the backend presents the OpenSSL API", so it is
+# already ON for AWS-LC. libsrtp only uses the EVP AES/HMAC interfaces, which
+# AWS-LC implements, and resolves them through OPENSSL_ROOT_DIR / pkg-config at
+# the shared install prefix.
 if (USE_OPENSSL)
   set(LIBSRTP_ENABLE_OPENSSL ON)
   set(LIBSRTP_CRYPTO_LIBRARY openssl)
@@ -72,6 +81,11 @@ endif()
 message(STATUS "CONFIGURE_COMMAND is ${CONFIGURE_COMMAND}")
 
 
+# Set by build_dependency() when CMake 4 needs it
+if(DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+  set(POLICY_VERSION_ARGS -DCMAKE_POLICY_VERSION_MINIMUM=${CMAKE_POLICY_VERSION_MINIMUM})
+endif()
+
 include(ExternalProject)
 ExternalProject_Add(project_libsrtp
     GIT_REPOSITORY    https://github.com/cisco/libsrtp.git
@@ -79,6 +93,7 @@ ExternalProject_Add(project_libsrtp
     PREFIX            ${CMAKE_CURRENT_BINARY_DIR}/build
     GIT_PROGRESS      TRUE
     CMAKE_ARGS        -DCMAKE_BUILD_TYPE:STRING=${CMAKE_BUILD_TYPE}
+                      ${POLICY_VERSION_ARGS}
                       -DCMAKE_INSTALL_PREFIX:STRING=${OPEN_SRC_INSTALL_PREFIX}
                       -DENABLE_OPENSSL=${LIBSRTP_ENABLE_OPENSSL}
                       -DCRYPTO_LIBRARY=${LIBSRTP_CRYPTO_LIBRARY}

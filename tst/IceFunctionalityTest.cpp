@@ -1,4 +1,8 @@
 #include <algorithm>
+#include <atomic>
+#include <map>
+#include <mutex>
+#include <thread>
 
 #include "WebRTCClientTestFixture.h"
 
@@ -888,6 +892,69 @@ TEST_F(IceFunctionalityTest, IceAgentPruneUnconnectedIceCandidatePairUnitTest)
     EXPECT_EQ(STATUS_SUCCESS, doubleListFree(iceAgent.iceCandidatePairs));
 }
 
+// A Binding success response on a candidate pair is discarded without MESSAGE-INTEGRITY (RFC 8489 section 9.1.4)
+TEST_F(IceFunctionalityTest, bindingResponseWithoutMessageIntegrityIsDiscarded)
+{
+    IceAgent iceAgent;
+    IceCandidate localCandidate, remoteCandidate;
+    SocketConnection socketConnection;
+    BYTE transactionId[STUN_TRANSACTION_ID_LEN] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    BYTE buffer[STUN_PACKET_ALLOCATION_SIZE];
+    UINT32 size;
+    PCHAR remotePassword = (PCHAR) "remotePassword";
+    PStunPacket pResponse = NULL;
+    PDoubleListNode pCurNode = NULL;
+    PIceCandidatePair pIceCandidatePair = NULL;
+    PSocketConnection pSocketConnectionToShutdown = NULL;
+
+    MEMSET(&iceAgent, 0x00, SIZEOF(IceAgent));
+    MEMSET(&localCandidate, 0x00, SIZEOF(IceCandidate));
+    MEMSET(&socketConnection, 0x00, SIZEOF(SocketConnection));
+    STRCPY(iceAgent.remotePassword, remotePassword);
+    localCandidate.state = ICE_CANDIDATE_STATE_VALID;
+    localCandidate.iceCandidateType = ICE_CANDIDATE_TYPE_HOST;
+    localCandidate.ipAddress.family = KVS_IP_FAMILY_TYPE_IPV4;
+    localCandidate.ipAddress.address[0] = 127;
+    localCandidate.ipAddress.address[3] = 1;
+    localCandidate.ipAddress.port = htons(10000);
+    remoteCandidate = localCandidate;
+    remoteCandidate.ipAddress.port = htons(10001);
+    localCandidate.pSocketConnection = &socketConnection;
+    EXPECT_EQ(STATUS_SUCCESS, doubleListCreate(&iceAgent.localCandidates));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListCreate(&iceAgent.remoteCandidates));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListCreate(&iceAgent.iceCandidatePairs));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListInsertItemHead(iceAgent.localCandidates, (UINT64) &localCandidate));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListInsertItemHead(iceAgent.remoteCandidates, (UINT64) &remoteCandidate));
+    EXPECT_EQ(STATUS_SUCCESS, createIceCandidatePairs(&iceAgent, &remoteCandidate, TRUE));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListGetHeadNode(iceAgent.iceCandidatePairs, &pCurNode));
+    ASSERT_TRUE(pCurNode != NULL);
+    pIceCandidatePair = (PIceCandidatePair) pCurNode->data;
+
+    // Set up the check once: the discarded response must leave it pending for the second one
+    pIceCandidatePair->state = ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS;
+    transactionIdStoreInsert(pIceCandidatePair->pTransactionIdStore, transactionId);
+
+    // Without MESSAGE-INTEGRITY first, then with it: only the second one makes the pair succeed
+    for (BOOL withIntegrity : {FALSE, TRUE}) {
+        EXPECT_EQ(STATUS_SUCCESS, createStunPacket(STUN_PACKET_TYPE_BINDING_RESPONSE_SUCCESS, transactionId, &pResponse));
+        EXPECT_EQ(STATUS_SUCCESS, appendStunAddressAttribute(pResponse, STUN_ATTRIBUTE_TYPE_XOR_MAPPED_ADDRESS, &localCandidate.ipAddress));
+        size = SIZEOF(buffer);
+        EXPECT_EQ(STATUS_SUCCESS,
+                  iceUtilsPackageStunPacket(pResponse, withIntegrity ? (PBYTE) remotePassword : NULL,
+                                            withIntegrity ? (UINT32) STRLEN(remotePassword) : 0, buffer, &size));
+        EXPECT_EQ(STATUS_SUCCESS, freeStunPacket(&pResponse));
+
+        handleStunPacket(&iceAgent, buffer, size, &socketConnection, &remoteCandidate.ipAddress, NULL, &pSocketConnectionToShutdown);
+        EXPECT_EQ(withIntegrity ? ICE_CANDIDATE_PAIR_STATE_SUCCEEDED : ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS, pIceCandidatePair->state)
+            << (withIntegrity ? "with" : "without") << " MESSAGE-INTEGRITY";
+    }
+
+    EXPECT_EQ(STATUS_SUCCESS, freeIceCandidatePair(&pIceCandidatePair));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListFree(iceAgent.iceCandidatePairs));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListFree(iceAgent.remoteCandidates));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListFree(iceAgent.localCandidates));
+}
+
 TEST_F(IceFunctionalityTest, IceAgentCandidateGatheringTest)
 {
     ASSERT_EQ(TRUE, mAccessKeyIdSet);
@@ -1039,6 +1106,359 @@ TEST_F(IceFunctionalityTest, IceAgentGovCloudStunsCandidateGatheringTest)
     EXPECT_EQ(STATUS_SUCCESS, freeIceAgent(&pIceAgent));
     EXPECT_EQ(STATUS_SUCCESS, timerQueueFree(&timerQueueHandle));
 }
+
+// Local STUN server that answers the first binding request from each source only after a delay.
+typedef struct {
+    KvsIpAddress srcAddr;
+    BYTE firstTransactionId[STUN_TRANSACTION_ID_LEN];
+    UINT32 requestCount;
+    BOOL sameTransactionId;
+    UINT64 firstRequestTime;
+    BOOL replied;
+} SlowStunSource;
+
+typedef struct {
+    std::mutex lock;
+    std::map<std::string, SlowStunSource> sources;
+} SlowStunServer;
+
+static STATUS slowStunServerOnData(UINT64 customData, PSocketConnection pSocketConnection, PBYTE pBuffer, UINT32 bufferLen, PKvsIpAddress pSrc,
+                                   PKvsIpAddress pDest)
+{
+    UNUSED_PARAM(pSocketConnection);
+    UNUSED_PARAM(pDest);
+    SlowStunServer* pServer = (SlowStunServer*) customData;
+    CHAR ipAddrStr[KVS_IP_ADDRESS_STRING_BUFFER_LEN];
+
+    if (pSrc == NULL || bufferLen < STUN_HEADER_LEN || getInt16(*(PINT16) pBuffer) != STUN_PACKET_TYPE_BINDING_REQUEST) {
+        return STATUS_SUCCESS;
+    }
+
+    getIpAddrStr(pSrc, ipAddrStr, ARRAY_SIZE(ipAddrStr));
+    std::string key = std::string(ipAddrStr) + ":" + std::to_string((UINT16) getInt16(pSrc->port));
+
+    std::lock_guard<std::mutex> lock(pServer->lock);
+    std::map<std::string, SlowStunSource>::iterator it = pServer->sources.find(key);
+    if (it == pServer->sources.end()) {
+        SlowStunSource source;
+        MEMSET(&source, 0x00, SIZEOF(SlowStunSource));
+        source.srcAddr = *pSrc;
+        MEMCPY(source.firstTransactionId, pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET, STUN_TRANSACTION_ID_LEN);
+        source.requestCount = 1;
+        source.sameTransactionId = TRUE;
+        source.firstRequestTime = GETTIME();
+        pServer->sources[key] = source;
+    } else {
+        it->second.requestCount++;
+        if (MEMCMP(it->second.firstTransactionId, pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET, STUN_TRANSACTION_ID_LEN) != 0) {
+            it->second.sameTransactionId = FALSE;
+        }
+    }
+
+    return STATUS_SUCCESS;
+}
+
+// A STUN reply that arrives after many re-sends of the binding request must still resolve the srflx candidate.
+TEST_F(IceFunctionalityTest, srflxCandidateResolvedWhenStunReplyOutlastsRetransmits)
+{
+    typedef struct {
+        std::vector<std::string> list;
+        std::mutex lock;
+    } CandidateList;
+
+    // Longer than 20 re-sends at the 50 ms gathering interval
+    const UINT64 replyDelay = 1500 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND;
+    KvsIpAddress localAddresses[MAX_LOCAL_NETWORK_INTERFACE_COUNT];
+    UINT32 localAddressCount = ARRAY_SIZE(localAddresses), i;
+    KvsIpAddress serverAddr;
+    CHAR serverIpStr[KVS_IP_ADDRESS_STRING_BUFFER_LEN];
+    PSocketConnection pServerSocket = NULL;
+    PConnectionListener pServerListener = NULL;
+    SlowStunServer server;
+    std::atomic<bool> stopReplier(false);
+    PRtcIceServerDiagnostics pServerDiagnostics = NULL;
+    UINT64 srflxCount = 0, resolvedCount = 0;
+    PDoubleListNode pCurNode = NULL;
+    PIceCandidate pCandidate = NULL;
+    PIceAgent pIceAgent = NULL;
+    CHAR localIceUfrag[LOCAL_ICE_UFRAG_LEN + 1];
+    CHAR localIcePwd[LOCAL_ICE_PWD_LEN + 1];
+    RtcConfiguration configuration;
+    IceAgentCallbacks iceAgentCallbacks;
+    PConnectionListener pConnectionListener = NULL;
+    TIMER_QUEUE_HANDLE timerQueueHandle = INVALID_TIMER_QUEUE_HANDLE_VALUE;
+    CandidateList candidateList;
+    BOOL gatheringDone = FALSE, foundSrflxCandidate = FALSE;
+    UINT64 deadline;
+
+    // The server listens on a local non-loopback IPv4 address, so the host-candidate sockets can reach it.
+    MEMSET(&serverAddr, 0x00, SIZEOF(KvsIpAddress));
+    EXPECT_EQ(STATUS_SUCCESS, getLocalhostIpAddresses(localAddresses, &localAddressCount, NULL, 0));
+    for (i = 0; i < localAddressCount; i++) {
+        if (IS_IPV4_ADDR(&localAddresses[i])) {
+            serverAddr = localAddresses[i];
+            break;
+        }
+    }
+    if (serverAddr.family != KVS_IP_FAMILY_TYPE_IPV4) {
+        GTEST_SKIP() << "No local IPv4 interface";
+    }
+    serverAddr.port = 0;
+
+    EXPECT_EQ(STATUS_SUCCESS, createConnectionListener(&pServerListener));
+    EXPECT_EQ(STATUS_SUCCESS, connectionListenerStart(pServerListener));
+    ASSERT_EQ(STATUS_SUCCESS,
+              createSocketConnection(KVS_IP_FAMILY_TYPE_IPV4, KVS_SOCKET_PROTOCOL_UDP, &serverAddr, NULL, (UINT64) &server, slowStunServerOnData, 0,
+                                     &pServerSocket));
+    ATOMIC_STORE_BOOL(&pServerSocket->receiveData, TRUE);
+    EXPECT_EQ(STATUS_SUCCESS, connectionListenerAddConnection(pServerListener, pServerSocket));
+
+    std::thread replier([&]() {
+        BYTE replyBuffer[STUN_PACKET_ALLOCATION_SIZE];
+        UINT32 replyLen;
+        PStunPacket pReply = NULL;
+
+        while (!stopReplier.load()) {
+            THREAD_SLEEP(20 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+            std::lock_guard<std::mutex> lock(server.lock);
+            for (std::map<std::string, SlowStunSource>::iterator it = server.sources.begin(); it != server.sources.end(); ++it) {
+                SlowStunSource& source = it->second;
+                if (source.replied || GETTIME() < source.firstRequestTime + replyDelay) {
+                    continue;
+                }
+                // Answer the first request: its transaction ID is the one the client must still recognize.
+                replyLen = ARRAY_SIZE(replyBuffer);
+                EXPECT_EQ(STATUS_SUCCESS, createStunPacket(STUN_PACKET_TYPE_BINDING_RESPONSE_SUCCESS, source.firstTransactionId, &pReply));
+                EXPECT_EQ(STATUS_SUCCESS, appendStunAddressAttribute(pReply, STUN_ATTRIBUTE_TYPE_XOR_MAPPED_ADDRESS, &source.srcAddr));
+                EXPECT_EQ(STATUS_SUCCESS, iceUtilsPackageStunPacket(pReply, NULL, 0, replyBuffer, &replyLen));
+                EXPECT_EQ(STATUS_SUCCESS, socketConnectionSendData(pServerSocket, replyBuffer, replyLen, &source.srcAddr));
+                EXPECT_EQ(STATUS_SUCCESS, freeStunPacket(&pReply));
+                source.replied = TRUE;
+            }
+        }
+    });
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    MEMSET(&iceAgentCallbacks, 0x00, SIZEOF(IceAgentCallbacks));
+    MEMSET(localIceUfrag, 0x00, SIZEOF(localIceUfrag));
+    MEMSET(localIcePwd, 0x00, SIZEOF(localIcePwd));
+
+    getIpAddrStr(&serverAddr, serverIpStr, ARRAY_SIZE(serverIpStr));
+    SNPRINTF(configuration.iceServers[0].urls, MAX_ICE_CONFIG_URI_LEN, "stun:%s:%u", serverIpStr, (UINT16) getInt16(pServerSocket->hostIpAddr.port));
+    // Lets gathering end as soon as every srflx candidate is resolved
+    configuration.kvsRtcConfiguration.iceServersFinal = TRUE;
+
+    auto onICECandidateHdlr = [](UINT64 customData, PCHAR candidateStr) -> void {
+        CandidateList* candidateList1 = (CandidateList*) customData;
+        std::lock_guard<std::mutex> lock(candidateList1->lock);
+        candidateList1->list.push_back(candidateStr != NULL ? std::string(candidateStr) : std::string(""));
+    };
+    iceAgentCallbacks.customData = (UINT64) &candidateList;
+    iceAgentCallbacks.newLocalCandidateFn = onICECandidateHdlr;
+
+    EXPECT_EQ(STATUS_SUCCESS, generateJSONSafeString(localIceUfrag, LOCAL_ICE_UFRAG_LEN));
+    EXPECT_EQ(STATUS_SUCCESS, generateJSONSafeString(localIcePwd, LOCAL_ICE_PWD_LEN));
+    EXPECT_EQ(STATUS_SUCCESS, createConnectionListener(&pConnectionListener));
+    EXPECT_EQ(STATUS_SUCCESS, timerQueueCreate(&timerQueueHandle));
+    EXPECT_EQ(STATUS_SUCCESS,
+              createIceAgent(localIceUfrag, localIcePwd, &iceAgentCallbacks, &configuration, timerQueueHandle, pConnectionListener, &pIceAgent));
+    EXPECT_EQ(STATUS_SUCCESS, iceAgentStartGathering(pIceAgent));
+
+    // Gathering ends early once every srflx candidate is resolved, and at the timeout otherwise.
+    deadline = GETTIME() + KVS_ICE_GATHER_REFLEXIVE_AND_RELAYED_CANDIDATE_TIMEOUT + 2 * HUNDREDS_OF_NANOS_IN_A_SECOND;
+    while (!gatheringDone && GETTIME() < deadline) {
+        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+        std::lock_guard<std::mutex> lock(candidateList.lock);
+        gatheringDone = !candidateList.list.empty() && candidateList.list.back().empty();
+    }
+    EXPECT_TRUE(gatheringDone);
+
+    {
+        std::lock_guard<std::mutex> lock(candidateList.lock);
+        for (std::vector<std::string>::iterator it = candidateList.list.begin(); it != candidateList.list.end(); ++it) {
+            if (it->find(std::string(SDP_CANDIDATE_TYPE_SERFLX)) != std::string::npos) {
+                foundSrflxCandidate = TRUE;
+            }
+        }
+    }
+    EXPECT_TRUE(foundSrflxCandidate);
+
+    {
+        std::lock_guard<std::mutex> lock(server.lock);
+        EXPECT_FALSE(server.sources.empty());
+        for (std::map<std::string, SlowStunSource>::iterator it = server.sources.begin(); it != server.sources.end(); ++it) {
+            // The request was re-sent while waiting, and every re-send kept the first transaction ID.
+            EXPECT_GT(it->second.requestCount, 1u) << it->first;
+            EXPECT_TRUE(it->second.sameTransactionId) << it->first;
+        }
+    }
+
+    // Each srflx candidate counts as one request. Each resolved one counts as one response, timed from its first send.
+    // Not every local interface gets an answer from the test server, so count the candidates rather than the server's sources.
+    MUTEX_LOCK(pIceAgent->lock);
+    EXPECT_EQ(STATUS_SUCCESS, doubleListGetHeadNode(pIceAgent->localCandidates, &pCurNode));
+    for (; pCurNode != NULL; pCurNode = pCurNode->pNext) {
+        pCandidate = (PIceCandidate) pCurNode->data;
+        if (pCandidate->iceCandidateType == ICE_CANDIDATE_TYPE_SERVER_REFLEXIVE) {
+            srflxCount++;
+            if (pCandidate->state == ICE_CANDIDATE_STATE_VALID) {
+                resolvedCount++;
+            }
+        }
+    }
+    pServerDiagnostics = pIceAgent->pRtcIceServerDiagnostics[0];
+    EXPECT_TRUE(pServerDiagnostics != NULL);
+    if (pServerDiagnostics != NULL) {
+        EXPECT_EQ(srflxCount, pServerDiagnostics->totalRequestsSent);
+        EXPECT_EQ(resolvedCount, pServerDiagnostics->totalResponsesReceived);
+        EXPECT_LE(replyDelay * resolvedCount, pServerDiagnostics->totalRoundTripTime);
+    }
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    EXPECT_EQ(STATUS_SUCCESS, iceAgentShutdown(pIceAgent));
+    EXPECT_EQ(STATUS_SUCCESS, timerQueueShutdown(timerQueueHandle));
+    EXPECT_EQ(STATUS_SUCCESS, freeIceAgent(&pIceAgent));
+    EXPECT_EQ(STATUS_SUCCESS, timerQueueFree(&timerQueueHandle));
+
+    stopReplier.store(true);
+    replier.join();
+    EXPECT_EQ(STATUS_SUCCESS, freeConnectionListener(&pServerListener));
+    EXPECT_EQ(STATUS_SUCCESS, freeSocketConnection(&pServerSocket));
+}
+
+// A Binding request needs MESSAGE-INTEGRITY and a USERNAME for the local ufrag (RFC 8445 section 7.3), checked in the order
+// of RFC 8489 section 9.1.3: a missing one is a 400 even with a wrong USERNAME or MESSAGE-INTEGRITY, a wrong USERNAME a 401
+// even with a wrong MESSAGE-INTEGRITY
+TEST_F(IceFunctionalityTest, IceAgentDeserializeBindingRequestUnitTest)
+{
+    struct {
+        PCHAR userName; // NULL: no USERNAME
+        PCHAR password; // NULL: no MESSAGE-INTEGRITY
+        STATUS expected;
+        UINT16 errorCode;
+    } cases[] = {
+        {(PCHAR) "local:remote", (PCHAR) "localPassword", STATUS_SUCCESS, 0},
+        {(PCHAR) "local:remote", NULL, STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND, 400},
+        {NULL, (PCHAR) "localPassword", STATUS_STUN_USERNAME_NOT_FOUND, 400},
+        {NULL, (PCHAR) "otherPassword", STATUS_STUN_USERNAME_NOT_FOUND, 400},
+        {NULL, NULL, STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND, 400},
+        {(PCHAR) "other:remote", (PCHAR) "localPassword", STATUS_STUN_USERNAME_MISMATCH, 401},
+        {(PCHAR) "localx:remote", (PCHAR) "localPassword", STATUS_STUN_USERNAME_MISMATCH, 401},
+        {(PCHAR) "loc:remote", (PCHAR) "localPassword", STATUS_STUN_USERNAME_MISMATCH, 401},
+        {(PCHAR) "local", (PCHAR) "localPassword", STATUS_STUN_USERNAME_MISMATCH, 401},
+        {(PCHAR) "other:remote", (PCHAR) "otherPassword", STATUS_STUN_USERNAME_MISMATCH, 401},
+        {(PCHAR) "local:remote", (PCHAR) "otherPassword", STATUS_STUN_MESSAGE_INTEGRITY_MISMATCH, 401},
+    };
+    BYTE transactionId[STUN_TRANSACTION_ID_LEN] = {0};
+    PBYTE pBuffer = NULL;
+    UINT32 size;
+    PStunPacket pRequest = NULL, pParsed = NULL;
+    STATUS status;
+
+    for (auto& c : cases) {
+        EXPECT_EQ(STATUS_SUCCESS, createStunPacket(STUN_PACKET_TYPE_BINDING_REQUEST, transactionId, &pRequest));
+        if (c.userName != NULL) {
+            EXPECT_EQ(STATUS_SUCCESS, appendStunUsernameAttribute(pRequest, c.userName));
+        }
+        EXPECT_EQ(
+            STATUS_SUCCESS,
+            serializeStunPacket(pRequest, (PBYTE) c.password, c.password == NULL ? 0 : STRLEN(c.password), c.password != NULL, TRUE, NULL, &size));
+        ASSERT_TRUE(NULL != (pBuffer = (PBYTE) MEMALLOC(size)));
+        EXPECT_EQ(
+            STATUS_SUCCESS,
+            serializeStunPacket(pRequest, (PBYTE) c.password, c.password == NULL ? 0 : STRLEN(c.password), c.password != NULL, TRUE, pBuffer, &size));
+
+        status = iceAgentDeserializeBindingRequest(pBuffer, size, (PCHAR) "local", (PCHAR) "localPassword", &pParsed);
+        EXPECT_EQ(c.expected, status) << (c.userName == NULL ? "no USERNAME" : c.userName) << ", "
+                                      << (c.password == NULL ? "no MESSAGE-INTEGRITY" : c.password);
+        EXPECT_EQ(c.errorCode, iceAgentGetBindingErrorCode(status));
+        EXPECT_EQ(STATUS_SUCCEEDED(status), pParsed != NULL);
+
+        // A malformed request gets no response
+        if (c.expected == STATUS_SUCCESS) {
+            EXPECT_EQ(0,
+                      iceAgentGetBindingErrorCode(
+                          iceAgentDeserializeBindingRequest(pBuffer, size - 1, (PCHAR) "local", (PCHAR) "localPassword", &pParsed)));
+        }
+
+        freeStunPacket(&pParsed);
+        freeStunPacket(&pRequest);
+        SAFE_MEMFREE(pBuffer);
+    }
+}
+
+// The error response carries ERROR-CODE and the request's transaction ID, and no MESSAGE-INTEGRITY or USERNAME (RFC 8489
+// section 9.1.3)
+TEST_F(IceFunctionalityTest, IceAgentCreateBindingErrorResponseUnitTest)
+{
+    BYTE transactionId[STUN_TRANSACTION_ID_LEN] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    BYTE buffer[STUN_PACKET_ALLOCATION_SIZE];
+    UINT32 size;
+    UINT16 errorCodes[] = {STUN_ERROR_BAD_REQUEST, STUN_ERROR_UNAUTHORIZED};
+    PStunPacket pResponse = NULL, pParsed = NULL;
+    PStunAttributeHeader pAttribute = NULL;
+
+    EXPECT_EQ(STATUS_INVALID_ARG, iceAgentCreateBindingErrorResponse(transactionId, 403, &pResponse));
+    EXPECT_TRUE(pResponse == NULL);
+
+    for (UINT16 errorCode : errorCodes) {
+        EXPECT_EQ(STATUS_SUCCESS, iceAgentCreateBindingErrorResponse(transactionId, errorCode, &pResponse));
+        // As iceAgentSendBindingErrorResponse() sends it: no password, so no MESSAGE-INTEGRITY, and FINGERPRINT
+        size = SIZEOF(buffer);
+        EXPECT_EQ(STATUS_SUCCESS, iceUtilsPackageStunPacket(pResponse, NULL, 0, buffer, &size));
+        EXPECT_EQ(STATUS_SUCCESS, freeStunPacket(&pResponse));
+
+        EXPECT_EQ(STATUS_SUCCESS, deserializeStunPacket(buffer, size, NULL, 0, &pParsed));
+        EXPECT_EQ(STUN_PACKET_TYPE_BINDING_RESPONSE_ERROR, pParsed->header.stunMessageType);
+        EXPECT_EQ(0, MEMCMP(transactionId, pParsed->header.transactionId, STUN_TRANSACTION_ID_LEN));
+        EXPECT_EQ(STATUS_SUCCESS, getStunAttribute(pParsed, STUN_ATTRIBUTE_TYPE_ERROR_CODE, &pAttribute));
+        ASSERT_TRUE(pAttribute != NULL);
+        EXPECT_EQ(errorCode, ((PStunAttributeErrorCode) pAttribute)->errorCode);
+        EXPECT_EQ(STATUS_SUCCESS, getStunAttribute(pParsed, STUN_ATTRIBUTE_TYPE_FINGERPRINT, &pAttribute));
+        EXPECT_TRUE(pAttribute != NULL);
+        EXPECT_EQ(STATUS_SUCCESS, getStunAttribute(pParsed, STUN_ATTRIBUTE_TYPE_MESSAGE_INTEGRITY, &pAttribute));
+        EXPECT_TRUE(pAttribute == NULL);
+        EXPECT_EQ(STATUS_SUCCESS, getStunAttribute(pParsed, STUN_ATTRIBUTE_TYPE_USERNAME, &pAttribute));
+        EXPECT_TRUE(pAttribute == NULL);
+        EXPECT_EQ(STATUS_SUCCESS, freeStunPacket(&pParsed));
+    }
+}
+
+// createIceAgent() skips an ICE server it cannot parse. Here the last server is a TURN URL without credentials.
+// The agent is still created, with the servers that did parse.
+TEST_F(IceFunctionalityTest, IceAgentSkipsIceServerThatFailsToParse)
+{
+    PIceAgent pIceAgent = NULL;
+    CHAR localIceUfrag[LOCAL_ICE_UFRAG_LEN + 1];
+    CHAR localIcePwd[LOCAL_ICE_PWD_LEN + 1];
+    RtcConfiguration configuration;
+    IceAgentCallbacks iceAgentCallbacks;
+    PConnectionListener pConnectionListener = NULL;
+    TIMER_QUEUE_HANDLE timerQueueHandle = INVALID_TIMER_QUEUE_HANDLE_VALUE;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    MEMSET(localIceUfrag, 0x00, SIZEOF(localIceUfrag));
+    MEMSET(localIcePwd, 0x00, SIZEOF(localIcePwd));
+    MEMSET(&iceAgentCallbacks, 0x00, SIZEOF(IceAgentCallbacks));
+
+    STRCPY(configuration.iceServers[0].urls, "stun:127.0.0.1:3478");
+    STRCPY(configuration.iceServers[1].urls, "turn:127.0.0.1:3478");
+
+    EXPECT_EQ(STATUS_SUCCESS, generateJSONSafeString(localIceUfrag, LOCAL_ICE_UFRAG_LEN));
+    EXPECT_EQ(STATUS_SUCCESS, generateJSONSafeString(localIcePwd, LOCAL_ICE_PWD_LEN));
+    EXPECT_EQ(STATUS_SUCCESS, createConnectionListener(&pConnectionListener));
+    EXPECT_EQ(STATUS_SUCCESS, timerQueueCreate(&timerQueueHandle));
+    EXPECT_EQ(STATUS_SUCCESS,
+              createIceAgent(localIceUfrag, localIcePwd, &iceAgentCallbacks, &configuration, timerQueueHandle, pConnectionListener, &pIceAgent));
+    ASSERT_TRUE(pIceAgent != NULL);
+    EXPECT_EQ(1, pIceAgent->iceServersCount);
+
+    EXPECT_EQ(STATUS_SUCCESS, iceAgentShutdown(pIceAgent));
+    EXPECT_EQ(STATUS_SUCCESS, timerQueueShutdown(timerQueueHandle));
+    EXPECT_EQ(STATUS_SUCCESS, freeIceAgent(&pIceAgent));
+    EXPECT_EQ(STATUS_SUCCESS, timerQueueFree(&timerQueueHandle));
+}
+
 } // namespace webrtcclient
 } // namespace video
 } // namespace kinesis

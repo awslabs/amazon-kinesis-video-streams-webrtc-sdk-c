@@ -1,5 +1,13 @@
 #include "WebRTCClientTestFixture.h"
 
+extern "C" {
+    PWebRtcClientContext getWebRtcClientInstance();
+    VOID releaseHoldOnInstance(PWebRtcClientContext);
+    STATUS createWebRtcClientInstance();
+    STATUS cleanupWebRtcClientInstance();
+    STATUS onSetStunServerIp(UINT64, PCHAR, PDualKvsIpAddresses);
+}
+
 namespace com {
 namespace amazonaws {
 namespace kinesis {
@@ -20,6 +28,244 @@ TEST_F(PeerConnectionFunctionalityTest, connectTwoPeers)
     EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
 
     EXPECT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+
+// Consent freshness (RFC 7675): once connected, each side keeps sending binding requests on the pair in use and gets
+// answers. An ICE-lite peer sends no checks of its own and may end the session when these stop.
+TEST_F(PeerConnectionFunctionalityTest, consentChecksOnceConnected)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PIceAgent pIceAgents[2];
+    PRtcIceCandidatePairDiagnostics pDiagnostics;
+    UINT64 sent[2], answered[2], consentTime[2];
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+
+    ASSERT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+    pIceAgents[0] = ((PKvsPeerConnection) offerPc)->pIceAgent;
+    pIceAgents[1] = ((PKvsPeerConnection) answerPc)->pIceAgent;
+
+    for (int i = 0; i < 2; i++) {
+        MUTEX_LOCK(pIceAgents[i]->lock);
+        ASSERT_TRUE(pIceAgents[i]->pDataSendingIceCandidatePair != NULL);
+        pDiagnostics = pIceAgents[i]->pDataSendingIceCandidatePair->pRtcIceCandidatePairDiagnostics;
+        sent[i] = pDiagnostics->requestsSent;
+        answered[i] = pDiagnostics->responsesReceived;
+        consentTime[i] = pIceAgents[i]->lastConsentTime;
+        MUTEX_UNLOCK(pIceAgents[i]->lock);
+    }
+
+    THREAD_SLEEP(2 * KVS_ICE_CONSENT_CHECK_INTERVAL + 2 * HUNDREDS_OF_NANOS_IN_A_SECOND);
+
+    for (int i = 0; i < 2; i++) {
+        MUTEX_LOCK(pIceAgents[i]->lock);
+        pDiagnostics = pIceAgents[i]->pDataSendingIceCandidatePair->pRtcIceCandidatePairDiagnostics;
+        EXPECT_GE(pDiagnostics->requestsSent, sent[i] + 2) << (i == 0 ? "offerer" : "answerer");
+        EXPECT_GE(pDiagnostics->responsesReceived, answered[i] + 2) << (i == 0 ? "offerer" : "answerer");
+        // The answers renew consent, which would otherwise expire KVS_ICE_CONSENT_EXPIRY after connecting
+        EXPECT_GT(pIceAgents[i]->lastConsentTime, consentTime[i]) << (i == 0 ? "offerer" : "answerer");
+        MUTEX_UNLOCK(pIceAgents[i]->lock);
+    }
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+
+// Consent checks through a TURN relay: the answers renew consent on both peers
+TEST_F(PeerConnectionFunctionalityTest, consentChecksOnceConnectedForcedTurn)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PIceAgent pIceAgents[2];
+    UINT64 consentTime[2];
+
+    ASSERT_EQ(TRUE, mAccessKeyIdSet);
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    configuration.iceTransportPolicy = ICE_TRANSPORT_POLICY_RELAY;
+
+    initializeSignalingClient();
+    getIceServers(&configuration);
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+
+    if (connectTwoPeers(offerPc, answerPc)) {
+        pIceAgents[0] = ((PKvsPeerConnection) offerPc)->pIceAgent;
+        pIceAgents[1] = ((PKvsPeerConnection) answerPc)->pIceAgent;
+
+        for (int i = 0; i < 2; i++) {
+            MUTEX_LOCK(pIceAgents[i]->lock);
+            EXPECT_EQ(ICE_CANDIDATE_TYPE_RELAYED, pIceAgents[i]->pDataSendingIceCandidatePair->local->iceCandidateType);
+            consentTime[i] = pIceAgents[i]->lastConsentTime;
+            MUTEX_UNLOCK(pIceAgents[i]->lock);
+        }
+
+        THREAD_SLEEP(2 * KVS_ICE_CONSENT_CHECK_INTERVAL + 2 * HUNDREDS_OF_NANOS_IN_A_SECOND);
+
+        for (int i = 0; i < 2; i++) {
+            MUTEX_LOCK(pIceAgents[i]->lock);
+            EXPECT_GT(pIceAgents[i]->lastConsentTime, consentTime[i]) << (i == 0 ? "offerer" : "answerer");
+            MUTEX_UNLOCK(pIceAgents[i]->lock);
+        }
+    } else {
+        ADD_FAILURE() << "peers did not connect through TURN";
+    }
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+
+    deinitializeSignalingClient();
+}
+
+// KvsRtcConfiguration.disableIceConsentChecks: no consent checks once connected
+TEST_F(PeerConnectionFunctionalityTest, consentChecksDisabled)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PIceAgent pIceAgent;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    configuration.kvsRtcConfiguration.disableIceConsentChecks = TRUE;
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+
+    ASSERT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+    for (auto pc : {offerPc, answerPc}) {
+        pIceAgent = ((PKvsPeerConnection) pc)->pIceAgent;
+        MUTEX_LOCK(pIceAgent->lock);
+        EXPECT_EQ(MAX_UINT32, pIceAgent->consentTimerTask) << (pc == offerPc ? "offerer" : "answerer");
+        MUTEX_UNLOCK(pIceAgent->lock);
+    }
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+
+// Consent lost: no authenticated answer on the pair in use for KVS_ICE_CONSENT_EXPIRY fails ICE at the next check
+TEST_F(PeerConnectionFunctionalityTest, consentExpiryFailsIce)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PIceAgent pIceAgent;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+
+    ASSERT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+    pIceAgent = ((PKvsPeerConnection) offerPc)->pIceAgent;
+
+    MUTEX_LOCK(pIceAgent->lock);
+    pIceAgent->lastConsentTime = GETTIME() - KVS_ICE_CONSENT_EXPIRY;
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    for (auto i = 0; i <= 100 && ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]) == 0; i++) {
+        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+
+    // Fails like a closed socket, without a disconnection first
+    EXPECT_TRUE(ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_DISCONNECTED]) == 0);
+    EXPECT_TRUE(ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]) == 1);
+    MUTEX_LOCK(pIceAgent->lock);
+    EXPECT_EQ(STATUS_ICE_CONSENT_EXPIRED, pIceAgent->iceAgentStatus);
+    EXPECT_EQ(ICE_AGENT_STATE_FAILED, pIceAgent->iceAgentState);
+    // Nothing more goes out on the pair (RFC 7675 section 5.1)
+    EXPECT_TRUE(pIceAgent->pDataSendingIceCandidatePair != NULL &&
+                pIceAgent->pDataSendingIceCandidatePair->state == ICE_CANDIDATE_PAIR_STATE_FAILED);
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+
+#ifdef ENABLE_DATA_CHANNEL
+// Consent expires on the answerer while the offerer keeps sending data channel messages: the inbound DTLS records do
+// not bring the peer connection back to CONNECTED once consent is lost
+TEST_F(PeerConnectionFunctionalityTest, consentExpiryWithInboundDataChannelMessages)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PRtcDataChannel pDataChannel = NULL;
+    PIceAgent pIceAgent;
+    BYTE message[16];
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    MEMSET(message, 'a', SIZEOF(message));
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createDataChannel(offerPc, (PCHAR) "consent", NULL, &pDataChannel), STATUS_SUCCESS);
+
+    ASSERT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+    THREAD_SLEEP(2 * HUNDREDS_OF_NANOS_IN_A_SECOND);
+
+    // Count only the answerer's state changes from here on
+    EXPECT_EQ(peerConnectionOnConnectionStateChange(offerPc, 0, [](UINT64, RTC_PEER_CONNECTION_STATE) {}), STATUS_SUCCESS);
+    MEMSET(&stateChangeCount, 0x00, SIZEOF(stateChangeCount));
+
+    pIceAgent = ((PKvsPeerConnection) answerPc)->pIceAgent;
+    MUTEX_LOCK(pIceAgent->lock);
+    pIceAgent->lastConsentTime = GETTIME() - KVS_ICE_CONSENT_EXPIRY;
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    for (auto i = 0; i < 80; i++) {
+        dataChannelSend(pDataChannel, FALSE, message, SIZEOF(message));
+        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+
+    EXPECT_EQ(1, ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]));
+    EXPECT_EQ(0, ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_CONNECTED]));
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+#endif
+
+// Checks for another ufrag are not answered (RFC 8445 section 7.3): told a wrong ufrag for the offerer, the answerer
+// gets no answer to its checks and the peers do not connect
+TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersWrongRemoteUfragFails)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+
+    // Two peers on this host connect in well under a second
+    offerIceUfragOverride = "wrongUfrag";
+    connectTimeoutSeconds = 10;
+    EXPECT_EQ(connectTwoPeers(offerPc, answerPc), FALSE);
+    EXPECT_EQ(0, ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_CONNECTED]));
 
     closePeerConnection(offerPc);
     closePeerConnection(answerPc);
@@ -890,6 +1136,181 @@ TEST_F(PeerConnectionFunctionalityTest, exchangeMediaRSA)
     freePeerConnection(&answerPc);
 
     EXPECT_EQ(ATOMIC_LOAD(&seenVideo), 1);
+}
+
+// The connection listener thread delivers received frames to the application's RtcOnFrame callback.
+// freePeerConnection() must wait for that delivery to finish before it frees the transceivers, jitter
+// buffers, SRTP and DTLS. Here the receiving side's audio callback blocks (for example, waiting for an
+// audio decoder buffer) while the remote peer keeps sending, and the receiving side is freed meanwhile.
+// Without the fix, SRTP and the jitter buffer are freed while the callback is still running, and the
+// jitter buffer is then read after free (AddressSanitizer reports heap-use-after-free).
+TEST_F(PeerConnectionFunctionalityTest, freePeerConnectionWhileFrameCallbackIsRunning)
+{
+    struct CallbackState {
+        PKvsPeerConnection pAnswerPc;
+        SIZE_T entered;
+        SIZE_T returned;
+        SIZE_T srtpFreedDuringCallback;
+    };
+
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    RtcMediaStreamTrack offerAudioTrack, answerAudioTrack;
+    PRtcRtpTransceiver offerAudioTransceiver, answerAudioTransceiver;
+    CallbackState state;
+    std::atomic<bool> stopSending(false);
+    BYTE audioPayload[64];
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    MEMSET(&state, 0x00, SIZEOF(CallbackState));
+    MEMSET(audioPayload, 0x11, SIZEOF(audioPayload));
+
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &offerPc));
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &answerPc));
+    state.pAnswerPc = (PKvsPeerConnection) answerPc;
+
+    addTrackToPeerConnection(offerPc, &offerAudioTrack, &offerAudioTransceiver, RTC_CODEC_OPUS, MEDIA_STREAM_TRACK_KIND_AUDIO);
+    addTrackToPeerConnection(answerPc, &answerAudioTrack, &answerAudioTransceiver, RTC_CODEC_OPUS, MEDIA_STREAM_TRACK_KIND_AUDIO);
+
+    auto blockingOnFrame = [](UINT64 customData, PFrame pFrame) -> void {
+        UNUSED_PARAM(pFrame);
+        CallbackState* pState = (CallbackState*) customData;
+        // Block only on the first frame. The answer peer connection object itself is freed last, after
+        // the listener thread is joined, so it is safe to read here in both the fixed and unfixed code.
+        if (ATOMIC_EXCHANGE(&pState->entered, 1) == 0) {
+            THREAD_SLEEP(500 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+            ATOMIC_STORE(&pState->srtpFreedDuringCallback, pState->pAnswerPc->pSrtpSession == NULL ? 1 : 0);
+            ATOMIC_STORE(&pState->returned, 1);
+        }
+    };
+    ASSERT_EQ(STATUS_SUCCESS, transceiverOnFrame(answerAudioTransceiver, (UINT64) &state, blockingOnFrame));
+
+    ASSERT_EQ(TRUE, connectTwoPeers(offerPc, answerPc));
+
+    // Keep sending audio faster than real time so packets are queued while the callback is blocked.
+    std::thread sender([&]() {
+        Frame audioFrame;
+        MEMSET(&audioFrame, 0x00, SIZEOF(Frame));
+        audioFrame.frameData = audioPayload;
+        audioFrame.size = SIZEOF(audioPayload);
+        while (!stopSending.load()) {
+            // The result is not checked: the answer side goes away while this is still sending.
+            writeFrame(offerAudioTransceiver, &audioFrame);
+            audioFrame.presentationTs += 20 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND;
+            THREAD_SLEEP(5 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+        }
+    });
+
+    for (auto i = 0; i < 1000 && ATOMIC_LOAD(&state.entered) == 0; i++) {
+        THREAD_SLEEP(10 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+    EXPECT_EQ(1, ATOMIC_LOAD(&state.entered));
+
+    // Free the receiving side while its frame callback is still blocked on the listener thread.
+    EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(answerPc));
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&answerPc));
+
+    EXPECT_EQ(1, ATOMIC_LOAD(&state.returned));
+    EXPECT_EQ(0, ATOMIC_LOAD(&state.srtpFreedDuringCallback));
+
+    stopSending = true;
+    sender.join();
+
+    closePeerConnection(offerPc);
+    freePeerConnection(&offerPc);
+}
+
+TEST_F(PeerConnectionFunctionalityTest, iceAgentStopConnectionListenerIsIdempotent)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection pc = NULL;
+    PIceAgent pIceAgent;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+
+    EXPECT_EQ(STATUS_NULL_ARG, iceAgentStopConnectionListener(NULL));
+
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pc));
+    pIceAgent = ((PKvsPeerConnection) pc)->pIceAgent;
+    ASSERT_TRUE(pIceAgent != NULL);
+    ASSERT_TRUE(pIceAgent->pConnectionListener != NULL);
+
+    EXPECT_EQ(STATUS_SUCCESS, iceAgentStopConnectionListener(pIceAgent));
+    EXPECT_TRUE(pIceAgent->pConnectionListener == NULL);
+    EXPECT_EQ(STATUS_SUCCESS, iceAgentStopConnectionListener(pIceAgent));
+
+    // freePeerConnection() and freeIceAgent() call it again; both must still succeed.
+    EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(pc));
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pc));
+    EXPECT_TRUE(pc == NULL);
+}
+
+// During an ICE restart, iceAgentRestart() empties localCandidates but keeps the old data sending pair until the
+// new session is ready. If that pair is relayed, its TURN connection still points at the connection listener, and
+// freeIceAgent() frees it after the listener is gone. iceAgentStopConnectionListener() must clear that pointer too.
+// This builds the state iceAgentRestart() leaves behind, without a TURN server.
+TEST_F(PeerConnectionFunctionalityTest, iceAgentStopConnectionListenerClearsRestartPairTurnConnection)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection pc = NULL;
+    PIceAgent pIceAgent;
+    IceServer turnServer;
+    PSocketConnection pTurnSocket = NULL;
+    PTurnConnection pTurnConnection = NULL;
+    PIceCandidate pLocal = NULL, pRemote = NULL;
+    PIceCandidatePair pPair = NULL;
+    TurnConnectionCallbacks callbacks;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    MEMSET(&callbacks, 0x00, SIZEOF(TurnConnectionCallbacks));
+    MEMSET(&turnServer, 0x00, SIZEOF(IceServer));
+
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pc));
+    pIceAgent = ((PKvsPeerConnection) pc)->pIceAgent;
+
+    turnServer.isTurn = TRUE;
+    STRCPY(turnServer.url, "turn:127.0.0.1:3478");
+    STRCPY(turnServer.username, "user");
+    STRCPY(turnServer.credential, "pass");
+    turnServer.ipAddresses.ipv4Address.family = KVS_IP_FAMILY_TYPE_IPV4;
+    turnServer.ipAddresses.ipv4Address.port = (UINT16) getInt16(3478);
+    turnServer.ipAddresses.ipv4Address.address[0] = 127;
+    turnServer.ipAddresses.ipv4Address.address[3] = 1;
+
+    // Same calls, in the same order, as iceAgentInitRelayCandidate()
+    ASSERT_EQ(STATUS_SUCCESS,
+              createSocketConnection(KVS_IP_FAMILY_TYPE_IPV4, KVS_SOCKET_PROTOCOL_UDP, NULL, &turnServer.ipAddresses.ipv4Address, 0, NULL, 0,
+                                     &pTurnSocket));
+    ASSERT_EQ(STATUS_SUCCESS, connectionListenerAddConnection(pIceAgent->pConnectionListener, pTurnSocket));
+    ASSERT_EQ(STATUS_SUCCESS,
+              createTurnConnection(&turnServer, pIceAgent->timerQueueHandle, TURN_CONNECTION_DATA_TRANSFER_MODE_DATA_CHANNEL, KVS_SOCKET_PROTOCOL_UDP,
+                                   &callbacks, pTurnSocket, pIceAgent->pConnectionListener, KVS_IP_FAMILY_TYPE_IPV4, &pTurnConnection));
+
+    pLocal = (PIceCandidate) MEMCALLOC(1, SIZEOF(IceCandidate));
+    pRemote = (PIceCandidate) MEMCALLOC(1, SIZEOF(IceCandidate));
+    pPair = (PIceCandidatePair) MEMCALLOC(1, SIZEOF(IceCandidatePair));
+    ASSERT_TRUE(pLocal != NULL && pRemote != NULL && pPair != NULL);
+    pLocal->iceCandidateType = ICE_CANDIDATE_TYPE_RELAYED;
+    pLocal->pSocketConnection = pTurnSocket;
+    pLocal->pTurnConnection = pTurnConnection;
+    pLocal->pIceAgent = pIceAgent;
+    pRemote->isRemote = TRUE;
+    pPair->local = pLocal;
+    pPair->remote = pRemote;
+
+    // The state after iceAgentRestart(): the old data sending pair is kept, but it is not in localCandidates.
+    pIceAgent->pDataSendingIceCandidatePair = pPair;
+    ATOMIC_STORE_BOOL(&pIceAgent->restart, TRUE);
+
+    EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(pc));
+    EXPECT_EQ(STATUS_SUCCESS, iceAgentStopConnectionListener(pIceAgent));
+    EXPECT_TRUE(pTurnConnection->pConnectionListener == NULL);
+    // If the check above failed, avoid the use after free in freeTurnConnection() so the run can continue.
+    pTurnConnection->pConnectionListener = NULL;
+
+    // freeIceAgent() frees the pair, the local candidate and the TURN connection. The remote candidate is ours.
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pc));
+    MEMFREE(pRemote);
 }
 
 TEST_F(PeerConnectionFunctionalityTest, iceRestartTest)
@@ -2336,6 +2757,69 @@ TEST_F(PeerConnectionFunctionalityTest, gatherAllCandidateTypesWithPreResolvedSt
     // signalingGuard releases the signaling client here
 }
 #endif // ENABLE_KVS_THREADPOOL
+
+// Verify that onSetStunServerIp re-arms startTime after refreshing an expired cache entry.
+// Before the fix, startTime stayed 0 after expiry, causing every subsequent call to
+// perform a blocking getaddrinfo instead of reusing the cached address.
+TEST_F(PeerConnectionFunctionalityTest, stunCacheRearmStartTimeAfterExpiry)
+{
+    PWebRtcClientContext pCtx = getWebRtcClientInstance();
+    BOOL contextWasInitialized = ATOMIC_LOAD_BOOL(&pCtx->isContextInitialized);
+    BOOL needCleanup = FALSE;
+
+    // If the singleton is not already initialized (no threadpool build), set it up manually
+    if (!contextWasInitialized) {
+        releaseHoldOnInstance(pCtx); // undo the ref from getWebRtcClientInstance
+        ASSERT_EQ(STATUS_SUCCESS, createWebRtcClientInstance());
+        pCtx = getWebRtcClientInstance();
+        needCleanup = TRUE;
+    }
+
+    // Build the real KVS STUN hostname: stun.kinesisvideo.<region>.amazonaws.com
+    CHAR stunHostname[MAX_ICE_CONFIG_URI_LEN + 1];
+    SNPRINTF(stunHostname, SIZEOF(stunHostname), KINESIS_VIDEO_STUN_URL_WITHOUT_PORT, TEST_DEFAULT_REGION, TEST_DEFAULT_STUN_URL_POSTFIX);
+
+    MUTEX_LOCK(pCtx->stunCtxlock);
+
+    STRCPY(pCtx->pStunIpAddrCtx->hostname, stunHostname);
+    pCtx->pStunIpAddrCtx->isIpInitialized = TRUE;
+    pCtx->pStunIpAddrCtx->expirationDuration = 0; // force immediate expiry
+    pCtx->pStunIpAddrCtx->startTime = 1;           // non-zero so the expiry check triggers
+    pCtx->pStunIpAddrCtx->status = STATUS_SUCCESS;
+
+    MUTEX_UNLOCK(pCtx->stunCtxlock);
+
+    DualKvsIpAddresses ipAddresses;
+    MEMSET(&ipAddresses, 0, SIZEOF(ipAddresses));
+
+    // Call onSetStunServerIp with the matching hostname — cache is expired, so it will
+    // call getStunAddr on the real KVS STUN DNS and should re-arm startTime afterward.
+    EXPECT_EQ(STATUS_SUCCESS, onSetStunServerIp(0, pCtx->pStunIpAddrCtx->hostname, &ipAddresses));
+
+    MUTEX_LOCK(pCtx->stunCtxlock);
+
+    // The fix: startTime must be non-zero after a successful refresh
+    EXPECT_NE(0u, pCtx->pStunIpAddrCtx->startTime)
+        << "startTime must be re-armed after a successful STUN address refresh on cache expiry";
+
+    // Verify the resolved address was actually copied into the output struct
+    EXPECT_EQ(KVS_IP_FAMILY_TYPE_IPV4, pCtx->pStunIpAddrCtx->kvsIpAddresses.ipv4Address.family)
+        << "getStunAddr must have resolved an IPv4 address for the KVS STUN server";
+
+    // Log the resolved STUN IP so it is visible in test output
+    CHAR addrStr[KVS_IP_ADDRESS_STRING_BUFFER_LEN + 1] = {'\0'};
+    getIpAddrStr(&pCtx->pStunIpAddrCtx->kvsIpAddresses.ipv4Address, addrStr, ARRAY_SIZE(addrStr));
+    DLOGI("Resolved STUN address for %s: %s", stunHostname, addrStr);
+
+    MUTEX_UNLOCK(pCtx->stunCtxlock);
+
+    releaseHoldOnInstance(pCtx);
+
+    if (needCleanup) {
+        cleanupWebRtcClientInstance();
+    }
+}
+
 
 } // namespace webrtcclient
 } // namespace video

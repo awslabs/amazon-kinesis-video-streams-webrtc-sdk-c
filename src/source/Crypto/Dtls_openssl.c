@@ -239,7 +239,14 @@ STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificat
         } else {
             CHK((eccGroup = OBJ_txt2nid("prime256v1")) != NID_undef, STATUS_CERTIFICATE_GENERATION_FAILED);
             CHK((eccKey = EC_KEY_new_by_curve_name(eccGroup)) != NULL, STATUS_CERTIFICATE_GENERATION_FAILED);
+#ifndef KVS_USE_AWS_LC
+            /* AWS-LC declares EC_KEY_set_asn1_flag OPENSSL_DEPRECATED and
+             * documents it as a no-op, because AWS-LC only ever supports
+             * OPENSSL_EC_NAMED_CURVE - which is exactly what this call requests.
+             * Skipping it keeps the encoding identical while allowing AWS-LC
+             * builds to compile under -DCOMPILER_WARNINGS=ON (-Wall -Werror). */
             EC_KEY_set_asn1_flag(eccKey, OPENSSL_EC_NAMED_CURVE);
+#endif
             CHK(EC_KEY_generate_key(eccKey) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
             CHK(EVP_PKEY_assign_EC_KEY(*ppPkey, eccKey) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
         }
@@ -256,8 +263,8 @@ STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificat
     CHK((*ppCert = X509_new()) != NULL, STATUS_CERTIFICATE_GENERATION_FAILED);
     X509_set_version(*ppCert, 2);
     ASN1_INTEGER_set_uint64(X509_get_serialNumber(*ppCert), certSn);
-    X509_gmtime_adj(KVS_X509_GETM_NOTBEFORE(*ppCert), -1 * GENERATED_CERTIFICATE_DAYS * SECONDS_IN_A_DAY);
-    X509_gmtime_adj(KVS_X509_GETM_NOTAFTER(*ppCert), GENERATED_CERTIFICATE_DAYS * SECONDS_IN_A_DAY);
+    X509_gmtime_adj(X509_getm_notBefore(*ppCert), -1 * GENERATED_CERTIFICATE_DAYS * SECONDS_IN_A_DAY);
+    X509_gmtime_adj(X509_getm_notAfter(*ppCert), GENERATED_CERTIFICATE_DAYS * SECONDS_IN_A_DAY);
     CHK(X509_set_pubkey(*ppCert, *ppPkey) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
 
     CHK((pX509Name = X509_get_subject_name(*ppCert)) != NULL, STATUS_CERTIFICATE_GENERATION_FAILED);
@@ -477,12 +484,13 @@ CleanUp:
         }
     }
 
-    if (STATUS_FAILED(retStatus)) {
-        freeDtlsSession(&pDtlsSession);
-    }
-
+    // Release before a free on failure: freeDtlsSession() waits for the reference count to drop to 0
     if (acquired) {
         releaseDtlsSession(pDtlsSession);
+    }
+
+    if (STATUS_FAILED(retStatus)) {
+        freeDtlsSession(&pDtlsSession);
     }
     LEAVES();
     return retStatus;
@@ -531,6 +539,16 @@ STATUS beginHandshakeProcess(PDtlsSession pDtlsSession, BOOL isServer, PINT32 ss
     if (!isServer) {
         pDtlsSession->dtlsSessionStartTime = GETTIME();
     }
+    // A server answers a ClientHello that came before the start; a client drops it
+    if (pDtlsSession->pEarlyClientHello != NULL) {
+        if (!isServer) {
+            DLOGW("Dropping a ClientHello that arrived before the start: this session is the DTLS client, and so may be the peer");
+        } else if (BIO_write(SSL_get_rbio(pDtlsSession->pSsl), pDtlsSession->pEarlyClientHello, (INT32) pDtlsSession->earlyClientHelloLen) <= 0) {
+            DLOGW("Failed to pass the early ClientHello to OpenSSL");
+        }
+        SAFE_MEMFREE(pDtlsSession->pEarlyClientHello);
+        pDtlsSession->earlyClientHelloLen = 0;
+    }
     *sslRet = SSL_do_handshake(pDtlsSession->pSsl);
 CleanUp:
     CHK_LOG_ERR(retStatus);
@@ -544,7 +562,7 @@ STATUS dtlsSessionStart(PDtlsSession pDtlsSession, BOOL isServer)
     ENTERS();
     STATUS retStatus = STATUS_SUCCESS;
     BOOL locked = FALSE;
-    INT32 sslRet;
+    INT32 sslRet = 1, sslErr;
 
     acquireDtlsSession(pDtlsSession);
     CHK(pDtlsSession != NULL, STATUS_NULL_ARG);
@@ -552,9 +570,16 @@ STATUS dtlsSessionStart(PDtlsSession pDtlsSession, BOOL isServer)
     MUTEX_LOCK(pDtlsSession->sslLock);
     locked = TRUE;
 
+    ERR_clear_error();
     CHK_STATUS(beginHandshakeProcess(pDtlsSession, isServer, &sslRet));
+    // A server's first step works on an early ClientHello and can fail, e.g. without a shared cipher
+    if (sslRet <= 0) {
+        LOG_OPENSSL_ERROR("SSL_do_handshake");
+    }
     pDtlsSession->dtlsSessionStartTime = GETTIME();
-    CHK_STATUS(timerQueueAddTimer(pDtlsSession->timerQueueHandle, DTLS_SESSION_TIMER_START_DELAY, DTLS_TRANSMISSION_INTERVAL,
+    // A client sends its ClientHello right away rather than on the first timer tick
+    CHK_STATUS(dtlsCheckOutgoingDataBuffer(pDtlsSession));
+    CHK_STATUS(timerQueueAddTimer(pDtlsSession->timerQueueHandle, DTLS_TRANSMISSION_INTERVAL, DTLS_TRANSMISSION_INTERVAL,
                                   dtlsTransmissionTimerCallback, (UINT64) pDtlsSession, &pDtlsSession->timerId));
 CleanUp:
     CHK_LOG_ERR(retStatus);
@@ -746,6 +771,7 @@ STATUS freeDtlsSession(PDtlsSession* ppDtlsSession)
     }
 
     SAFE_MEMFREE(pDtlsSession->pExpectedServerHostname);
+    SAFE_MEMFREE(pDtlsSession->pEarlyClientHello);
     SAFE_MEMFREE(pDtlsSession);
     *ppDtlsSession = NULL;
 
@@ -765,10 +791,15 @@ STATUS dtlsSessionProcessPacket(PDtlsSession pDtlsSession, PBYTE pData, PINT32 p
 
     acquireDtlsSession(pDtlsSession);
     CHK(pDtlsSession != NULL && pDataLen != NULL, STATUS_NULL_ARG);
-    CHK(ATOMIC_LOAD_BOOL(&pDtlsSession->isStarted), STATUS_SSL_PACKET_BEFORE_DTLS_READY);
 
     MUTEX_LOCK(pDtlsSession->sslLock);
     locked = TRUE;
+
+    // Under the lock dtlsSessionStart() holds: a ClientHello is either kept for the start or processed
+    if (!ATOMIC_LOAD_BOOL(&pDtlsSession->isStarted)) {
+        CHK_STATUS(dtlsSessionKeepEarlyClientHello(pDtlsSession, pData, pData != NULL && *pDataLen > 0 ? (UINT32) *pDataLen : 0));
+        CHK(FALSE, retStatus);
+    }
 
     CVAR_BROADCAST(pDtlsSession->receivePacketCvar);
 

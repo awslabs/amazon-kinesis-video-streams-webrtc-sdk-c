@@ -274,7 +274,7 @@ VOID onInboundPacket(UINT64 customData, PBYTE buff, UINT32 buffLen)
     /*
      demux each packet off of its first byte
      https://tools.ietf.org/html/rfc5764#section-5.1.2
-                 +----------------+
+                  +----------------+
                   | 127 < B < 192 -+--> forward to RTP
                   |                |
       packet -->  |  19 < B < 64  -+--> forward to DTLS
@@ -537,8 +537,11 @@ STATUS onFrameDroppedFunc(UINT64 customData, UINT16 startIndex, UINT16 endIndex,
     UINT64 hashValue = 0;
     PRtpPacket pPacket = NULL;
     PKvsRtpTransceiver pTransceiver = (PKvsRtpTransceiver) customData;
-    DLOGW("Frame with timestamp %ld is dropped!", timestamp);
+    DLOGW("Frame with timestamp %" PRIu32 " is dropped!", timestamp);
     CHK(pTransceiver != NULL, STATUS_NULL_ARG);
+    if (pTransceiver->onFrameDropped != NULL) {
+        pTransceiver->onFrameDropped(pTransceiver->onFrameDroppedCustomData, timestamp);
+    }
     retStatus = hashTableGet(pTransceiver->pJitterBuffer->pPkgBufferHashTable, startIndex, &hashValue);
     pPacket = (PRtpPacket) hashValue;
     if (retStatus == STATUS_SUCCESS || retStatus == STATUS_HASH_KEY_NOT_PRESENT) {
@@ -881,7 +884,7 @@ STATUS rtcpReportsCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData
     ENTERS();
     UNUSED_PARAM(timerId);
     STATUS retStatus = STATUS_SUCCESS;
-    BOOL ready = FALSE;
+    BOOL ready = FALSE, locked = FALSE;
     UINT64 ntpTime, rtpTime, delay;
     UINT32 packetCount, octetCount, packetLen, allocSize, ssrc;
     PBYTE rawPacket = NULL;
@@ -929,8 +932,16 @@ STATUS rtcpReportsCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData
         putUnalignedInt32BigEndian(rawPacket + 16, rtpTime);
         putUnalignedInt32BigEndian(rawPacket + 20, packetCount);
         putUnalignedInt32BigEndian(rawPacket + 24, octetCount);
+
+        // A libsrtp session is not thread safe, and every stream it clones from the outbound template shares that
+        // template's RTCP auth and cipher contexts. writeFrame(), the retransmitter and transceiverSendPictureLoss()
+        // encrypt under pSrtpSessionLock on other threads, so the sender report has to be encrypted under it too.
+        MUTEX_LOCK(pKvsPeerConnection->pSrtpSessionLock);
+        locked = TRUE;
         CHK_STATUS(encryptRtcpPacket(pKvsPeerConnection->pSrtpSession, rawPacket, (PINT32) &packetLen));
         CHK_STATUS(iceAgentSendPacket(pKvsPeerConnection->pIceAgent, rawPacket, packetLen));
+        MUTEX_UNLOCK(pKvsPeerConnection->pSrtpSessionLock);
+        locked = FALSE;
     }
 
     delay = 100 + (RAND() % 200);
@@ -941,6 +952,9 @@ STATUS rtcpReportsCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData
                                   &pKvsRtpTransceiver->rtcpReportsTimerId));
 
 CleanUp:
+    if (locked) {
+        MUTEX_UNLOCK(pKvsPeerConnection->pSrtpSessionLock);
+    }
     CHK_LOG_ERR(retStatus);
     SAFE_MEMFREE(rawPacket);
 
@@ -967,14 +981,22 @@ STATUS getStunAddr(PStunIpAddrContext pStunIpAddrCtx)
     pStunIpAddrCtx->kvsIpAddresses.ipv4Address.port = 0;
     pStunIpAddrCtx->kvsIpAddresses.ipv6Address.port = 0;
 
+    BOOL useDualStackMode = isEnvVarEnabled(USE_DUAL_STACK_ENDPOINTS_ENV_VAR);
+
     // Don't attempt to resolve IPv6 address if not in dual-stack mode.
-    if (!isEnvVarEnabled(USE_DUAL_STACK_ENDPOINTS_ENV_VAR)) {
+    if (!useDualStackMode) {
         ipv6Resolved = TRUE;
     }
+    struct addrinfo hints;
+    MEMSET(&hints, 0, SIZEOF(hints));
+    hints.ai_family = useDualStackMode ? AF_UNSPEC : AF_INET;
+    // Limit results to one entry per address; does not change the transport used for DNS.
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = useDualStackMode ? AI_ADDRCONFIG : 0;
 
     DLOGD("Resolving STUN server address for hostname: %s", pStunIpAddrCtx->hostname);
 
-    errCode = getaddrinfo(pStunIpAddrCtx->hostname, NULL, NULL, &res);
+    errCode = getaddrinfo(pStunIpAddrCtx->hostname, NULL, &hints, &res);
     if (errCode != 0) {
         DLOGI("Failed to resolve hostname with errcode: %d", errCode);
         retStatus = STATUS_RESOLVE_HOSTNAME_FAILED;
@@ -1036,6 +1058,8 @@ STATUS onSetStunServerIp(UINT64 customData, PCHAR url, PDualKvsIpAddresses pIpAd
                 // Reset start time
                 pWebRtcClientContext->pStunIpAddrCtx->startTime = 0;
                 CHK_ERR(getStunAddr(pWebRtcClientContext->pStunIpAddrCtx) == STATUS_SUCCESS, retStatus, "Failed to resolve after cache expiry");
+                // Restart the cache validity window so subsequent peer connections reuse the refreshed address
+                pWebRtcClientContext->pStunIpAddrCtx->startTime = GETTIME();
             }
             MEMCPY(&pIpAddresses->ipv4Address, &pWebRtcClientContext->pStunIpAddrCtx->kvsIpAddresses.ipv4Address,
                    SIZEOF(pWebRtcClientContext->pStunIpAddrCtx->kvsIpAddresses.ipv4Address));
@@ -1264,8 +1288,8 @@ STATUS freePeerConnection(PRtcPeerConnection* ppPeerConnection)
     CHK(pKvsPeerConnection != NULL, retStatus);
 
     startTime = GETTIME();
-    /* Shutdown IceAgent first so there is no more incoming packets which can cause
-     * SCTP to be allocated again after SCTP is freed. */
+    /* Shut down the ICE agent first: mark its sockets closed and release TURN allocations.
+     * The connection listener is joined below, before anything on the receive path is freed. */
     CHK_LOG_ERR(iceAgentShutdown(pKvsPeerConnection->pIceAgent));
 
     // free timer queue first to remove liveness provided by timer
@@ -1273,8 +1297,16 @@ STATUS freePeerConnection(PRtcPeerConnection* ppPeerConnection)
         timerQueueShutdown(pKvsPeerConnection->timerQueueHandle);
     }
 
-    /* Free structs that have their own thread. SCTP has threads created by SCTP library. IceAgent has the
-     * connectionListener thread. Free SCTP first so it wont try to send anything through ICE. */
+    /* iceAgentShutdown() only marks the sockets closed. The connection listener thread can still be delivering
+     * packets, both the current one and any already queued, into the jitter buffer, a frame callback, RTCP/NACK
+     * handling, DTLS or SCTP, so join the thread before freeing any of them. The ICE agent itself is still
+     * freed last, because the DTLS handshake thread can send through it. */
+    if (pKvsPeerConnection->pIceAgent != NULL) {
+        CHK_LOG_ERR(iceAgentStopConnectionListener(pKvsPeerConnection->pIceAgent));
+    }
+
+    /* Free structs that have their own thread. SCTP has threads created by SCTP library. Free SCTP first so it
+     * wont try to send anything through ICE. */
 #ifdef ENABLE_DATA_CHANNEL
     CHK_LOG_ERR(freeSctpSession(&pKvsPeerConnection->pSctpSession));
 #endif
@@ -2101,6 +2133,12 @@ STATUS initKvsWebRtc(VOID)
 
     KVS_CRYPTO_INIT();
     LOG_GIT_HASH();
+
+#ifdef KVS_USE_AWS_LC
+    /* Emit the crypto backend banner (version, FIPS state, PQC availability)
+     * once, after crypto init so FIPS self-tests have already run. */
+    awsLcLogCryptoBackend();
+#endif
 
     SET_INSTRUMENTED_ALLOCATORS();
 #ifdef ENABLE_DATA_CHANNEL
