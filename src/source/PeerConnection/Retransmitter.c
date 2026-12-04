@@ -73,6 +73,7 @@ STATUS resendPacketOnNack(PRtcpPacket pRtcpPacket, PKvsPeerConnection pKvsPeerCo
     PRetransmitter pRetransmitter = NULL;
     SIZE_T packedPayloadTypes;
     UINT8 payloadType, rtxPayloadType;
+    UINT16 twccExtId = 0;
     // stats
     UINT32 retransmittedPacketsSent = 0, retransmittedBytesSent = 0, nackCount = 0;
 
@@ -98,6 +99,7 @@ STATUS resendPacketOnNack(PRtcpPacket pRtcpPacket, PKvsPeerConnection pKvsPeerCo
     packedPayloadTypes = ATOMIC_LOAD(&pSenderTranceiver->atomicSenderPayloadTypes);
     payloadType = KVS_RTP_TRANSCEIVER_UNPACK_PAYLOAD_TYPE(packedPayloadTypes);
     rtxPayloadType = KVS_RTP_TRANSCEIVER_UNPACK_RTX_PAYLOAD_TYPE(packedPayloadTypes);
+    twccExtId = (UINT16) ATOMIC_LOAD(&pKvsPeerConnection->twccExtId);
 
     filledLen = pRetransmitter->seqNumListLen;
     CHK_STATUS(rtcpNackListGet(pRtcpPacket->payload, pRtcpPacket->payloadLength, &senderSsrc, &receiverSsrc, pRetransmitter->sequenceNumberList,
@@ -133,9 +135,8 @@ STATUS resendPacketOnNack(PRtcpPacket pRtcpPacket, PKvsPeerConnection pKvsPeerCo
                 // letting it inherit the original packet's. Only do so when the original carries the
                 // TWCC extension: a number taken here but never sent would be reported as lost.
                 rtxTwccExtPayload = 0;
-                if (pKvsPeerConnection->twccExtId != 0 && pRtpPacket->header.extension && pRtpPacket->header.extensionProfile == TWCC_EXT_PROFILE) {
-                    rtxTwccExtPayload =
-                        TWCC_PAYLOAD(pKvsPeerConnection->twccExtId, (UINT16) ATOMIC_INCREMENT(&pKvsPeerConnection->transportWideSequenceNumber));
+                if (twccExtId != 0 && pRtpPacket->header.extension && pRtpPacket->header.extensionProfile == TWCC_EXT_PROFILE) {
+                    rtxTwccExtPayload = TWCC_PAYLOAD(twccExtId, (UINT16) ATOMIC_INCREMENT(&pKvsPeerConnection->transportWideSequenceNumber));
                 }
                 CHK_STATUS(constructRetransmitRtpPacketFromBytes(pRtpPacket->pRawPacket, pRtpPacket->rawPacketLength,
                                                                  pSenderTranceiver->sender.rtxSequenceNumber, rtxPayloadType,

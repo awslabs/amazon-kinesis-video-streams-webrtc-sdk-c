@@ -80,6 +80,10 @@ extern "C" {
 // https://tools.ietf.org/html/draft-holmer-rmcat-transport-wide-cc-extensions-01
 #define TWCC_SDP_ATTR "transport-cc"
 #define TWCC_EXT_URL  (PCHAR) "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01"
+// RFC 8285 1-byte RTP header extension IDs are in the range 1..14 (0 is padding, 15 terminates)
+#define TWCC_EXT_ID_MIN     1u
+#define TWCC_EXT_ID_MAX     14u
+#define DEFAULT_TWCC_EXT_ID 1u
 
 #define CODEC_RTPMAP_PAYLOAD_TYPES_HASH_TABLE_BUCKET_LENGTH 2
 

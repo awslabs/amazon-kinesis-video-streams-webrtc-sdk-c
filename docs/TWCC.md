@@ -56,13 +56,14 @@ TWCC is defined in [draft-holmer-rmcat-transport-wide-cc-extensions](https://dat
 
 ### SDP negotiation
 
-TWCC is active only if the remote SDP includes both lines:
+TWCC is active for a media section (`m=audio` / `m=video`) only if the remote SDP includes both lines in that media section:
 ```
 a=extmap:<id> http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01
 a=rtcp-fb:<pt> transport-cc
 ```
 
-When the library answers an offer that includes both lines, it writes them in its answer for each media section whose offer included the `extmap` line (v1.19.0 and later).
+- **When the library creates an offer:** With TWCC enabled locally, it writes both lines into each audio and video media section. TWCC activates for each media section where the remote answer includes both lines.
+- **When the library answers an offer:** It writes both lines in its answer for each media section whose offer included both lines (v1.19.0 and later).
 
 ---
 
@@ -387,15 +388,15 @@ a=extmap:<id> http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extens
 a=rtcp-fb:<payload-type> transport-cc
 ```
 
-| Condition                                  | What to check                                                 | Log message if missing                            |
-|--------------------------------------------|---------------------------------------------------------------|---------------------------------------------------|
-| 1. Remote advertises TWCC extension        | An `a=extmap:` line containing the URL above                  | `TWCC not advertised by remote (extmap=no, ...)`  |
-| 2. Remote advertises transport-cc feedback | `a=rtcp-fb:<pt> transport-cc`                                 | `TWCC not advertised by remote (..., rtcp-fb=no)` |
-| 3. Local TWCC enabled                      | `disableSenderSideBandwidthEstimation` is FALSE (the default) | `TWCC disabled by local configuration`            |
+| Condition                                  | What to check                                                 | Log message if missing                        |
+|--------------------------------------------|---------------------------------------------------------------|-----------------------------------------------|
+| 1. Remote advertises TWCC extension        | An `a=extmap:` line containing the URL above                  | `TWCC not advertised by remote, not enabling` |
+| 2. Remote advertises transport-cc feedback | `a=rtcp-fb:<pt> transport-cc`                                 | `TWCC not advertised by remote, not enabling` |
+| 3. Local TWCC enabled                      | `disableSenderSideBandwidthEstimation` is FALSE (the default) | `TWCC disabled by local configuration`        |
 
 **Common causes:**
 - The remote peer does not support TWCC.
-- The remote peer advertises TWCC on video but not on audio. Firefox does this. The library then enables TWCC only for the media sections whose offer included the `extmap` line.
+- The remote peer advertises TWCC on video but not on audio. Firefox does this. The library then enables TWCC only for the media sections whose remote SDP included both TWCC lines.
 
 ### TWCC enabled but callbacks never fire
 
@@ -426,16 +427,17 @@ Set the log level to `DEBUG` (`AWS_KVS_LOG_LEVEL=2` in the samples) to see the T
 <details>
 <summary>Log message reference</summary>
 
-| Log message                                                      | What it means                                                                                                                                                                                                                |
-|------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `TWCC enabled, ext id: <N>`                                      | TWCC negotiated successfully. `N` is the RTP extension ID.                                                                                                                                                                   |
-| `TWCC disabled by local configuration`                           | `disableSenderSideBandwidthEstimation` is TRUE, so the peer connection does not track RTP packets for TWCC.                                                                                                                  |
-| `TWCC not advertised by remote (extmap=X, rtcp-fb=Y)`            | The remote SDP is missing one or both required attributes.                                                                                                                                                                   |
-| `TWCC trendline: delayTrend=X ms queueDelay=Y ms (n=Z)`          | Output of the built-in estimator. `delayTrend` is in ms per RTP packet. A positive value means queuing delay is growing. `queueDelay` is the accumulated delay over the report.                                              |
-| `BWE: pktLoss=X% delayTrend=Y ms factor=Z`                       | The sample AIMD controller made a bitrate decision. Shows the smoothed loss, the delay trend, the factor (0 for an additive increase), the resulting bitrates, and the byte and RTP packet counts.                           |
-| `Malformed TWCC packet: packetStatusCount is 0, skipping`        | The library received an empty feedback report and skipped it.                                                                                                                                                                |
-| `Malformed TWCC packet: reportLen X exceeds packetStatusCount Y` | The report's sequence number range is longer than its packet status count. The library limits the report to the packet status count. Logged only when you override the estimator.                                            |
-| `Number of TWCC info packets in memory: N`                       | Logged at INFO when the peer connection is freed. `N` counts the RTP packets that the library still tracked for TWCC: those sent in the last 4 seconds (`TWCC_ESTIMATOR_TIME_WINDOW`) that no feedback reported as received. |
+| Log message                                                                                      | What it means                                                                                                                                                                                                                |
+|--------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `TWCC enabled, ext id: <N>`                                                                      | TWCC negotiated successfully. `N` is the RTP extension ID.                                                                                                                                                                   |
+| `TWCC disabled by local configuration`                                                           | `disableSenderSideBandwidthEstimation` is TRUE, so the peer connection does not track RTP packets for TWCC.                                                                                                                  |
+| `TWCC not advertised by remote, not enabling`                                                    | The remote SDP did not include both required TWCC lines in any audio or video media section.                                                                                                                                 |
+| `Remote answer TWCC extmap ID <X> does not match offered ID <Y> in media section <M>, ignoring`  | Logged at `WARN`. The remote answer changed the TWCC `extmap` ID from our offered ID `Y` to `X` in media section `M`, so that section's TWCC line was ignored.                                                               |
+| `TWCC trendline: delayTrend=X ms queueDelay=Y ms (n=Z)`                                          | Output of the built-in estimator. `delayTrend` is in ms per RTP packet. A positive value means queuing delay is growing. `queueDelay` is the accumulated delay over the report.                                              |
+| `BWE: pktLoss=X% delayTrend=Y ms factor=Z`                                                       | The sample AIMD controller made a bitrate decision. Shows the smoothed loss, the delay trend, the factor (0 for an additive increase), the resulting bitrates, and the byte and RTP packet counts.                           |
+| `Malformed TWCC packet: packetStatusCount is 0, skipping`                                        | The library received an empty feedback report and skipped it.                                                                                                                                                                |
+| `Malformed TWCC packet: reportLen X exceeds packetStatusCount Y`                                 | The report's sequence number range is longer than its packet status count. The library limits the report to the packet status count. Logged only when you override the estimator.                                            |
+| `Number of TWCC info packets in memory: N`                                                       | Logged at INFO when the peer connection is freed. `N` counts the RTP packets that the library still tracked for TWCC: those sent in the last 4 seconds (`TWCC_ESTIMATOR_TIME_WINDOW`) that no feedback reported as received. |
 
 </details>
 
