@@ -49,7 +49,7 @@ make -j$(nproc)
 
 AWS-LC cannot be combined with `-DUSE_MBEDTLS=ON` or `-DUSE_OPENSSL3=ON`. FIPS mode cannot be combined with `-DADDRESS_SANITIZER=ON` or `-DMEMORY_SANITIZER=ON`.
 
-Use a separate dependency folder for each crypto backend. AWS-LC and OpenSSL install libraries with the same names.
+Use a separate dependency folder for each crypto backend. AWS-LC and OpenSSL install libraries with the same names. FIPS and non-FIPS AWS-LC builds also need separate folders.
 
 ```bash
 cmake .. -DUSE_AWS_LC=ON -DOPEN_SRC_INSTALL_PREFIX=$PWD/../open-source-awslc
@@ -147,10 +147,14 @@ cmake .. -DUSE_AWS_LC=ON
 
 Removing the `build` folder alone does not fix this.
 
+### `is a non-FIPS AWS-LC` or `is the AWS-LC FIPS module` when you configure
+
+The dependency folder holds AWS-LC from an earlier build of the other kind, FIPS or non-FIPS. Remove the dependency folder and configure again, or use a separate folder.
+
 ### The two versions in the startup log differ
 
 The application loaded a different libcrypto at runtime, usually a system OpenSSL. Check `LD_LIBRARY_PATH` and `ldd` on Linux, or `DYLD_LIBRARY_PATH` and `otool -L` on macOS.
 
 ### `AWS-LC FIPS MISMATCH` in the startup log
 
-The SDK was built with `-DUSE_AWS_LC_FIPS=ON` but linked a non-FIPS AWS-LC. Remove the dependency folder and configure again.
+The SDK was built with `-DUSE_AWS_LC_FIPS=ON` but loaded a non-FIPS AWS-LC at runtime. `initKvsWebRtc()` and `createSignalingClientSync()` return `STATUS_AWS_LC_FIPS_MODE_MISMATCH`. Check which libcrypto the application loads, as described in the previous section.
