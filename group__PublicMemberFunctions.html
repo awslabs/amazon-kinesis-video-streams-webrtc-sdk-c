@@ -1457,6 +1457,7 @@ Here is the call graph for this function:</div>
 </div><div class="memdoc">
 
 <p>Send data via the <a class="el" href="group__Callbacks.html#ga2be6b5f6da1b3a0471ad7b4443b90779">PRtcDataChannel</a>. </p>
+<p>Each call sends one message. For a single message of up to MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES, you do not need to split the message. Otherwise, split it into messages of up to MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES, and reassemble them on the other side.</p>
 <p>Reference: <a href="https://www.w3.org/TR/webrtc/#dfn-send">https://www.w3.org/TR/webrtc/#dfn-send</a></p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
@@ -1467,7 +1468,7 @@ Here is the call graph for this function:</div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>STATUS code of the execution. STATUS_SUCCESS on success </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>STATUS code of the execution. STATUS_SUCCESS on success. STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE if the message is larger than MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES; nothing is sent. </dd></dl>
 <div class="dynheader">
 Here is the call graph for this function:</div>
 <div class="dyncontent">

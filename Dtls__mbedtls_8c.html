@@ -227,6 +227,7 @@ Functions</h2></td></tr>
 <tr class="memitem:aba4e06631285e39f593bad553a88b456" id="r_aba4e06631285e39f593bad553a88b456"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aba4e06631285e39f593bad553a88b456">dtlsSessionHandshakeInThread</a> (<a class="el" href="Dtls_8h.html#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a> pDtlsSession, BOOL isServer)</td></tr>
 <tr class="memitem:a0872f720df900a4176081befd72bedf4" id="r_a0872f720df900a4176081befd72bedf4"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0872f720df900a4176081befd72bedf4">dtlsSessionStart</a> (<a class="el" href="Dtls_8h.html#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a> pDtlsSession, BOOL isServer)</td></tr>
 <tr class="memitem:a1c58c2bc5945aa0225fc2f1ce6f1eec8" id="r_a1c58c2bc5945aa0225fc2f1ce6f1eec8"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1c58c2bc5945aa0225fc2f1ce6f1eec8">dtlsSessionIsInitFinished</a> (<a class="el" href="Dtls_8h.html#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a> pDtlsSession, PBOOL pIsFinished)</td></tr>
+<tr class="memitem:a2e63089cfe444212716b9bc93031f82d" id="r_a2e63089cfe444212716b9bc93031f82d"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2e63089cfe444212716b9bc93031f82d">dtlsSessionGetMaxRecordPayloadSize</a> (<a class="el" href="Dtls_8h.html#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a> pDtlsSession, PUINT32 pSize)</td></tr>
 <tr class="memitem:a929cb0f439a6b6353f741b841d095da3" id="r_a929cb0f439a6b6353f741b841d095da3"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a929cb0f439a6b6353f741b841d095da3">dtlsSessionProcessPacket</a> (<a class="el" href="Dtls_8h.html#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a> pDtlsSession, PBYTE pData, PINT32 pDataLen)</td></tr>
 <tr class="memitem:a608d99bbc2a0b7f380452a335f8cc2f1" id="r_a608d99bbc2a0b7f380452a335f8cc2f1"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a608d99bbc2a0b7f380452a335f8cc2f1">dtlsSessionPutApplicationData</a> (<a class="el" href="Dtls_8h.html#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a> pDtlsSession, PBYTE pData, INT32 dataLen)</td></tr>
 <tr class="memitem:a4c2dce34c8d293f6f909ff103da3a0e0" id="r_a4c2dce34c8d293f6f909ff103da3a0e0"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4c2dce34c8d293f6f909ff103da3a0e0">dtlsSessionGetLocalCertificateFingerprint</a> (<a class="el" href="Dtls_8h.html#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a> pDtlsSession, PCHAR pBuff, UINT32 buffLen)</td></tr>
@@ -726,6 +727,27 @@ Here is the caller graph for this function:</div>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">UINT32</td>          <td class="paramname"><span class="paramname"><em>buffLen</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a2e63089cfe444212716b9bc93031f82d" name="a2e63089cfe444212716b9bc93031f82d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2e63089cfe444212716b9bc93031f82d">&#9670;&#160;</a></span>dtlsSessionGetMaxRecordPayloadSize()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">STATUS dtlsSessionGetMaxRecordPayloadSize </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="Dtls_8h.html#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a></td>          <td class="paramname"><span class="paramname"><em>pDtlsSession</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">PUINT32</td>          <td class="paramname"><span class="paramname"><em>pSize</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

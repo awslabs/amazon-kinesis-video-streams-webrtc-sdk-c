@@ -285,6 +285,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a6496e3bbe9fbc063a59c1d19a1732e92" id="r_a6496e3bbe9fbc063a59c1d19a1732e92"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6496e3bbe9fbc063a59c1d19a1732e92">dtlsSessionGetLocalCertificateFingerprint</a> (<a class="el" href="#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a>, PCHAR, UINT32)</td></tr>
 <tr class="memitem:a5402cdc45e9248b9b3a718e6147dfc93" id="r_a5402cdc45e9248b9b3a718e6147dfc93"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5402cdc45e9248b9b3a718e6147dfc93">dtlsSessionVerifyRemoteCertificateFingerprint</a> (<a class="el" href="#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a>, PCHAR)</td></tr>
 <tr class="memitem:ad3b6d661f7cb0ec209c19713d499febe" id="r_ad3b6d661f7cb0ec209c19713d499febe"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad3b6d661f7cb0ec209c19713d499febe">dtlsSessionPutApplicationData</a> (<a class="el" href="#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a>, PBYTE, INT32)</td></tr>
+<tr class="memitem:ad5869ce872ab260831671a8463d18c97" id="r_ad5869ce872ab260831671a8463d18c97"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad5869ce872ab260831671a8463d18c97">dtlsSessionGetMaxRecordPayloadSize</a> (<a class="el" href="#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a>, PUINT32)</td></tr>
 <tr class="memitem:aa8f0b9c79473501d80addc1c3e3eede7" id="r_aa8f0b9c79473501d80addc1c3e3eede7"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa8f0b9c79473501d80addc1c3e3eede7">dtlsSessionShutdown</a> (<a class="el" href="#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a>)</td></tr>
 <tr class="memitem:acf73231476e62e59c420acbea5ef5da5" id="r_acf73231476e62e59c420acbea5ef5da5"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acf73231476e62e59c420acbea5ef5da5">dtlsSessionOnOutBoundData</a> (<a class="el" href="#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a>, UINT64, <a class="el" href="#ad77d8c9319ed23de6e47280312ae6cb3">DtlsSessionOutboundPacketFunc</a>)</td></tr>
 <tr class="memitem:aef9e585b4cd05c87e563c16ad155f87b" id="r_aef9e585b4cd05c87e563c16ad155f87b"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aef9e585b4cd05c87e563c16ad155f87b">dtlsSessionOnStateChange</a> (<a class="el" href="#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a>, UINT64, <a class="el" href="#a25177524d00388228c47f9708c3568f8">DtlsSessionOnStateChange</a>)</td></tr>
@@ -1264,6 +1265,39 @@ Here is the caller graph for this function:</div>
 <area shape="poly" title=" " alt="" coords="494,97,419,116,367,127,366,122,417,111,489,97"/>
 <area shape="rect" href="group__PublicMemberFunctions.html#ga7dc5ad4eb5cc7e000396547279108d9b" title="Populate the provided answer that contains an RFC 3264 answer with the supported configurations for t..." alt="" coords="5,65,116,93"/>
 <area shape="poly" title=" " alt="" coords="176,80,116,82,116,77,181,78"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="ad5869ce872ab260831671a8463d18c97" name="ad5869ce872ab260831671a8463d18c97"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad5869ce872ab260831671a8463d18c97">&#9670;&#160;</a></span>dtlsSessionGetMaxRecordPayloadSize()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">STATUS dtlsSessionGetMaxRecordPayloadSize </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#a26ca7dadcdec16a8584b8a97811cb2f6">PDtlsSession</a></td>          <td class="paramname"><span class="paramname"><em>pDtlsSession</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">PUINT32</td>          <td class="paramname"><span class="paramname"><em>pSize</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="Dtls_8h_ad5869ce872ab260831671a8463d18c97_cgraph.png" border="0" usemap="#aDtls_8h_ad5869ce872ab260831671a8463d18c97_cgraph" loading="lazy" alt=""/></div>
+<map name="aDtls_8h_ad5869ce872ab260831671a8463d18c97_cgraph" id="aDtls_8h_ad5869ce872ab260831671a8463d18c97_cgraph">
+<area shape="rect" title=" " alt="" coords="5,32,275,60"/>
+<area shape="rect" href="Dtls__openssl_8c.html#af3bfcfebc77d873de4356b748060a048" title=" " alt="" coords="323,5,468,33"/>
+<area shape="poly" title=" " alt="" coords="275,29,310,28,305,29,275,34"/>
+<area shape="rect" href="Dtls__openssl_8c.html#a7098126d6dad351545fc6aea9afc2668" title=" " alt="" coords="323,57,468,85"/>
+<area shape="poly" title=" " alt="" coords="275,57,310,62,305,63,275,62"/>
 </map>
 </div>
 

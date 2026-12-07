@@ -213,7 +213,7 @@ Classes</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
 Macros</h2></td></tr>
-<tr class="memitem:a0edd4a8b5867780d88aed4ed2eb32f69" id="r_a0edd4a8b5867780d88aed4ed2eb32f69"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0edd4a8b5867780d88aed4ed2eb32f69">SCTP_MTU</a>&#160;&#160;&#160;1188</td></tr>
+<tr class="memitem:a06c8efda3468027d3dfc4bc733842f99" id="r_a06c8efda3468027d3dfc4bc733842f99"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a06c8efda3468027d3dfc4bc733842f99">SCTP_COMMON_HEADER_LENGTH</a>&#160;&#160;&#160;12</td></tr>
 <tr class="memitem:ac75d8cf2723d69586690e3d9bf2c0b07" id="r_ac75d8cf2723d69586690e3d9bf2c0b07"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac75d8cf2723d69586690e3d9bf2c0b07">SCTP_MAX_STREAMS</a>&#160;&#160;&#160;300</td></tr>
 <tr class="memitem:a6889aa3c52577bfcaffa30a78b046b40" id="r_a6889aa3c52577bfcaffa30a78b046b40"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6889aa3c52577bfcaffa30a78b046b40">SCTP_ASSOCIATION_DEFAULT_PORT</a>&#160;&#160;&#160;5000</td></tr>
 <tr class="memitem:a917a1172ea688d5578cc1fa9acdbd45b" id="r_a917a1172ea688d5578cc1fa9acdbd45b"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a917a1172ea688d5578cc1fa9acdbd45b">SCTP_DCEP_HEADER_LENGTH</a>&#160;&#160;&#160;12</td></tr>
@@ -268,7 +268,7 @@ Enumerations</h2></td></tr>
 Functions</h2></td></tr>
 <tr class="memitem:ad85436a428a275a11746838ca0a7229e" id="r_ad85436a428a275a11746838ca0a7229e"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad85436a428a275a11746838ca0a7229e">initSctpSession</a> ()</td></tr>
 <tr class="memitem:a5944157f6ac02b21d2524826b5df1ef7" id="r_a5944157f6ac02b21d2524826b5df1ef7"><td class="memItemLeft" align="right" valign="top">VOID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5944157f6ac02b21d2524826b5df1ef7">deinitSctpSession</a> ()</td></tr>
-<tr class="memitem:a391655f64df63accdb9de0604f01f863" id="r_a391655f64df63accdb9de0604f01f863"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a391655f64df63accdb9de0604f01f863">createSctpSession</a> (<a class="el" href="#ae9235620df689ec7b8892efad579dc76">PSctpSessionCallbacks</a>, TIMER_QUEUE_HANDLE, <a class="el" href="#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> *)</td></tr>
+<tr class="memitem:af7ca9a6688e74175dbbf87505ec8cd59" id="r_af7ca9a6688e74175dbbf87505ec8cd59"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af7ca9a6688e74175dbbf87505ec8cd59">createSctpSession</a> (<a class="el" href="#ae9235620df689ec7b8892efad579dc76">PSctpSessionCallbacks</a>, TIMER_QUEUE_HANDLE, UINT32, <a class="el" href="#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> *)</td></tr>
 <tr class="memitem:a174783b6995a8b50937d4c26ee29e518" id="r_a174783b6995a8b50937d4c26ee29e518"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a174783b6995a8b50937d4c26ee29e518">freeSctpSession</a> (<a class="el" href="#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> *)</td></tr>
 <tr class="memitem:a712efd6c846095230450727262155de9" id="r_a712efd6c846095230450727262155de9"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a712efd6c846095230450727262155de9">putSctpPacket</a> (<a class="el" href="#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a>, PBYTE, UINT32)</td></tr>
 <tr class="memitem:afacebbbcce1dba4acfc1665bd973c94b" id="r_afacebbbcce1dba4acfc1665bd973c94b"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afacebbbcce1dba4acfc1665bd973c94b">sctpSessionWriteMessage</a> (<a class="el" href="#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a>, UINT32, BOOL, PBYTE, UINT32, <a class="el" href="group__PublicStructures.html#gab970e0095d779c18c106620eac5fbbc6">PRtcDataChannelInit</a>, BOOL)</td></tr>
@@ -317,6 +317,20 @@ Functions</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">#define SCTP_ASSOCIATION_DEFAULT_PORT&#160;&#160;&#160;5000</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a06c8efda3468027d3dfc4bc733842f99" name="a06c8efda3468027d3dfc4bc733842f99"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a06c8efda3468027d3dfc4bc733842f99">&#9670;&#160;</a></span>SCTP_COMMON_HEADER_LENGTH</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define SCTP_COMMON_HEADER_LENGTH&#160;&#160;&#160;12</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -429,20 +443,6 @@ Functions</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">#define SCTP_MAX_STREAMS&#160;&#160;&#160;300</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a0edd4a8b5867780d88aed4ed2eb32f69" name="a0edd4a8b5867780d88aed4ed2eb32f69"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0edd4a8b5867780d88aed4ed2eb32f69">&#9670;&#160;</a></span>SCTP_MTU</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define SCTP_MTU&#160;&#160;&#160;1188</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -709,8 +709,8 @@ Functions</h2></td></tr>
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
-<a id="a391655f64df63accdb9de0604f01f863" name="a391655f64df63accdb9de0604f01f863"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a391655f64df63accdb9de0604f01f863">&#9670;&#160;</a></span>createSctpSession()</h2>
+<a id="af7ca9a6688e74175dbbf87505ec8cd59" name="af7ca9a6688e74175dbbf87505ec8cd59"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af7ca9a6688e74175dbbf87505ec8cd59">&#9670;&#160;</a></span>createSctpSession()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -728,6 +728,11 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">UINT32</td>          <td class="paramname"><span class="paramname"><em>maxPacketSize</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype"><a class="el" href="#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> *</td>          <td class="paramname"><span class="paramname"><em>ppSctpSession</em></span>&#160;)</td>
         </tr>
       </table>
@@ -735,8 +740,8 @@ Functions</h2></td></tr>
 <div class="dynheader">
 Here is the call graph for this function:</div>
 <div class="dyncontent">
-<div class="center"><img src="Sctp_8h_a391655f64df63accdb9de0604f01f863_cgraph.png" border="0" usemap="#aSctp_8h_a391655f64df63accdb9de0604f01f863_cgraph" loading="lazy" alt=""/></div>
-<map name="aSctp_8h_a391655f64df63accdb9de0604f01f863_cgraph" id="aSctp_8h_a391655f64df63accdb9de0604f01f863_cgraph">
+<div class="center"><img src="Sctp_8h_af7ca9a6688e74175dbbf87505ec8cd59_cgraph.png" border="0" usemap="#aSctp_8h_af7ca9a6688e74175dbbf87505ec8cd59_cgraph" loading="lazy" alt=""/></div>
+<map name="aSctp_8h_af7ca9a6688e74175dbbf87505ec8cd59_cgraph" id="aSctp_8h_af7ca9a6688e74175dbbf87505ec8cd59_cgraph">
 <area shape="rect" title=" " alt="" coords="5,109,146,137"/>
 <area shape="rect" href="Sctp_8c.html#a55eca852bfcd8b72d9a2429a23d39886" title=" " alt="" coords="197,5,350,33"/>
 <area shape="poly" title=" " alt="" coords="93,107,138,76,192,43,211,37,207,41,195,48,140,80,97,111"/>
@@ -789,7 +794,7 @@ Here is the caller graph for this function:</div>
 <area shape="poly" title=" " alt="" coords="571,19,542,22,542,17,577,19"/>
 <area shape="rect" href="Sctp_8c.html#ad5df1b7c8937f4d8fd9aad0892cd9481" title=" " alt="" coords="194,5,353,33"/>
 <area shape="poly" title=" " alt="" coords="383,19,353,22,353,17,388,19"/>
-<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="5,5,146,33"/>
+<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="5,5,146,33"/>
 <area shape="poly" title=" " alt="" coords="175,19,146,22,146,17,181,19"/>
 </map>
 </div>
@@ -857,7 +862,7 @@ Here is the caller graph for this function:</div>
 <div class="center"><img src="Sctp_8h_a174783b6995a8b50937d4c26ee29e518_icgraph.png" border="0" usemap="#aSctp_8h_a174783b6995a8b50937d4c26ee29e518_icgraph" loading="lazy" alt=""/></div>
 <map name="aSctp_8h_a174783b6995a8b50937d4c26ee29e518_icgraph" id="aSctp_8h_a174783b6995a8b50937d4c26ee29e518_icgraph">
 <area shape="rect" title=" " alt="" coords="415,32,540,60"/>
-<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="222,5,362,33"/>
+<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="222,5,362,33"/>
 <area shape="poly" title=" " alt="" coords="397,35,363,32,363,27,402,35"/>
 <area shape="rect" href="group__PublicMemberFunctions.html#ga433b1bd125e7f221bcdad97a2a0e8949" title="Free a RtcPeerConnection." alt="" coords="218,57,367,85"/>
 <area shape="poly" title=" " alt="" coords="402,56,368,64,367,58,397,57"/>
@@ -914,7 +919,7 @@ Here is the caller graph for this function:</div>
 <area shape="rect" title=" " alt="" coords="401,5,541,33"/>
 <area shape="rect" href="Sctp_8c.html#ad5df1b7c8937f4d8fd9aad0892cd9481" title=" " alt="" coords="194,5,353,33"/>
 <area shape="poly" title=" " alt="" coords="383,19,353,22,353,17,388,19"/>
-<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="5,5,146,33"/>
+<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="5,5,146,33"/>
 <area shape="poly" title=" " alt="" coords="175,19,146,22,146,17,181,19"/>
 </map>
 </div>
@@ -1025,7 +1030,7 @@ Here is the caller graph for this function:</div>
 <div class="center"><img src="Sctp_8h_a52d5a3f5c4ad9b73c69908b5e2b5733e_icgraph.png" border="0" usemap="#aSctp_8h_a52d5a3f5c4ad9b73c69908b5e2b5733e_icgraph" loading="lazy" alt=""/></div>
 <map name="aSctp_8h_a52d5a3f5c4ad9b73c69908b5e2b5733e_icgraph" id="aSctp_8h_a52d5a3f5c4ad9b73c69908b5e2b5733e_icgraph">
 <area shape="rect" title=" " alt="" coords="194,5,353,33"/>
-<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="5,5,146,33"/>
+<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="5,5,146,33"/>
 <area shape="poly" title=" " alt="" coords="175,19,146,22,146,17,181,19"/>
 </map>
 </div>
@@ -1309,7 +1314,7 @@ Here is the caller graph for this function:</div>
 <div class="center"><img src="Sctp_8h_a05d7da0b24d8d71f6884bb9b9139708c_icgraph.png" border="0" usemap="#aSctp_8h_a05d7da0b24d8d71f6884bb9b9139708c_icgraph" loading="lazy" alt=""/></div>
 <map name="aSctp_8h_a05d7da0b24d8d71f6884bb9b9139708c_icgraph" id="aSctp_8h_a05d7da0b24d8d71f6884bb9b9139708c_icgraph">
 <area shape="rect" title=" " alt="" coords="194,5,336,33"/>
-<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="5,5,146,33"/>
+<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="5,5,146,33"/>
 <area shape="poly" title=" " alt="" coords="176,19,146,22,146,17,181,19"/>
 </map>
 </div>
