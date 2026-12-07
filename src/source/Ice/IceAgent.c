@@ -2916,9 +2916,11 @@ STATUS handleStunPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen, PS
 
             if (pIceCandidatePair->state == ICE_CANDIDATE_PAIR_STATE_FROZEN || pIceCandidatePair->state == ICE_CANDIDATE_PAIR_STATE_WAITING ||
                 pIceCandidatePair->state == ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS) {
-                if (pIceAgent->iceAgentState == ICE_AGENT_STATE_CHECK_CONNECTION) {
-                    // Same check that executeCheckConnectionIceAgentState() sends from the queue, without the wait for the state timer.
+                if (pIceAgent->iceAgentState == ICE_AGENT_STATE_CHECK_CONNECTION &&
+                    pIceCandidatePair->state != ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS) {
+                    // First check on this pair: send it now. A pair that has a check in flight uses the queue, which the state timer paces.
                     CHK_STATUS(iceCandidatePairCheckConnection(pIceAgent->pBindingRequest, pIceAgent, pIceCandidatePair));
+                    pIceCandidatePair->state = ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS;
                 } else {
                     // schedule a connectivity check for the pair
                     CHK_STATUS(stackQueueEnqueue(pIceAgent->triggeredCheckQueue, (UINT64) pIceCandidatePair));
