@@ -58,6 +58,5 @@ var searchData=
   ['awaitingdcepack_55',['awaitingDcepAck',['../structKvsDataChannel.html#ab849e040b10c6c4804e65c3a6a4cd641',1,'KvsDataChannel']]],
   ['aws_5faccount_5fid_5flength_56',['AWS_ACCOUNT_ID_LENGTH',['../ChannelInfo_8c.html#a40af1f927e75758b31f06d8ff77ee58f',1,'ChannelInfo.c']]],
   ['aws_5fkvs_5farn_5fcode_5flength_57',['AWS_KVS_ARN_CODE_LENGTH',['../ChannelInfo_8c.html#ad6f47732083d8e0f3c785fee249ac181',1,'ChannelInfo.c']]],
-  ['aws_5fsig_5fv4_5fheader_5fhost_58',['AWS_SIG_V4_HEADER_HOST',['../LwsApiCalls_8h.html#adf01bc0b645c345c66976fa48f390aea',1,'LwsApiCalls.h']]],
-  ['awslcpqc_2eh_59',['AwsLcPqc.h',['../AwsLcPqc_8h.html',1,'']]]
+  ['aws_5fsig_5fv4_5fheader_5fhost_58',['AWS_SIG_V4_HEADER_HOST',['../LwsApiCalls_8h.html#adf01bc0b645c345c66976fa48f390aea',1,'LwsApiCalls.h']]]
 ];
