@@ -597,6 +597,38 @@ TEST_F(PeerConnectionApiTest, onSetStunServerIpCopiesCompleteAddress)
     EXPECT_EQ(STATUS_SUCCESS, onSetStunServerIp(0, (PCHAR) "192.0.2.10", &ipAddresses));
     EXPECT_EQ(0, MEMCMP(ipAddresses.ipv4Address.address, ipv4, IPV4_ADDRESS_LENGTH));
 
+    // A hostname in use is not replaced, even by one that resolves
+    MEMSET(&ipAddresses, 0x00, SIZEOF(ipAddresses));
+    EXPECT_EQ(STATUS_PEERCONNECTION_EARLY_DNS_RESOLUTION_FAILED, onSetStunServerIp(0, (PCHAR) "192.0.2.20", &ipAddresses));
+    MUTEX_LOCK(pWebRtcClientContext->stunCtxlock);
+    EXPECT_STREQ("192.0.2.10", pStunIpAddrCtx->hostname);
+    MUTEX_UNLOCK(pWebRtcClientContext->stunCtxlock);
+
+    // A failed lookup keeps the cache. The .invalid domain never resolves.
+    MUTEX_LOCK(pWebRtcClientContext->stunCtxlock);
+    pStunIpAddrCtx->hostnameInUse = FALSE;
+    MUTEX_UNLOCK(pWebRtcClientContext->stunCtxlock);
+    MEMSET(&ipAddresses, 0x00, SIZEOF(ipAddresses));
+    EXPECT_EQ(STATUS_PEERCONNECTION_EARLY_DNS_RESOLUTION_FAILED, onSetStunServerIp(0, (PCHAR) "stun.other.invalid", &ipAddresses));
+    MUTEX_LOCK(pWebRtcClientContext->stunCtxlock);
+    EXPECT_STREQ("192.0.2.10", pStunIpAddrCtx->hostname);
+    EXPECT_TRUE(pStunIpAddrCtx->isIpInitialized);
+    EXPECT_EQ(KVS_IP_FAMILY_TYPE_IPV4, pStunIpAddrCtx->kvsIpAddresses.ipv4Address.family);
+    MUTEX_UNLOCK(pWebRtcClientContext->stunCtxlock);
+
+    // A replacement before the pre-resolution task runs: the task keeps the hostname and records no resolution time
+    MUTEX_LOCK(pWebRtcClientContext->stunCtxlock);
+    MEMSET(pStunIpAddrCtx, 0x00, SIZEOF(StunIpAddrContext));
+    pStunIpAddrCtx->expirationDuration = 2 * HUNDREDS_OF_NANOS_IN_AN_HOUR;
+    MUTEX_UNLOCK(pWebRtcClientContext->stunCtxlock);
+    MEMSET(&ipAddresses, 0x00, SIZEOF(ipAddresses));
+    EXPECT_EQ(STATUS_SUCCESS, onSetStunServerIp(0, (PCHAR) "192.0.2.10", &ipAddresses));
+    resolveStunIceServerIp(NULL);
+    MUTEX_LOCK(pWebRtcClientContext->stunCtxlock);
+    EXPECT_STREQ("192.0.2.10", pStunIpAddrCtx->hostname);
+    EXPECT_EQ(0, pStunIpAddrCtx->stunDnsResolutionTime);
+    MUTEX_UNLOCK(pWebRtcClientContext->stunCtxlock);
+
     MUTEX_LOCK(pWebRtcClientContext->stunCtxlock);
     *pStunIpAddrCtx = savedCtx;
     MUTEX_UNLOCK(pWebRtcClientContext->stunCtxlock);

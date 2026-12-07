@@ -1038,6 +1038,10 @@ STATUS onSetStunServerIp(UINT64 customData, PCHAR url, PDualKvsIpAddresses pIpAd
             // The status stops resolveStunIceServerIp() from replacing the hostname
             newStunIpAddrCtx.status = STATUS_PEERCONNECTION_EARLY_DNS_RESOLUTION_FAILED;
             *pWebRtcClientContext->pStunIpAddrCtx = newStunIpAddrCtx;
+            DLOGI("Cached the STUN server address for %s", url);
+        } else {
+            // Keep the cached hostname, so later peer connections do not repeat a failing lookup under the lock
+            pWebRtcClientContext->pStunIpAddrCtx->hostnameInUse = TRUE;
         }
     }
 
@@ -1145,11 +1149,11 @@ PVOID resolveStunIceServerIp(PVOID args)
                     DLOGE("Failed to resolve %s", pWebRtcClientContext->pStunIpAddrCtx->hostname);
                 }
                 pWebRtcClientContext->pStunIpAddrCtx->startTime = GETTIME();
+                PROFILE_WITH_START_TIME_OBJ(stunDnsResolutionStartTime, pWebRtcClientContext->pStunIpAddrCtx->stunDnsResolutionTime,
+                                            "STUN DNS resolution time taken");
             } else {
                 DLOGW("Request already received to get the URL before resolution could even start...allowing higher layers to handle resolution");
             }
-            PROFILE_WITH_START_TIME_OBJ(stunDnsResolutionStartTime, pWebRtcClientContext->pStunIpAddrCtx->stunDnsResolutionTime,
-                                        "STUN DNS resolution time taken");
         }
         if (locked) {
             MUTEX_UNLOCK(pWebRtcClientContext->stunCtxlock);
