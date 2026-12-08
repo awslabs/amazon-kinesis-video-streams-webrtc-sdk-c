@@ -1,5 +1,9 @@
 #include "WebRTCClientTestFixture.h"
 
+#ifdef KVS_USE_MBEDTLS
+#include <mbedtls/version.h>
+#endif
+
 namespace com {
 namespace amazonaws {
 namespace kinesis {
@@ -112,6 +116,31 @@ TEST_F(CryptoBackendTest, turnsClientHelloOffersPqcGroups)
     // Either way, the key share is ML-KEM.
     ASSERT_FALSE(keyShares.empty());
     EXPECT_EQ(0x11ec, keyShares[0]);
+}
+
+#endif
+
+#ifdef KVS_USE_MBEDTLS
+
+// The SDK runs TLS and DTLS sessions on several threads at once. mbedTLS 3.6 and 4.x keep the PSA key store and RNG
+// in global state, and lock it only when built with MBEDTLS_THREADING_C. mbedTLS 3.6 creates the TLS 1.3 key share
+// of every TLS client handshake there. mbedTLS 2.x does not use the PSA key store for TLS or DTLS.
+TEST_F(CryptoBackendTest, mbedTlsBuiltWithThreading)
+{
+#if defined(_WIN32) || MBEDTLS_VERSION_MAJOR < 3
+    GTEST_SKIP() << "MBEDTLS_THREADING_C is required on mbedTLS 3 and 4, with pthreads";
+#elif MBEDTLS_VERSION_MAJOR == 3
+    // Ask the linked library, not the headers: a build tree that still holds an mbedTLS built before the option fails
+    // here.
+    EXPECT_EQ(0, mbedtls_version_check_feature("MBEDTLS_THREADING_C")) << "the linked mbedTLS was built without MBEDTLS_THREADING_C";
+    EXPECT_EQ(0, mbedtls_version_check_feature("MBEDTLS_THREADING_PTHREAD")) << "the linked mbedTLS was built without MBEDTLS_THREADING_PTHREAD";
+#else
+    // mbedTLS 4 takes the option from TF-PSA-Crypto's installed crypto_config.h, which mbedtls_version_check_feature()
+    // does not cover
+#if !defined(MBEDTLS_THREADING_C) || !defined(MBEDTLS_THREADING_PTHREAD)
+    FAIL() << "the installed TF-PSA-Crypto config does not set MBEDTLS_THREADING_C and MBEDTLS_THREADING_PTHREAD";
+#endif
+#endif
 }
 
 #endif

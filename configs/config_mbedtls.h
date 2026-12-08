@@ -19,15 +19,6 @@ extern "C" {
 #undef MBEDTLS_ECP_DP_SECP224K1_ENABLED
 #undef MBEDTLS_ECP_DP_SECP256K1_ENABLED
 
-// The SDK runs TLS and DTLS sessions on several threads at once. mbedTLS 3.6 creates the TLS 1.3 key share of every
-// TLS client handshake in its global PSA key store, and locks that store only when built with MBEDTLS_THREADING_C.
-// mbedTLS 4 gets the same options in its TF-PSA-Crypto config (CMake/Dependencies/libmbedtls-CMakeLists.txt).
-// mbedTLS 2.x does not use the PSA key store for TLS or DTLS.
-#if MBEDTLS_VERSION_MAJOR == 3 && !defined(_WIN32)
-#define MBEDTLS_THREADING_C
-#define MBEDTLS_THREADING_PTHREAD
-#endif
-
 // The mbedTLS 4 build links a mainline libwebsockets whose TLS layer calls
 // mbedtls_ssl_get_alpn_protocol() unconditionally. This user-config is applied
 // to the mbedTLS build itself, so undef'ing ALPN there breaks the lws link.
