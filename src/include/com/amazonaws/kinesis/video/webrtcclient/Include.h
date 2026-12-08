@@ -410,6 +410,7 @@ extern "C" {
 #define STATUS_TURN_CONNECTION_CREDENTIALS_REJECTED                        STATUS_ICE_BASE + 0x0000002e
 #define STATUS_ICE_SERVERS_FINAL                                           STATUS_ICE_BASE + 0x0000002f
 #define STATUS_ICE_CONSENT_EXPIRED                                         STATUS_ICE_BASE + 0x00000030
+#define STATUS_ICE_RESTART_ALREADY_RUNNING                                 STATUS_ICE_BASE + 0x00000031
 
 /*!@} */
 
@@ -2200,7 +2201,9 @@ PUBLIC_API STATUS setLocalDescription(PRtcPeerConnection, PRtcSessionDescription
  * @param[in] PRtcPeerConnection Initialized RtcPeerConnection
  * @param[in,out] PRtcSessionDescriptionInit IN/RtcSessionDescriptionInit that becomes our new remote description
  *
- * @return STATUS code of the execution. STATUS_SUCCESS on success
+ * @return STATUS code of the execution. STATUS_SUCCESS on success. STATUS_ICE_RESTART_ALREADY_RUNNING if the description has
+ * new ICE credentials while another thread is restarting ICE on this RtcPeerConnection. The ICE credentials are then unchanged.
+ * Call setRemoteDescription() again once that restart returns.
  */
 PUBLIC_API STATUS setRemoteDescription(PRtcPeerConnection, PRtcSessionDescriptionInit);
 
@@ -2212,7 +2215,9 @@ PUBLIC_API STATUS setRemoteDescription(PRtcPeerConnection, PRtcSessionDescriptio
  *
  * @param[in] PRtcPeerConnection Initialized RtcPeerConnection
  *
- * @return - STATUS code of the execution. STATUS_SUCCESS on success
+ * @return - STATUS code of the execution. STATUS_SUCCESS on success. STATUS_ICE_RESTART_ALREADY_RUNNING if
+ * another thread is restarting ICE on this RtcPeerConnection. The ICE credentials are then unchanged. Call restartIce()
+ * again once that restart returns.
  */
 PUBLIC_API STATUS restartIce(PRtcPeerConnection);
 

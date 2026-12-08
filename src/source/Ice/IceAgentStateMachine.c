@@ -184,8 +184,8 @@ STATUS fromNewIceAgentState(UINT64 customData, PUINT64 pState)
 
     CHK(pIceAgent != NULL && pState != NULL, STATUS_NULL_ARG);
 
-    // go directly to next state
-    state = ICE_AGENT_STATE_CHECK_CONNECTION;
+    // Wait for the remote credentials. A restart from a state callback leaves the agent in NEW without them.
+    state = ATOMIC_LOAD_BOOL(&pIceAgent->remoteCredentialReceived) ? ICE_AGENT_STATE_CHECK_CONNECTION : ICE_AGENT_STATE_NEW;
 
     *pState = state;
 

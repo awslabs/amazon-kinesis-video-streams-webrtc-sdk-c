@@ -1626,6 +1626,7 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
     ENTERS();
     STATUS retStatus = STATUS_SUCCESS;
     PCHAR remoteIceUfrag = NULL, remoteIcePwd = NULL;
+    CHAR localIceUfrag[LOCAL_ICE_UFRAG_LEN + 1] = {0}, localIcePwd[LOCAL_ICE_PWD_LEN + 1] = {0};
     UINT32 i, j;
     PSessionDescription pSessionDescription;
     BOOL remoteHasTwccExtmap = FALSE, remoteHasTwccRtcpFb = FALSE;
@@ -1780,9 +1781,12 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
     if (!IS_EMPTY_STRING(pKvsPeerConnection->remoteIceUfrag) && !IS_EMPTY_STRING(pKvsPeerConnection->remoteIcePwd) &&
         STRNCMP(pKvsPeerConnection->remoteIceUfrag, remoteIceUfrag, MAX_ICE_UFRAG_LEN) != 0 &&
         STRNCMP(pKvsPeerConnection->remoteIcePwd, remoteIcePwd, MAX_ICE_PWD_LEN) != 0) {
-        CHK_STATUS(generateJSONSafeString(pKvsPeerConnection->localIceUfrag, LOCAL_ICE_UFRAG_LEN));
-        CHK_STATUS(generateJSONSafeString(pKvsPeerConnection->localIcePwd, LOCAL_ICE_PWD_LEN));
-        CHK_STATUS(iceAgentRestart(pKvsPeerConnection->pIceAgent, pKvsPeerConnection->localIceUfrag, pKvsPeerConnection->localIcePwd));
+        // The peer connection takes the new local credentials only once the ICE agent restarted with them
+        CHK_STATUS(generateJSONSafeString(localIceUfrag, LOCAL_ICE_UFRAG_LEN));
+        CHK_STATUS(generateJSONSafeString(localIcePwd, LOCAL_ICE_PWD_LEN));
+        CHK_STATUS(iceAgentRestart(pKvsPeerConnection->pIceAgent, localIceUfrag, localIcePwd, ICE_AGENT_RESTART_TRIGGER_REMOTE_DESCRIPTION));
+        MEMCPY(pKvsPeerConnection->localIceUfrag, localIceUfrag, SIZEOF(localIceUfrag));
+        MEMCPY(pKvsPeerConnection->localIcePwd, localIcePwd, SIZEOF(localIcePwd));
         // This starts the gathering process timer callback that periodically checks for local candidate list
         CHK_STATUS(iceAgentStartGathering(pKvsPeerConnection->pIceAgent));
     }
@@ -1832,7 +1836,10 @@ CleanUp:
     if (pKvsPeerConnection != NULL && pKvsPeerConnection->isOffer) {
         SAFE_MEMFREE(pKvsPeerConnection->pRemoteSessionDescription);
     }
-    CHK_LOG_ERR(retStatus);
+    // Already logged at WARN in iceAgentRestart()
+    if (retStatus != STATUS_ICE_RESTART_ALREADY_RUNNING) {
+        CHK_LOG_ERR(retStatus);
+    }
 
     LEAVES();
     return retStatus;
@@ -2093,18 +2100,25 @@ STATUS restartIce(PRtcPeerConnection pPeerConnection)
     ENTERS();
     STATUS retStatus = STATUS_SUCCESS;
     PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pPeerConnection;
+    CHAR localIceUfrag[LOCAL_ICE_UFRAG_LEN + 1] = {0}, localIcePwd[LOCAL_ICE_PWD_LEN + 1] = {0};
 
     CHK(pKvsPeerConnection != NULL, STATUS_NULL_ARG);
 
-    /* generate new local uFrag and uPwd and clear out remote uFrag and uPwd */
-    CHK_STATUS(generateJSONSafeString(pKvsPeerConnection->localIceUfrag, LOCAL_ICE_UFRAG_LEN));
-    CHK_STATUS(generateJSONSafeString(pKvsPeerConnection->localIcePwd, LOCAL_ICE_PWD_LEN));
+    /* generate new local uFrag and uPwd. The peer connection takes them, and clears out the remote uFrag and uPwd,
+     * only once the ICE agent restarted with them. */
+    CHK_STATUS(generateJSONSafeString(localIceUfrag, LOCAL_ICE_UFRAG_LEN));
+    CHK_STATUS(generateJSONSafeString(localIcePwd, LOCAL_ICE_PWD_LEN));
+    CHK_STATUS(iceAgentRestart(pKvsPeerConnection->pIceAgent, localIceUfrag, localIcePwd, ICE_AGENT_RESTART_TRIGGER_RESTART_ICE));
+    MEMCPY(pKvsPeerConnection->localIceUfrag, localIceUfrag, SIZEOF(localIceUfrag));
+    MEMCPY(pKvsPeerConnection->localIcePwd, localIcePwd, SIZEOF(localIcePwd));
     pKvsPeerConnection->remoteIceUfrag[0] = '\0';
     pKvsPeerConnection->remoteIcePwd[0] = '\0';
-    CHK_STATUS(iceAgentRestart(pKvsPeerConnection->pIceAgent, pKvsPeerConnection->localIceUfrag, pKvsPeerConnection->localIcePwd));
 
 CleanUp:
-    CHK_LOG_ERR(retStatus);
+    // Already logged at WARN in iceAgentRestart()
+    if (retStatus != STATUS_ICE_RESTART_ALREADY_RUNNING) {
+        CHK_LOG_ERR(retStatus);
+    }
 
     LEAVES();
     return retStatus;
