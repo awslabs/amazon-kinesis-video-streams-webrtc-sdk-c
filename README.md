@@ -602,7 +602,7 @@ No message is relayed between peers unless both have authenticated to the KVS Si
 
 * A peer must hold IAM credentials authorized for [`kinesisvideo:ConnectAsMaster`](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/ConnectAsMaster.html) or [`kinesisvideo:ConnectAsViewer`](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/ConnectAsViewer.html) on the **specific channel ARN** before any SDP or ICE message is forwarded to the other peer.
 * Endpoint discovery ([`GetSignalingChannelEndpoint`](https://docs.aws.amazon.com/kinesisvideostreams/latest/dg/API_GetSignalingChannelEndpoint.html), [`DescribeSignalingChannel`](https://docs.aws.amazon.com/kinesisvideostreams/latest/dg/API_DescribeSignalingChannel.html)) and TURN credential issuance ([`GetIceServerConfig`](https://docs.aws.amazon.com/kinesisvideostreams/latest/dg/API_signaling_GetIceServerConfig.html)) are separately IAM-authorized.
-* All signaling traffic is carried over TLS (WSS).
+* All signaling traffic is carried over TLS (WSS). Media is encrypted with DTLS and SRTP. See [WebRTC encryption](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/kvswebrtc-encryption.html) and [Infrastructure security in Kinesis Video Streams with WebRTC](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/kvswebrtc-infrastructure-security.html).
 
 See [Control access to Amazon Kinesis Video Streams with WebRTC resources with IAM](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/kvswebrtc-how-iam.html) for policy examples, and [Security in Kinesis Video Streams with WebRTC](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/kvswebrtc-security.html) for the broader security model.
 
@@ -613,11 +613,13 @@ Because `Master` and `Viewer` are connection-initiation roles rather than privil
 The following are not supported deployments. In each case the SDK's authentication and payload-integrity assumptions no longer hold, and responsibility shifts to the application or operator:
 
 1. **Non-KVS signaling.** The SDK is designed to be used with the KVS Signaling Service, which provides TLS and SigV4 authentication on every signaling message. If you substitute your own signaling implementation, authentication and authorization of peers becomes your application's responsibility, not the SDK's.
-2. **A modified or non-standard sender in place of the SDK.** The SDK constructs protocol payloads (SDP, ICE/STUN, RTP, RTCP, SCTP/DCEP) in conformance with the negotiated WebRTC configuration and the relevant RFCs. A peer that replaces the SDK's send path, hand-crafts protocol messages at the application layer or emits payloads that lie outside those specifications, is outside the supported model.
+2. **Non-KVS STUN or TURN servers.** The SDK is designed to be used with the KVS STUN and TURN servers. TURN credentials come from [`GetIceServerConfig`](https://docs.aws.amazon.com/kinesisvideostreams/latest/dg/API_signaling_GetIceServerConfig.html), which is IAM-authorized. If you use your own STUN or TURN servers, securing them and controlling access to them becomes your responsibility, not the SDK's.
+3. **A modified or non-standard sender in place of the SDK.** The SDK constructs protocol payloads (SDP, ICE/STUN, RTP, RTCP, SCTP/DCEP) in conformance with the negotiated WebRTC configuration and the relevant RFCs. A peer that replaces the SDK's send path, hand-crafts protocol messages at the application layer or emits payloads that lie outside those specifications, is outside the supported model.
 
 ### Operational recommendations
 
-* Scope IAM policies to specific channel ARNs rather than `Resource: "*"`. Grant `ConnectAsMaster` and `ConnectAsViewer` only to the principals that need them.
+* Scope IAM policies to specific channel ARNs rather than `Resource: "*"`. Grant `ConnectAsMaster` and `ConnectAsViewer` only to the principals that need them. See [Security best practices for Amazon Kinesis Video Streams with WebRTC](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/kvswebrtc-security-best-practices.html).
+* `ConnectAsMaster` or `ConnectAsViewer` on a channel lets that principal send SDP, ICE, and media to the other peer. Grant it only to principals you trust with a session on that device.
 * Network topology and perimeter controls (NAT, firewall, or equivalent) are a customer responsibility under the [AWS Shared Responsibility Model](https://aws.amazon.com/compliance/shared-responsibility-model/). ICE binds media sockets to each of the host's network interfaces, so deployments should not expose the media stack on a publicly routable interface unless the surrounding controls explicitly permit it.
 * Use [IoT credentials](#setup-iot) rather than long-lived static keys on edge devices.
 * Rotate DTLS certificates per peer connection — see [Use Pre-generated Certificates](#use-pre-generated-certificates).
