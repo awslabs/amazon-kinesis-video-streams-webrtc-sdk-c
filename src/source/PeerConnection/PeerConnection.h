@@ -187,6 +187,7 @@ typedef struct {
     CHAR hostname[MAX_ICE_CONFIG_URI_LEN + 1];
     DualKvsIpAddresses kvsIpAddresses;
     BOOL isIpInitialized;
+    BOOL hostnameInUse; //!< TRUE after a peer connection asked for the cached hostname, or a lookup to replace it failed
     UINT64 startTime;
     UINT64 stunDnsResolutionTime;
     UINT64 expirationDuration;
@@ -216,6 +217,7 @@ UINT32 parseExtId(PCHAR);
 
 // visible for testing only
 VOID onIceConnectionStateChange(UINT64, UINT64);
+STATUS rtcpReportsCallback(UINT32, UINT64, UINT64);
 
 // STUN server address pre-resolution (initKvsWebRtc) handed to new peer connections
 PWebRtcClientContext getWebRtcClientInstance();
@@ -223,6 +225,7 @@ VOID releaseHoldOnInstance(PWebRtcClientContext);
 STATUS createWebRtcClientInstance();
 STATUS cleanupWebRtcClientInstance();
 STATUS onSetStunServerIp(UINT64, PCHAR, PDualKvsIpAddresses);
+PVOID resolveStunIceServerIp(PVOID);
 
 #ifdef __cplusplus
 }

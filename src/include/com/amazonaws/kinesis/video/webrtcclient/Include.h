@@ -409,6 +409,7 @@ extern "C" {
 #define STATUS_FAILED_TO_INIT_RELAY_CANDIDATES                             STATUS_ICE_BASE + 0x0000002d
 #define STATUS_TURN_CONNECTION_CREDENTIALS_REJECTED                        STATUS_ICE_BASE + 0x0000002e
 #define STATUS_ICE_SERVERS_FINAL                                           STATUS_ICE_BASE + 0x0000002f
+#define STATUS_ICE_CONSENT_EXPIRED                                         STATUS_ICE_BASE + 0x00000030
 
 /*!@} */
 
@@ -544,11 +545,12 @@ extern "C" {
  * WEBRTC SCTP related codes. Values are derived from STATUS_SCTP_BASE (0x5f000000)
  *  @{
  */
-#define STATUS_SCTP_BASE                 STATUS_PEERCONNECTION_BASE + 0x01000000
-#define STATUS_SCTP_SESSION_SETUP_FAILED STATUS_SCTP_BASE + 0x00000001
-#define STATUS_SCTP_INVALID_DCEP_PACKET  STATUS_SCTP_BASE + 0x00000002
-#define STATUS_SCTP_SENDV_FAILED         STATUS_SCTP_BASE + 0x00000003
-#define STATUS_SCTP_STREAM_ID_IN_USE     STATUS_SCTP_BASE + 0x00000004
+#define STATUS_SCTP_BASE                       STATUS_PEERCONNECTION_BASE + 0x01000000
+#define STATUS_SCTP_SESSION_SETUP_FAILED       STATUS_SCTP_BASE + 0x00000001
+#define STATUS_SCTP_INVALID_DCEP_PACKET        STATUS_SCTP_BASE + 0x00000002
+#define STATUS_SCTP_SENDV_FAILED               STATUS_SCTP_BASE + 0x00000003
+#define STATUS_SCTP_STREAM_ID_IN_USE           STATUS_SCTP_BASE + 0x00000004
+#define STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE STATUS_SCTP_BASE + 0x00000005
 /*!@} */
 
 /////////////////////////////////////////////////////
@@ -703,6 +705,15 @@ extern "C" {
  * Maximum length of DataChannel Protocol
  */
 #define MAX_DATA_CHANNEL_PROTOCOL_LEN 255
+
+/**
+ * Largest data channel message this side can send in a single message. dataChannelSend() rejects a larger message with
+ * STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE. Set it with the CMake option -DMAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES=N
+ * (2048-262144), and test that the other side can receive that size.
+ */
+#ifndef MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES
+#define MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES (64 * 1024)
+#endif
 
 /**
  * Maximum length of signaling message.
@@ -1532,6 +1543,10 @@ typedef struct {
                                                 //!< candidate has resolved instead of running to iceLocalCandidateGatheringTimeout. Defaults to
                                                 //!< FALSE, which keeps gathering open for TURN servers added later. When TRUE,
                                                 //!< peerConnectionUpdateIceServers returns STATUS_ICE_SERVERS_FINAL.
+    BOOL disableIceConsentChecks;               //!< ICE consent freshness checks (RFC 7675) are on by default: binding requests on the pair in
+                                                //!< use every few seconds. If the remote peer stops answering them for KVS_ICE_CONSENT_EXPIRY, the
+                                                //!< peer connection goes to FAILED with STATUS_ICE_CONSENT_EXPIRED. Set to TRUE to turn the checks
+                                                //!< off. Defaults to FALSE.
     BOOL keepTransceiverAddOrder;               //!< Set to TRUE to bind m-lines to transceivers in the order they were added with addTransceiver(),
                                                 //!< as browsers do (JSEP, RFC 8829 sections 5.2.1 and 5.10): the offer has one m-line per
                                                 //!< transceiver in add order, and each offered m-line binds to the first unbound matching
@@ -1549,6 +1564,7 @@ typedef struct {
 typedef struct {
     ICE_TRANSPORT_POLICY iceTransportPolicy;        //!< Indicates which candidates the ICE Agent is allowed to use.
     RtcIceServer iceServers[MAX_ICE_SERVERS_COUNT]; //!< Servers available to be used by ICE, such as STUN and TURN servers.
+                                                    //!< A server that fails to parse is skipped and logged.
     KvsRtcConfiguration kvsRtcConfiguration;        //!< Non-standard configuration options
 
     RtcCertificate
@@ -2474,6 +2490,10 @@ PUBLIC_API STATUS dataChannelOnOpen(PRtcDataChannel, UINT64, RtcOnOpen);
 /**
  * @brief Send data via the PRtcDataChannel
  *
+ * Each call sends one message. For a single message of up to MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES, you do not
+ * need to split the message. Otherwise, split it into messages of up to MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES, and
+ * reassemble them on the other side.
+ *
  * Reference: https://www.w3.org/TR/webrtc/#dfn-send
  *
  * @param[in] PRtcDataChannel Configured and connected PRtcDataChannel
@@ -2481,7 +2501,8 @@ PUBLIC_API STATUS dataChannelOnOpen(PRtcDataChannel, UINT64, RtcOnOpen);
  * @param[in] PBYTE Data that you wish to send
  * @param[in] UINT32 Length of the PBYTE you wish to send
  *
- * @return STATUS code of the execution. STATUS_SUCCESS on success
+ * @return STATUS code of the execution. STATUS_SUCCESS on success. STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE if the message is
+ *         larger than MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES; nothing is sent.
  *
  */
 PUBLIC_API STATUS dataChannelSend(PRtcDataChannel, BOOL, PBYTE, UINT32);

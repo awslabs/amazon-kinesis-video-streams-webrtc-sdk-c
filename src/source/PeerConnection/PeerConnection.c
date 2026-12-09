@@ -192,12 +192,18 @@ STATUS allocateSctp(PKvsPeerConnection pKvsPeerConnection)
     BOOL locked = FALSE;
     PHashTable pKeyed = NULL;
     AllocateSctpChannelList list;
-    UINT32 i;
+    UINT32 i, maxRecordPayloadSize, maxSctpPacketSize;
 
     MEMSET(&list, 0x00, SIZEOF(list));
 
     CHK(pKvsPeerConnection != NULL, STATUS_NULL_ARG);
     data.unkeyedDataChannels = NULL;
+
+    // The receiver passes each DTLS record to SCTP as one packet, so each SCTP packet must fit in one record
+    CHK_STATUS(dtlsSessionGetMaxRecordPayloadSize(pKvsPeerConnection->pDtlsSession, &maxRecordPayloadSize));
+    maxSctpPacketSize = MIN(DEFAULT_MTU_SIZE_BYTES, maxRecordPayloadSize);
+    DLOGD("Sending SCTP packets of up to %u bytes", maxSctpPacketSize);
+
     MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
     locked = TRUE;
 
@@ -224,7 +230,8 @@ STATUS allocateSctp(PKvsPeerConnection pKvsPeerConnection)
     sctpSessionCallbacks.dataChannelOpenFunc = onSctpSessionDataChannelOpen;
     sctpSessionCallbacks.dataChannelAckFunc = onSctpSessionDataChannelAck;
     sctpSessionCallbacks.customData = (UINT64) pKvsPeerConnection;
-    CHK_STATUS(createSctpSession(&sctpSessionCallbacks, pKvsPeerConnection->timerQueueHandle, &(pKvsPeerConnection->pSctpSession)));
+    CHK_STATUS(
+        createSctpSession(&sctpSessionCallbacks, pKvsPeerConnection->timerQueueHandle, maxSctpPacketSize, &(pKvsPeerConnection->pSctpSession)));
 
     // Snapshot the channels to open; they are announced and opened once the lock is released (channels are
     // only freed with the peer connection, so the pointers stay valid)
@@ -884,7 +891,7 @@ STATUS rtcpReportsCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData
     ENTERS();
     UNUSED_PARAM(timerId);
     STATUS retStatus = STATUS_SUCCESS;
-    BOOL ready = FALSE;
+    BOOL ready = FALSE, locked = FALSE;
     UINT64 ntpTime, rtpTime, delay;
     UINT32 packetCount, octetCount, packetLen, allocSize, ssrc;
     PBYTE rawPacket = NULL;
@@ -932,8 +939,16 @@ STATUS rtcpReportsCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData
         putUnalignedInt32BigEndian(rawPacket + 16, rtpTime);
         putUnalignedInt32BigEndian(rawPacket + 20, packetCount);
         putUnalignedInt32BigEndian(rawPacket + 24, octetCount);
+
+        // A libsrtp session is not thread safe, and every stream it clones from the outbound template shares that
+        // template's RTCP auth and cipher contexts. writeFrame(), the retransmitter and transceiverSendPictureLoss()
+        // encrypt under pSrtpSessionLock on other threads, so the sender report has to be encrypted under it too.
+        MUTEX_LOCK(pKvsPeerConnection->pSrtpSessionLock);
+        locked = TRUE;
         CHK_STATUS(encryptRtcpPacket(pKvsPeerConnection->pSrtpSession, rawPacket, (PINT32) &packetLen));
         CHK_STATUS(iceAgentSendPacket(pKvsPeerConnection->pIceAgent, rawPacket, packetLen));
+        MUTEX_UNLOCK(pKvsPeerConnection->pSrtpSessionLock);
+        locked = FALSE;
     }
 
     delay = 100 + (RAND() % 200);
@@ -944,6 +959,9 @@ STATUS rtcpReportsCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData
                                   &pKvsRtpTransceiver->rtcpReportsTimerId));
 
 CleanUp:
+    if (locked) {
+        MUTEX_UNLOCK(pKvsPeerConnection->pSrtpSessionLock);
+    }
     CHK_LOG_ERR(retStatus);
     SAFE_MEMFREE(rawPacket);
 
@@ -970,14 +988,22 @@ STATUS getStunAddr(PStunIpAddrContext pStunIpAddrCtx)
     pStunIpAddrCtx->kvsIpAddresses.ipv4Address.port = 0;
     pStunIpAddrCtx->kvsIpAddresses.ipv6Address.port = 0;
 
+    BOOL useDualStackMode = isEnvVarEnabled(USE_DUAL_STACK_ENDPOINTS_ENV_VAR);
+
     // Don't attempt to resolve IPv6 address if not in dual-stack mode.
-    if (!isEnvVarEnabled(USE_DUAL_STACK_ENDPOINTS_ENV_VAR)) {
+    if (!useDualStackMode) {
         ipv6Resolved = TRUE;
     }
+    struct addrinfo hints;
+    MEMSET(&hints, 0, SIZEOF(hints));
+    hints.ai_family = useDualStackMode ? AF_UNSPEC : AF_INET;
+    // Limit results to one entry per address; does not change the transport used for DNS.
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = useDualStackMode ? AI_ADDRCONFIG : 0;
 
     DLOGD("Resolving STUN server address for hostname: %s", pStunIpAddrCtx->hostname);
 
-    errCode = getaddrinfo(pStunIpAddrCtx->hostname, NULL, NULL, &res);
+    errCode = getaddrinfo(pStunIpAddrCtx->hostname, NULL, &hints, &res);
     if (errCode != 0) {
         DLOGI("Failed to resolve hostname with errcode: %d", errCode);
         retStatus = STATUS_RESOLVE_HOSTNAME_FAILED;
@@ -1016,6 +1042,7 @@ STATUS onSetStunServerIp(UINT64 customData, PCHAR url, PDualKvsIpAddresses pIpAd
     UNUSED_PARAM(customData);
     STATUS retStatus = STATUS_SUCCESS;
     BOOL locked = FALSE;
+    StunIpAddrContext newStunIpAddrCtx;
     PWebRtcClientContext pWebRtcClientContext = getWebRtcClientInstance();
     CHK_WARN(ATOMIC_LOAD_BOOL(&pWebRtcClientContext->isContextInitialized), STATUS_NULL_ARG, "WebRTC Client object Object not initialized");
 
@@ -1023,6 +1050,26 @@ STATUS onSetStunServerIp(UINT64 customData, PCHAR url, PDualKvsIpAddresses pIpAd
 
     MUTEX_LOCK(pWebRtcClientContext->stunCtxlock);
     locked = TRUE;
+
+    // resolveStunIceServerIp() builds the cached hostname from AWS_DEFAULT_REGION, and the region of the channel can be
+    // different. While no peer connection uses the cached hostname, cache the one that is asked for instead.
+    if (STRCMP(url, pWebRtcClientContext->pStunIpAddrCtx->hostname) != 0 && !pWebRtcClientContext->pStunIpAddrCtx->hostnameInUse) {
+        newStunIpAddrCtx = *pWebRtcClientContext->pStunIpAddrCtx;
+        SNPRINTF(newStunIpAddrCtx.hostname, SIZEOF(newStunIpAddrCtx.hostname), "%s", url);
+        if (getStunAddr(&newStunIpAddrCtx) == STATUS_SUCCESS &&
+            (newStunIpAddrCtx.kvsIpAddresses.ipv4Address.family != KVS_IP_FAMILY_TYPE_NOT_SET ||
+             newStunIpAddrCtx.kvsIpAddresses.ipv6Address.family != KVS_IP_FAMILY_TYPE_NOT_SET)) {
+            newStunIpAddrCtx.isIpInitialized = TRUE;
+            newStunIpAddrCtx.startTime = GETTIME();
+            // The status stops resolveStunIceServerIp() from replacing the hostname
+            newStunIpAddrCtx.status = STATUS_PEERCONNECTION_EARLY_DNS_RESOLUTION_FAILED;
+            *pWebRtcClientContext->pStunIpAddrCtx = newStunIpAddrCtx;
+            DLOGI("Cached the STUN server address for %s", url);
+        } else {
+            // Keep the cached hostname, so later peer connections do not repeat a failing lookup under the lock
+            pWebRtcClientContext->pStunIpAddrCtx->hostnameInUse = TRUE;
+        }
+    }
 
     // This covers a situation where say we receive a URL that is not the default STUN or the hostname is not populated
     // pWebRtcClientContext->pStunIpAddrCtx->status needs to be set to ensure we do not go ahead with resolution on thread
@@ -1032,6 +1079,7 @@ STATUS onSetStunServerIp(UINT64 customData, PCHAR url, PDualKvsIpAddresses pIpAd
         // This is to ensure we do not go ahead with STUN resolution if this call is already made
         pWebRtcClientContext->pStunIpAddrCtx->status = STATUS_PEERCONNECTION_EARLY_DNS_RESOLUTION_FAILED;
     } else {
+        pWebRtcClientContext->pStunIpAddrCtx->hostnameInUse = TRUE;
         if (pWebRtcClientContext->pStunIpAddrCtx->isIpInitialized) {
             DLOGI("Initialized successfully");
             if (currentTime > (pWebRtcClientContext->pStunIpAddrCtx->startTime + pWebRtcClientContext->pStunIpAddrCtx->expirationDuration)) {
@@ -1127,11 +1175,11 @@ PVOID resolveStunIceServerIp(PVOID args)
                     DLOGE("Failed to resolve %s", pWebRtcClientContext->pStunIpAddrCtx->hostname);
                 }
                 pWebRtcClientContext->pStunIpAddrCtx->startTime = GETTIME();
+                PROFILE_WITH_START_TIME_OBJ(stunDnsResolutionStartTime, pWebRtcClientContext->pStunIpAddrCtx->stunDnsResolutionTime,
+                                            "STUN DNS resolution time taken");
             } else {
                 DLOGW("Request already received to get the URL before resolution could even start...allowing higher layers to handle resolution");
             }
-            PROFILE_WITH_START_TIME_OBJ(stunDnsResolutionStartTime, pWebRtcClientContext->pStunIpAddrCtx->stunDnsResolutionTime,
-                                        "STUN DNS resolution time taken");
         }
         if (locked) {
             MUTEX_UNLOCK(pWebRtcClientContext->stunCtxlock);
@@ -2122,6 +2170,12 @@ STATUS initKvsWebRtc(VOID)
 
     KVS_CRYPTO_INIT();
     LOG_GIT_HASH();
+
+#ifdef KVS_USE_AWS_LC
+    /* Emit the crypto backend banner (version, FIPS state, PQC availability)
+     * once, after crypto init so FIPS self-tests have already run. */
+    awsLcLogCryptoBackend();
+#endif
 
     SET_INSTRUMENTED_ALLOCATORS();
 #ifdef ENABLE_DATA_CHANNEL
