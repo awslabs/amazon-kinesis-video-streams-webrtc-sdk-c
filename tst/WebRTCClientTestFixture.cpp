@@ -176,6 +176,29 @@ VOID WebRtcClientTestBase::clearJitterBufferForTest()
     }
 }
 
+std::vector<RTC_PEER_CONNECTION_STATE> WebRtcClientTestBase::waitForState(PeerConnectionStateRecorder& recorder, RTC_PEER_CONNECTION_STATE state,
+                                                                          UINT64 timeout)
+{
+    std::vector<RTC_PEER_CONNECTION_STATE> states;
+    UINT64 endTime = GETTIME() + timeout;
+
+    do {
+        {
+            std::lock_guard<std::mutex> guard(recorder.lock);
+            states = recorder.states;
+        }
+        for (auto it = states.begin(); it != states.end(); it++) {
+            if (*it == state) {
+                states.erase(it + 1, states.end());
+                return states;
+            }
+        }
+        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    } while (GETTIME() < endTime);
+
+    return states;
+}
+
 // Connect two RtcPeerConnections, and wait for them to be connected
 // in the given amount of time. Return false if they don't go to connected in
 // the expected amounted of time
@@ -219,11 +242,16 @@ bool WebRtcClientTestBase::connectTwoPeers(PRtcPeerConnection offerPc, PRtcPeerC
     EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnIceCandidate(answerPc, (UINT64) &offer, onICECandidateHdlr));
 
     auto onICEConnectionStateChangeHdlr = [](UINT64 customData, RTC_PEER_CONNECTION_STATE newState) -> void {
-        ATOMIC_INCREMENT((PSIZE_T) customData + newState);
+        PeerConnectionStateRecorder* pRecorder = (PeerConnectionStateRecorder*) customData;
+        ATOMIC_INCREMENT(pRecorder->pStateChangeCount + newState);
+        std::lock_guard<std::mutex> guard(pRecorder->lock);
+        pRecorder->states.push_back(newState);
     };
 
-    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnConnectionStateChange(offerPc, (UINT64) this->stateChangeCount, onICEConnectionStateChangeHdlr));
-    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnConnectionStateChange(answerPc, (UINT64) this->stateChangeCount, onICEConnectionStateChangeHdlr));
+    mOfferStates.pStateChangeCount = this->stateChangeCount;
+    mAnswerStates.pStateChangeCount = this->stateChangeCount;
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnConnectionStateChange(offerPc, (UINT64) &mOfferStates, onICEConnectionStateChangeHdlr));
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnConnectionStateChange(answerPc, (UINT64) &mAnswerStates, onICEConnectionStateChangeHdlr));
 
     EXPECT_EQ(STATUS_SUCCESS, createOffer(offerPc, &sdp));
     EXPECT_EQ(STATUS_SUCCESS, setLocalDescription(offerPc, &sdp));

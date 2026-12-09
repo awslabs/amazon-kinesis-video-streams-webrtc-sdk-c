@@ -162,12 +162,15 @@ TEST_F(PeerConnectionFunctionalityTest, consentChecksDisabled)
     freePeerConnection(&answerPc);
 }
 
-// Consent lost: no authenticated answer on the pair in use for KVS_ICE_CONSENT_EXPIRY fails ICE at the next check
+// Consent lost: no authenticated answer on the pair in use for KVS_ICE_CONSENT_EXPIRY fails ICE at the next check. The
+// peer connection reports it like any other loss of connectivity, even though data was received recently
 TEST_F(PeerConnectionFunctionalityTest, consentExpiryFailsIce)
 {
     RtcConfiguration configuration;
     PRtcPeerConnection offerPc = NULL, answerPc = NULL;
     PIceAgent pIceAgent;
+    std::vector<RTC_PEER_CONNECTION_STATE> expectedSequence = {RTC_PEER_CONNECTION_STATE_CONNECTING, RTC_PEER_CONNECTION_STATE_CONNECTED,
+                                                               RTC_PEER_CONNECTION_STATE_DISCONNECTED, RTC_PEER_CONNECTION_STATE_FAILED};
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
 
@@ -181,13 +184,8 @@ TEST_F(PeerConnectionFunctionalityTest, consentExpiryFailsIce)
     pIceAgent->lastConsentTime = GETTIME() - KVS_ICE_CONSENT_EXPIRY;
     MUTEX_UNLOCK(pIceAgent->lock);
 
-    for (auto i = 0; i <= 100 && ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]) == 0; i++) {
-        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
-    }
-
-    // Fails like a closed socket, without a disconnection first
-    EXPECT_TRUE(ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_DISCONNECTED]) == 0);
-    EXPECT_TRUE(ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]) == 1);
+    // The next consent check finds consent expired
+    EXPECT_EQ(expectedSequence, waitForState(mOfferStates, RTC_PEER_CONNECTION_STATE_FAILED, 2 * KVS_ICE_CONSENT_CHECK_INTERVAL));
     MUTEX_LOCK(pIceAgent->lock);
     EXPECT_EQ(STATUS_ICE_CONSENT_EXPIRED, pIceAgent->iceAgentStatus);
     EXPECT_EQ(ICE_AGENT_STATE_FAILED, pIceAgent->iceAgentState);
@@ -213,6 +211,8 @@ TEST_F(PeerConnectionFunctionalityTest, consentExpiryWithInboundDataChannelMessa
     PRtcDataChannel pDataChannel = NULL;
     PIceAgent pIceAgent;
     BYTE message[16];
+    std::vector<RTC_PEER_CONNECTION_STATE> expectedAnswerSequence = {RTC_PEER_CONNECTION_STATE_CONNECTING, RTC_PEER_CONNECTION_STATE_CONNECTED,
+                                                                     RTC_PEER_CONNECTION_STATE_DISCONNECTED, RTC_PEER_CONNECTION_STATE_FAILED};
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
     MEMSET(message, 'a', SIZEOF(message));
@@ -224,10 +224,6 @@ TEST_F(PeerConnectionFunctionalityTest, consentExpiryWithInboundDataChannelMessa
     ASSERT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
     THREAD_SLEEP(2 * HUNDREDS_OF_NANOS_IN_A_SECOND);
 
-    // Count only the answerer's state changes from here on
-    EXPECT_EQ(peerConnectionOnConnectionStateChange(offerPc, 0, [](UINT64, RTC_PEER_CONNECTION_STATE) {}), STATUS_SUCCESS);
-    MEMSET(&stateChangeCount, 0x00, SIZEOF(stateChangeCount));
-
     pIceAgent = ((PKvsPeerConnection) answerPc)->pIceAgent;
     MUTEX_LOCK(pIceAgent->lock);
     pIceAgent->lastConsentTime = GETTIME() - KVS_ICE_CONSENT_EXPIRY;
@@ -238,8 +234,8 @@ TEST_F(PeerConnectionFunctionalityTest, consentExpiryWithInboundDataChannelMessa
         THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
     }
 
-    EXPECT_EQ(1, ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]));
-    EXPECT_EQ(0, ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_CONNECTED]));
+    // The answerer never reports CONNECTED again once consent is lost
+    EXPECT_EQ(expectedAnswerSequence, waitForState(mAnswerStates, RTC_PEER_CONNECTION_STATE_FAILED, 0));
 
     closePeerConnection(offerPc);
     closePeerConnection(answerPc);
@@ -820,7 +816,8 @@ TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersThenDisconnectTest)
     ASSERT_EQ(TRUE, mAccessKeyIdSet);
     RtcConfiguration configuration;
     PRtcPeerConnection offerPc = NULL, answerPc = NULL;
-    UINT32 i;
+    std::vector<RTC_PEER_CONNECTION_STATE> expectedAnswerSequence = {RTC_PEER_CONNECTION_STATE_CONNECTING, RTC_PEER_CONNECTION_STATE_CONNECTED,
+                                                                     RTC_PEER_CONNECTION_STATE_DISCONNECTED};
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
 
@@ -832,17 +829,11 @@ TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersThenDisconnectTest)
     // free offerPc so it wont send anymore keep alives and answerPc will detect disconnection
     freePeerConnection(&offerPc);
 
-    THREAD_SLEEP(KVS_ICE_ENTER_STATE_DISCONNECTION_GRACE_PERIOD);
-
-    for (i = 0; i < 10; ++i) {
-        if (ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_DISCONNECTED]) > 0) {
-            break;
-        }
-
-        THREAD_SLEEP(HUNDREDS_OF_NANOS_IN_A_SECOND);
-    }
-
-    EXPECT_TRUE(ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_DISCONNECTED]) > 0);
+    // Whether the disconnection check or consent expiry comes first, the answerer reports DISCONNECTED. FAILED follows
+    // later, or at once on consent expiry, so the sequence is compared up to DISCONNECTED.
+    EXPECT_EQ(expectedAnswerSequence,
+              waitForState(mAnswerStates, RTC_PEER_CONNECTION_STATE_DISCONNECTED,
+                           KVS_ICE_ENTER_STATE_DISCONNECTION_GRACE_PERIOD + 10 * HUNDREDS_OF_NANOS_IN_A_SECOND));
 
     freePeerConnection(&answerPc);
 }

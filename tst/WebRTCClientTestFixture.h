@@ -6,6 +6,7 @@
 #include <mutex>
 #include <queue>
 #include <atomic>
+#include <vector>
 
 #define TEST_DEFAULT_REGION             ((PCHAR) "us-west-2")
 #define TEST_DEFAULT_STUN_URL_POSTFIX   (KINESIS_VIDEO_STUN_URL_POSTFIX)
@@ -24,11 +25,50 @@
 #define MAX_TEST_AWAIT_DURATION         (2 * HUNDREDS_OF_NANOS_IN_A_SECOND)
 #define TEST_CACHE_FILE_PATH            (PCHAR) "./.TestSignalingCache_v1"
 
+// gtest prints a peer connection state by name, so a failed sequence check reads like the expected sequence
+inline void PrintTo(RTC_PEER_CONNECTION_STATE state, std::ostream* os)
+{
+    switch (state) {
+        case RTC_PEER_CONNECTION_STATE_NONE:
+            *os << "NONE";
+            break;
+        case RTC_PEER_CONNECTION_STATE_NEW:
+            *os << "NEW";
+            break;
+        case RTC_PEER_CONNECTION_STATE_CONNECTING:
+            *os << "CONNECTING";
+            break;
+        case RTC_PEER_CONNECTION_STATE_CONNECTED:
+            *os << "CONNECTED";
+            break;
+        case RTC_PEER_CONNECTION_STATE_DISCONNECTED:
+            *os << "DISCONNECTED";
+            break;
+        case RTC_PEER_CONNECTION_STATE_FAILED:
+            *os << "FAILED";
+            break;
+        case RTC_PEER_CONNECTION_STATE_CLOSED:
+            *os << "CLOSED";
+            break;
+        default:
+            *os << "UNKNOWN(" << (UINT32) state << ")";
+            break;
+    }
+}
+
 namespace com {
 namespace amazonaws {
 namespace kinesis {
 namespace video {
 namespace webrtcclient {
+
+// The states one peer connection reports, in order
+struct PeerConnectionStateRecorder {
+    std::mutex lock;
+    std::vector<RTC_PEER_CONNECTION_STATE> states;
+    // Per-state counts shared by both peers, for tests that check stateChangeCount
+    PSIZE_T pStateChangeCount = NULL;
+};
 
 // This comes from Producer-C, but is not exported. We are copying it here instead of making it part of the public API.
 // It *MAY* become de-synchronized. If you hit issues after updating Producer-C confirm these two structs are in sync
@@ -287,6 +327,9 @@ class WebRtcClientTestBase : public ::testing::Test {
 
     bool connectTwoPeers(PRtcPeerConnection offerPc, PRtcPeerConnection answerPc, PCHAR pOfferCertFingerprint = NULL,
                          PCHAR pAnswerCertFingerprint = NULL);
+    // Waits up to timeout for the recorder to see state. Returns the states recorded up to and including the first
+    // occurrence of state, or all recorded states if state did not occur.
+    std::vector<RTC_PEER_CONNECTION_STATE> waitForState(PeerConnectionStateRecorder& recorder, RTC_PEER_CONNECTION_STATE state, UINT64 timeout);
     void addTrackToPeerConnection(PRtcPeerConnection pRtcPeerConnection, PRtcMediaStreamTrack track, PRtcRtpTransceiver* transceiver, RTC_CODEC codec,
                                   MEDIA_STREAM_TRACK_KIND kind);
     void getIceServers(PRtcConfiguration pRtcConfiguration);
@@ -310,6 +353,10 @@ class WebRtcClientTestBase : public ::testing::Test {
     UINT32 mLogLevel;
 
     SIZE_T stateChangeCount[RTC_PEER_CONNECTION_TOTAL_STATE_COUNT] = {0};
+    // Filled by connectTwoPeers: the states the offerer and the answerer report, in order. The first one is CONNECTING:
+    // ICE reports no NEW to the peer connection
+    PeerConnectionStateRecorder mOfferStates;
+    PeerConnectionStateRecorder mAnswerStates;
 
     CHAR mDefaultRegion[MAX_REGION_NAME_LEN + 1];
     BOOL mAccessKeyIdSet;
