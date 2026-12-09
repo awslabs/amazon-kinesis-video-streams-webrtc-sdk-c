@@ -1799,7 +1799,6 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
         CHK_STATUS(setPayloadTypesFromOffer(pKvsPeerConnection->pCodecTable, pKvsPeerConnection->pRtxTable, pSessionDescription));
     }
     CHK_STATUS(setTransceiverPayloadTypes(pKvsPeerConnection->pCodecTable, pKvsPeerConnection->pRtxTable, pKvsPeerConnection->pTransceivers));
-    CHK_STATUS(setReceiversSsrc(pSessionDescription, pKvsPeerConnection->pTransceivers, pKvsPeerConnection->pCodecTable));
 
     /* Apply remote offer to transceiver directions (e.g. mark removed tracks INACTIVE) so the app sees updated state before createAnswer. */
     if (!pKvsPeerConnection->isOffer) {
@@ -1824,6 +1823,12 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
         CHK_LOG_ERR(hashTableFree(pUnknownCodecRtpmapTable));
         CHK_STATUS(retStatus);
     }
+
+    // Give each remote m-line's SSRC to the transceiver bound to that m-line. As answerer, that is pAnswerTransceivers.
+    // As offerer, the answer mirrors our offer, which has one m-line per entry of pTransceivers.
+    CHK_STATUS(setReceiversSsrc(pSessionDescription,
+                                pKvsPeerConnection->isOffer ? pKvsPeerConnection->pTransceivers : pKvsPeerConnection->pAnswerTransceivers,
+                                pKvsPeerConnection->pCodecTable));
 
     if (NULL != GETENV(DEBUG_LOG_SDP)) {
         DLOGD("REMOTE_SDP:%s\n", pSessionDescriptionInit->sdp);

@@ -1880,7 +1880,9 @@ STATUS setReceiversSsrc(PSessionDescription pRemoteSessionDescription, PDoubleLi
     RTC_CODEC codec;
     PCHAR end = NULL;
 
-    for (currentMedia = 0; currentMedia < pRemoteSessionDescription->mediaCount; currentMedia++) {
+    // pTransceivers has one entry per remote audio/video m-line, in m-line order: the transceiver bound to that m-line.
+    CHK_STATUS(doubleListGetHeadNode(pTransceivers, &pCurNode));
+    for (currentMedia = 0; currentMedia < pRemoteSessionDescription->mediaCount && pCurNode != NULL; currentMedia++) {
         pMediaDescription = &(pRemoteSessionDescription->mediaDescriptions[currentMedia]);
         isVideoMediaSection = (STRNCMP(pMediaDescription->mediaName, MEDIA_SECTION_VIDEO_VALUE, ARRAY_SIZE(MEDIA_SECTION_VIDEO_VALUE) - 1) == 0);
         isAudioMediaSection = (STRNCMP(pMediaDescription->mediaName, MEDIA_SECTION_AUDIO_VALUE, ARRAY_SIZE(MEDIA_SECTION_AUDIO_VALUE) - 1) == 0);
@@ -1888,6 +1890,10 @@ STATUS setReceiversSsrc(PSessionDescription pRemoteSessionDescription, PDoubleLi
         ssrc = 0;
 
         if (isVideoMediaSection || isAudioMediaSection) {
+            CHK_STATUS(doubleListGetNodeData(pCurNode, &data));
+            pCurNode = pCurNode->pNext;
+            pKvsRtpTransceiver = (PKvsRtpTransceiver) data;
+
             for (currentAttribute = 0; currentAttribute < pMediaDescription->mediaAttributesCount && !foundSsrc; currentAttribute++) {
                 if (STRNCMP(pMediaDescription->sdpAttributes[currentAttribute].attributeName, SSRC_KEY,
                             STRLEN(pMediaDescription->sdpAttributes[currentAttribute].attributeName)) == 0) {
@@ -1898,33 +1904,21 @@ STATUS setReceiversSsrc(PSessionDescription pRemoteSessionDescription, PDoubleLi
                 }
             }
 
-            if (foundSsrc) {
-                CHK_STATUS(doubleListGetHeadNode(pTransceivers, &pCurNode));
-                while (pCurNode != NULL) {
-                    CHK_STATUS(doubleListGetNodeData(pCurNode, &data));
-                    pKvsRtpTransceiver = (PKvsRtpTransceiver) data;
-                    codec = pKvsRtpTransceiver->sender.track.codec;
-                    isVideoCodec = (codec == RTC_CODEC_VP8 || codec == RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE ||
-                                    codec == RTC_CODEC_H265);
-                    isAudioCodec = (codec == RTC_CODEC_MULAW || codec == RTC_CODEC_ALAW || codec == RTC_CODEC_OPUS);
+            codec = pKvsRtpTransceiver->sender.track.codec;
+            isVideoCodec = (codec == RTC_CODEC_VP8 || codec == RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE ||
+                            codec == RTC_CODEC_H265);
+            isAudioCodec = (codec == RTC_CODEC_MULAW || codec == RTC_CODEC_ALAW || codec == RTC_CODEC_OPUS);
 
-                    if (pKvsRtpTransceiver->jitterBufferSsrc == 0 &&
-                        ((isVideoCodec && isVideoMediaSection) || (isAudioCodec && isAudioMediaSection))) {
-                        // Finish iteration, we assigned the ssrc move on to next media section
-                        pKvsRtpTransceiver->jitterBufferSsrc = ssrc;
-                        pKvsRtpTransceiver->inboundStats.received.rtpStream.ssrc = ssrc;
-                        STRNCPY(pKvsRtpTransceiver->inboundStats.received.rtpStream.kind,
-                                pKvsRtpTransceiver->transceiver.receiver.track.kind == MEDIA_STREAM_TRACK_KIND_VIDEO ? "video" : "audio",
-                                ARRAY_SIZE(pKvsRtpTransceiver->inboundStats.received.rtpStream.kind));
-                        // Look up the payload type by codec, because sender.payloadType stays unset on a recvonly transceiver
-                        pKvsRtpTransceiver->pliEnabled = STATUS_SUCCEEDED(hashTableGet(codecTable, codec, &payloadType)) &&
-                            mediaHasRtcpFeedback(pMediaDescription, payloadType, "nack pli");
-
-                        pCurNode = NULL;
-                    } else {
-                        pCurNode = pCurNode->pNext;
-                    }
-                }
+            if (foundSsrc && pKvsRtpTransceiver->jitterBufferSsrc == 0 &&
+                ((isVideoCodec && isVideoMediaSection) || (isAudioCodec && isAudioMediaSection))) {
+                pKvsRtpTransceiver->jitterBufferSsrc = ssrc;
+                pKvsRtpTransceiver->inboundStats.received.rtpStream.ssrc = ssrc;
+                STRNCPY(pKvsRtpTransceiver->inboundStats.received.rtpStream.kind,
+                        pKvsRtpTransceiver->transceiver.receiver.track.kind == MEDIA_STREAM_TRACK_KIND_VIDEO ? "video" : "audio",
+                        ARRAY_SIZE(pKvsRtpTransceiver->inboundStats.received.rtpStream.kind));
+                // Look up the payload type by codec, because sender.payloadType stays unset on a recvonly transceiver
+                pKvsRtpTransceiver->pliEnabled = STATUS_SUCCEEDED(hashTableGet(codecTable, codec, &payloadType)) &&
+                    mediaHasRtcpFeedback(pMediaDescription, payloadType, "nack pli");
             }
         }
     }
