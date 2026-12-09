@@ -2985,7 +2985,7 @@ Here is the call graph for this function:</div>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramdir">[in]</td><td class="paramname"><a class="el" href="group__PublicStructures.html#ga70b3d75a41ee6e4999be2934451c956a">PRtcPeerConnection</a></td><td>Peer connection for which the stats need to be collected </td></tr>
-    <tr><td class="paramdir">[in]</td><td class="paramname"><a class="el" href="group__PublicStructures.html#ga575b38a26ceae3044dd16d8d72667ebf">PRtcRtpTransceiver</a></td><td>set to desired transceiver for RTP stats, NULL otherwise If set to NULL for RTP stats, the stats for the first transceiver are returned. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname"><a class="el" href="group__PublicStructures.html#ga575b38a26ceae3044dd16d8d72667ebf">PRtcRtpTransceiver</a></td><td>set to desired transceiver for RTP stats, NULL otherwise If set to NULL for RTP stats, the stats for the last added transceiver are returned, or for the first added one when <a class="el" href="group__StatusCodes.html#ga335057d0347567c48163f0f1b6dcc7ed">KvsRtcConfiguration.keepTransceiverAddOrder</a> is TRUE. </td></tr>
     <tr><td class="paramdir">[in,out]</td><td class="paramname"><a class="el" href="group__StatsStructures.html#gabdd6279872601de0a012f1f3f50c8c82">PRtcStats</a></td><td>The stats object with the RTCStatsType field populated</td></tr>
   </table>
   </dd>
