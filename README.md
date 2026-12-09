@@ -140,6 +140,10 @@ These would be applicable if the SDK is being linked with system dependencies in
 | **3.6.x** | **Yes** | (default) | |
 | 4.x | — | `-DUSE_MBEDTLS4=ON` | Implies `-DUSE_LIBSRTP3=ON` |
 
+> **mbedTLS 3.x and 4.x note — threading:** the bundled mbedTLS 3.6 and 4.x are built with
+> `MBEDTLS_THREADING_C` and `MBEDTLS_THREADING_PTHREAD` (except on Windows). If you build mbedTLS
+> 3.6 or 4.x yourself, enable both.
+
 > **mbedTLS 4 note — build prerequisites:** the mbedTLS 4 line builds
 > TF-PSA-Crypto from source, whose code generation needs Python 3 (3.8+)
 > with the `jinja2` and `jsonschema` modules available at configure time:
