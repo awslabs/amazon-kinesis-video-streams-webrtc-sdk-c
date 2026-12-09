@@ -1861,7 +1861,8 @@ STATUS iceAgentConsentTimerCallback(UINT32 timerId, UINT64 currentTime, UINT64 c
     locked = TRUE;
 
     // The peer's answer renews consent both ways; a missed one is not an error, the next check follows. Consent lost,
-    // KVS stops sending on the pair (RFC 7675 section 5.1) and fails ICE, like a closed socket.
+    // KVS stops sending on the pair (RFC 7675 section 5.1) and fails ICE, like a closed socket. The peer connection reports
+    // DISCONNECTED, then FAILED (onIceConnectionStateChange).
     pIceCandidatePair = pIceAgent->pDataSendingIceCandidatePair;
     if (pIceCandidatePair != NULL && pIceCandidatePair->state == ICE_CANDIDATE_PAIR_STATE_SUCCEEDED && pIceAgent->pBindingRequest != NULL) {
         if (currentTime >= pIceAgent->lastConsentTime + KVS_ICE_CONSENT_EXPIRY) {
@@ -3404,6 +3405,20 @@ STATUS iceAgentFatalError(PIceAgent pIceAgent, STATUS errorStatus)
 
     MUTEX_LOCK(pIceAgent->lock);
     pIceAgent->iceAgentStatus = errorStatus;
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+CleanUp:
+
+    return retStatus;
+}
+
+STATUS iceAgentGetStatus(PIceAgent pIceAgent, STATUS* pIceAgentStatus)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    CHK(pIceAgent != NULL && pIceAgentStatus != NULL, STATUS_NULL_ARG);
+
+    MUTEX_LOCK(pIceAgent->lock);
+    *pIceAgentStatus = pIceAgent->iceAgentStatus;
     MUTEX_UNLOCK(pIceAgent->lock);
 
 CleanUp:
