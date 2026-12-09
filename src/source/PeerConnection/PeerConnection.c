@@ -2167,6 +2167,8 @@ STATUS initKvsWebRtc(VOID)
     /* Emit the crypto backend banner (version, FIPS state, PQC availability)
      * once, after crypto init so FIPS self-tests have already run. */
     awsLcLogCryptoBackend();
+    /* A FIPS build must not run on a non-FIPS AWS-LC. */
+    CHK_STATUS(awsLcCheckFipsMode());
 #endif
 
     SET_INSTRUMENTED_ALLOCATORS();

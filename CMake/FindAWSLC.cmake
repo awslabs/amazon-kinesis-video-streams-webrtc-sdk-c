@@ -93,6 +93,56 @@ find_package_handle_standard_args(AWSLC
       "Could not find AWS-LC. AWSLC_INCLUDE_DIR is only accepted when <openssl/base.h> defines OPENSSL_IS_AWSLC, so a plain OpenSSL installation at the same prefix is rejected on purpose rather than silently linked. Searched: ${AWSLC_ROOT_DIR} ${OPEN_SRC_INSTALL_PREFIX}. If the prefix holds a previous OpenSSL build, remove it (rm -rf ${OPEN_SRC_INSTALL_PREFIX}) and reconfigure, or pass -DOPEN_SRC_INSTALL_PREFIX=<new-dir>.")
 
 if (AWSLC_FOUND)
+  # The FIPS and non-FIPS AWS-LC releases install the same headers and library
+  # names, so the OPENSSL_IS_AWSLC check above cannot tell them apart, and
+  # build_dependency() skips the AWS-LC build when the prefix already holds a
+  # libssl. A -DUSE_AWS_LC_FIPS=ON configure over a prefix left by a non-FIPS
+  # build (or the reverse) would then link the other kind silently.
+  #
+  # libcrypto carries its version string: "AWS-LC FIPS 3.1.0" in a FIPS build,
+  # "AWS-LC 5.15.0" in a non-FIPS build. Refuse a library of the wrong kind. A
+  # Windows import library (.lib for a DLL) has no such string; there only the
+  # run-time check in initKvsWebRtc() and createSignalingClientSync() applies.
+  file(STRINGS "${AWSLC_CRYPTO_LIBRARY}" _awslc_version_string
+       REGEX "AWS-LC (FIPS )?[0-9]+\\.[0-9]+\\.[0-9]+" LIMIT_COUNT 1)
+  if (NOT _awslc_version_string)
+    message(STATUS "AWS-LC: no version string in ${AWSLC_CRYPTO_LIBRARY}; the FIPS state is checked at run time only")
+  else()
+    if (_awslc_version_string MATCHES "AWS-LC FIPS ")
+      set(_awslc_is_fips TRUE)
+    else()
+      set(_awslc_is_fips FALSE)
+    endif()
+
+    set(_awslc_fips_error "")
+    if (USE_AWS_LC_FIPS AND NOT _awslc_is_fips)
+      string(CONCAT _awslc_fips_error
+          "USE_AWS_LC_FIPS=ON, but ${AWSLC_CRYPTO_LIBRARY} is a non-FIPS AWS-LC (${_awslc_version_string}). "
+          "It is most likely left in the dependency prefix by an earlier -DUSE_AWS_LC=ON build. "
+          "FIPS and non-FIPS AWS-LC install the same library names, so this would produce a binary "
+          "that is not FIPS validated.")
+    elseif (NOT USE_AWS_LC_FIPS AND _awslc_is_fips)
+      string(CONCAT _awslc_fips_error
+          "USE_AWS_LC_FIPS is not set, but ${AWSLC_CRYPTO_LIBRARY} is the AWS-LC FIPS module (${_awslc_version_string}). "
+          "It is most likely left in the dependency prefix by an earlier -DUSE_AWS_LC_FIPS=ON build. "
+          "Pass -DUSE_AWS_LC_FIPS=ON if you want the FIPS module.")
+    endif()
+
+    if (_awslc_fips_error)
+      # Forget the libraries found so the next configure searches again, for
+      # example in a new -DOPEN_SRC_INSTALL_PREFIX.
+      unset(AWSLC_INCLUDE_DIR CACHE)
+      unset(AWSLC_SSL_LIBRARY CACHE)
+      unset(AWSLC_CRYPTO_LIBRARY CACHE)
+      message(FATAL_ERROR
+        "${_awslc_fips_error}"
+        "\nRemove the dependency prefix and reconfigure:\n"
+        "    rm -rf ${OPEN_SRC_INSTALL_PREFIX}\n"
+        "Or build into a separate prefix:\n"
+        "    cmake .. -DOPEN_SRC_INSTALL_PREFIX=<new-dir>")
+    endif()
+  endif()
+
   set(AWSLC_LIBRARIES ${AWSLC_SSL_LIBRARY} ${AWSLC_CRYPTO_LIBRARY})
 
   # OpenSSL-compatible aliases so the rest of the build is backend-agnostic.
