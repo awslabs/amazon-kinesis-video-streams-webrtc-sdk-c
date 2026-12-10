@@ -117,7 +117,7 @@ STATUS dtlsSessionCopyOptions(PDtlsSession pDtlsSession, PDtlsSessionOptions pDt
 {
     ENTERS();
     STATUS retStatus = STATUS_SUCCESS;
-    UINT32 hostnameLen = 0;
+    UINT32 hostnameLen = 0, i, j;
 
     CHK(pDtlsSession != NULL, STATUS_NULL_ARG);
 
@@ -129,6 +129,13 @@ STATUS dtlsSessionCopyOptions(PDtlsSession pDtlsSession, PDtlsSessionOptions pDt
 
     // Each crypto backend checks the groups against the ones it has
     MEMCPY(pDtlsSession->keyExchangeGroups, pDtlsSessionOptions->keyExchangeGroups, SIZEOF(pDtlsSession->keyExchangeGroups));
+    // OpenSSL refuses a group listed twice and mbedTLS accepts it, so refuse it here for every backend
+    for (i = 0; i < MAX_DTLS_KEY_EXCHANGE_GROUPS && pDtlsSession->keyExchangeGroups[i] != 0; i++) {
+        for (j = 0; j < i; j++) {
+            CHK_ERR(pDtlsSession->keyExchangeGroups[j] != pDtlsSession->keyExchangeGroups[i], STATUS_INVALID_ARG,
+                    "DTLS key exchange group %u is listed more than once", pDtlsSession->keyExchangeGroups[i]);
+        }
+    }
 
     pDtlsSession->validationMode = pDtlsSessionOptions->validationMode;
     if (pDtlsSession->validationMode == DTLS_SESSION_VALIDATION_MODE_STRICT_SERVER) {

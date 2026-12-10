@@ -497,6 +497,25 @@ TEST_F(DtlsFunctionalityTest, unknownKeyExchangeGroupIsRejected)
     timerQueueFree(&timerQueueHandle);
 }
 
+// A group listed twice is refused on every backend
+TEST_F(DtlsFunctionalityTest, repeatedKeyExchangeGroupIsRejected)
+{
+    PDtlsSession pSession = NULL;
+    TIMER_QUEUE_HANDLE timerQueueHandle = INVALID_TIMER_QUEUE_HANDLE_VALUE;
+    DtlsSessionCallbacks callbacks;
+    DtlsSessionOptions options;
+
+    MEMSET(&callbacks, 0, SIZEOF(callbacks));
+    MEMSET(&options, 0x00, SIZEOF(options));
+    options.keyExchangeGroups[0] = DTLS_KEY_EXCHANGE_GROUP_SECP256R1;
+    options.keyExchangeGroups[1] = DTLS_KEY_EXCHANGE_GROUP_SECP384R1;
+    options.keyExchangeGroups[2] = DTLS_KEY_EXCHANGE_GROUP_SECP256R1;
+    EXPECT_EQ(STATUS_SUCCESS, timerQueueCreate(&timerQueueHandle));
+    EXPECT_EQ(STATUS_INVALID_ARG, createDtlsSessionWithOptions(&callbacks, timerQueueHandle, 0, FALSE, NULL, &options, &pSession));
+    EXPECT_TRUE(pSession == NULL);
+    timerQueueFree(&timerQueueHandle);
+}
+
 // A DTLS client limited to P-256 connects to a server with the library's groups, which would rather use X25519
 TEST_F(DtlsFunctionalityTest, handshakeWithClientKeyExchangeGroupsSet)
 {
