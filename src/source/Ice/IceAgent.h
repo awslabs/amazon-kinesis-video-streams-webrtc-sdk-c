@@ -35,6 +35,8 @@ extern "C" {
 // Ta in https://tools.ietf.org/html/rfc8445
 #define KVS_ICE_CONNECTION_CHECK_POLLING_INTERVAL  (50 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
 #define KVS_ICE_STATE_READY_TIMER_POLLING_INTERVAL (1 * HUNDREDS_OF_NANOS_IN_A_SECOND)
+// Delay from READY until the sockets of local candidates not in use are detached
+#define KVS_ICE_UNUSED_SOCKETS_DETACH_DELAY (5 * HUNDREDS_OF_NANOS_IN_A_SECOND)
 /* Control the calling rate of iceCandidateGatheringTimerTask. Can affect STUN TURN candidate gathering time */
 #define KVS_ICE_GATHER_CANDIDATE_TIMER_POLLING_INTERVAL (50 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
 
@@ -214,6 +216,13 @@ struct __IceAgent {
     volatile ATOMIC_BOOL processStun;
     volatile ATOMIC_BOOL addedRelayCandidate;
     volatile ATOMIC_BOOL stopGathering;
+    // Sends running outside the agent lock (iceAgentSendPacket)
+    volatile SIZE_T sendsInFlight;
+    // Sockets of local candidates not selected, freed outside the agent lock (iceAgentFreeUnusedSockets)
+    PSocketConnection unusedSockets[KVS_ICE_MAX_LOCAL_CANDIDATE_COUNT];
+    UINT32 unusedSocketCount;
+    // When the state timer detaches the sockets of local candidates not in use. INVALID_TIMESTAMP_VALUE if none due.
+    UINT64 unusedSocketsDetachTime;
 
     CHAR localUsername[MAX_ICE_CONFIG_USER_NAME_LEN + 1];
     CHAR localPassword[MAX_ICE_CONFIG_CREDENTIAL_LEN + 1];
@@ -373,6 +382,8 @@ STATUS iceCandidateSerialize(PIceCandidate, PCHAR, PUINT32);
  * @return - STATUS - status of execution
  */
 STATUS iceAgentSendPacket(PIceAgent, PBYTE, UINT32);
+VOID iceAgentWaitForSendsInFlight(PIceAgent);
+STATUS iceAgentFreeUnusedSockets(PIceAgent);
 
 /**
  * gather local IP addresses and create a udp port. If port creation succeeded then create a new candidate
