@@ -149,6 +149,26 @@ TEST_F(SocketConnectionFunctionalityTest, freeWhileListenerInReceiveCallback)
     EXPECT_EQ(STATUS_SUCCESS, freeSocketConnection(&pSenderSocket));
 }
 
+// A full send queue (ENOBUFS, ENOMEM) drops the packet but keeps the socket open. Other errors close it.
+TEST_F(SocketConnectionFunctionalityTest, sendNoBufferErrorsKeepSocketOpen)
+{
+    KvsIpAddress localhost;
+    PSocketConnection pSocketConnection = NULL;
+
+    setLocalhost(&localhost);
+    ASSERT_EQ(STATUS_SUCCESS,
+              createSocketConnection(KVS_IP_FAMILY_TYPE_IPV4, KVS_SOCKET_PROTOCOL_UDP, &localhost, NULL, 0, NULL, 0, &pSocketConnection));
+
+    CLOSE_SOCKET_IF_CANT_RETRY(ENOBUFS, pSocketConnection);
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pSocketConnection->connectionClosed));
+    CLOSE_SOCKET_IF_CANT_RETRY(ENOMEM, pSocketConnection);
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pSocketConnection->connectionClosed));
+    CLOSE_SOCKET_IF_CANT_RETRY(EBADF, pSocketConnection);
+    EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pSocketConnection->connectionClosed));
+
+    EXPECT_EQ(STATUS_SUCCESS, freeSocketConnection(&pSocketConnection));
+}
+
 } // namespace webrtcclient
 } // namespace video
 } // namespace kinesis
