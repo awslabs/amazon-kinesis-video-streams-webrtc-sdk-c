@@ -509,13 +509,7 @@ STATUS createDtlsSessionWithOptions(PDtlsSessionCallbacks pDtlsSessionCallbacks,
     PROFILE_CALL(CHK_STATUS(createSsl(pDtlsSession->pSslCtx, &pDtlsSession->pSsl)), "Create SSL session");
     SSL_set_app_data(pDtlsSession->pSsl, pDtlsSession);
     if (groupCount > 0) {
-#if (OPENSSL_VERSION_NUMBER >= 0x10100000L)
         CHK_ERR(SSL_set1_groups(pDtlsSession->pSsl, groupNids, groupCount) == 1, STATUS_INVALID_ARG, "OpenSSL rejected the DTLS key exchange groups");
-#elif (OPENSSL_VERSION_NUMBER >= 0x10002000L)
-        CHK_ERR(SSL_set1_curves(pDtlsSession->pSsl, groupNids, groupCount) == 1, STATUS_INVALID_ARG, "OpenSSL rejected the DTLS key exchange groups");
-#else
-        DLOGW("OpenSSL before 1.0.2 cannot set the DTLS key exchange groups: ignoring them");
-#endif
     }
     CHK_STATUS(dtlsSessionConfigureRemoteCertificateValidation(pDtlsSession));
 
