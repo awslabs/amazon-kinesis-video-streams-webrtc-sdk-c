@@ -1062,7 +1062,8 @@ TEST_F(PeerConnectionFunctionalityTest, exchangeMedia)
     EXPECT_EQ(246790, stats.sent.bytesSent);
 #endif
     EXPECT_EQ(2, stats.framesSent);
-    EXPECT_EQ(2472, stats.headerBytesSent);
+    // 206 packets * (12-byte RTP header + 8-byte RFC 8285 1-byte TWCC header extension)
+    EXPECT_EQ(4120, stats.headerBytesSent);
     EXPECT_LT(0, stats.lastPacketSentTimestamp);
 
     RtcInboundRtpStreamStats answerStats{};
@@ -1938,8 +1939,8 @@ TEST_F(PeerConnectionFunctionalityTest, twccHeaderOnlyOnEnabledTransceivers)
     // After connection, simulate Firefox scenario: disable TWCC on audio transceiver
     PKvsRtpTransceiver pKvsOfferAudioTransceiver = (PKvsRtpTransceiver) offerAudioTransceiver;
     PKvsRtpTransceiver pKvsOfferVideoTransceiver = (PKvsRtpTransceiver) offerVideoTransceiver;
-    pKvsOfferAudioTransceiver->twccEnabled = FALSE;
-    pKvsOfferVideoTransceiver->twccEnabled = TRUE;
+    ATOMIC_STORE_BOOL(&pKvsOfferAudioTransceiver->twccEnabled, FALSE);
+    ATOMIC_STORE_BOOL(&pKvsOfferVideoTransceiver->twccEnabled, TRUE);
 
     PKvsPeerConnection pKvsOfferPc = (PKvsPeerConnection) offerPc;
     SIZE_T twccSeqBefore = ATOMIC_LOAD(&pKvsOfferPc->transportWideSequenceNumber);

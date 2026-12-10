@@ -560,13 +560,16 @@ STATUS populateSingleMediaSection(PKvsPeerConnection pKvsPeerConnection, PKvsRtp
     PCHAR currentFmtp = NULL, rtpMapValueChar = NULL;
     CHAR remoteSdpAttributeValue[MAX_SDP_ATTRIBUTE_VALUE_LENGTH];
     INT32 amountWritten = 0;
+    UINT16 twccExtId = 0;
 
     CHK(pKvsRtpTransceiver != NULL, STATUS_NULL_ARG);
     CHK(pKvsPeerConnection->isOffer || pRemoteSessionDescription != NULL, STATUS_NULL_ARG);
 
-    // Set per-transceiver TWCC flag based on whether this m-line negotiated TWCC
-    if (pKvsPeerConnection->twccExtId != 0) {
-        pKvsRtpTransceiver->twccEnabled = pKvsPeerConnection->remoteTwccOfferedPerMedia[mediaSectionId];
+    // In answer mode, set per-transceiver TWCC flag from the remote offer.
+    // In offer mode, twccEnabled is updated when setRemoteDescription() processes the remote answer.
+    if (!pKvsPeerConnection->isOffer) {
+        ATOMIC_STORE_BOOL(&pKvsRtpTransceiver->twccEnabled,
+                          (ATOMIC_LOAD(&pKvsPeerConnection->twccExtId) != 0 && pKvsPeerConnection->remoteTwccOfferedPerMedia[mediaSectionId]));
     }
 
     PRtcMediaStreamTrack pRtcMediaStreamTrack = &(pKvsRtpTransceiver->sender.track);
@@ -999,7 +1002,8 @@ STATUS populateSingleMediaSection(PKvsPeerConnection pKvsPeerConnection, PKvsRtp
     CHK_ERR(amountWritten > 0, STATUS_INTERNAL_ERROR, "Full rtcp-fb goog-remb could not be written");
     attributeCount++;
 
-    if (pKvsPeerConnection->twccExtId != 0 && pKvsPeerConnection->remoteTwccOfferedPerMedia[mediaSectionId]) {
+    twccExtId = (UINT16) ATOMIC_LOAD(&pKvsPeerConnection->twccExtId);
+    if (twccExtId != 0 && (pKvsPeerConnection->isOffer || pKvsPeerConnection->remoteTwccOfferedPerMedia[mediaSectionId])) {
         STRCPY(pSdpMediaDescription->sdpAttributes[attributeCount].attributeName, "rtcp-fb");
         amountWritten =
             SNPRINTF(pSdpMediaDescription->sdpAttributes[attributeCount].attributeValue,
@@ -1008,9 +1012,9 @@ STATUS populateSingleMediaSection(PKvsPeerConnection pKvsPeerConnection, PKvsRtp
         attributeCount++;
 
         STRCPY(pSdpMediaDescription->sdpAttributes[attributeCount].attributeName, "extmap");
-        amountWritten = SNPRINTF(pSdpMediaDescription->sdpAttributes[attributeCount].attributeValue,
-                                 SIZEOF(pSdpMediaDescription->sdpAttributes[attributeCount].attributeValue), "%u %s", pKvsPeerConnection->twccExtId,
-                                 TWCC_EXT_URL);
+        amountWritten =
+            SNPRINTF(pSdpMediaDescription->sdpAttributes[attributeCount].attributeValue,
+                     SIZEOF(pSdpMediaDescription->sdpAttributes[attributeCount].attributeValue), "%u %s", (UINT32) twccExtId, TWCC_EXT_URL);
         CHK_ERR(amountWritten > 0, STATUS_INTERNAL_ERROR, "Full extmap twcc could not be written");
         attributeCount++;
     }
