@@ -749,6 +749,9 @@ INT32 getErrorCode(VOID)
         case WSAEINTR:
             error = EINTR;
             break;
+        case WSAENOBUFS:
+            error = ENOBUFS;
+            break;
         default:
             /* leave unchanged */
             break;
@@ -778,6 +781,9 @@ PCHAR getErrorString(INT32 error)
             break;
         case EINTR:
             error = WSAEINTR;
+            break;
+        case ENOBUFS:
+            error = WSAENOBUFS;
             break;
         default:
             /* leave unchanged */
