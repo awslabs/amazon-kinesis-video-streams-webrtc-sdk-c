@@ -281,7 +281,7 @@ Variables</h2></td></tr>
 <tr class="memitem:ga259ca892dd0f8fa2ac36f517e0cd6c21" id="r_ga259ca892dd0f8fa2ac36f517e0cd6c21"><td class="memItemLeft" align="right" valign="top">BOOL&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga259ca892dd0f8fa2ac36f517e0cd6c21">KvsRtcConfiguration::disableNonRoutablePeersFilterForRelay</a></td></tr>
 <tr class="memitem:ga2473c7291fc9e8a47ab215810dcbcfc4" id="r_ga2473c7291fc9e8a47ab215810dcbcfc4"><td class="memItemLeft" align="right" valign="top">BOOL&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga2473c7291fc9e8a47ab215810dcbcfc4">KvsRtcConfiguration::iceServersFinal</a></td></tr>
 <tr class="memitem:ga33db26580dfa2849353609e69489a45e" id="r_ga33db26580dfa2849353609e69489a45e"><td class="memItemLeft" align="right" valign="top">BOOL&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga33db26580dfa2849353609e69489a45e">KvsRtcConfiguration::disableIceConsentChecks</a></td></tr>
-<tr class="memitem:gae87c8b4f0e63faa24b496e47e93bbaef" id="r_gae87c8b4f0e63faa24b496e47e93bbaef"><td class="memItemLeft" align="right" valign="top">UINT16&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gae87c8b4f0e63faa24b496e47e93bbaef">KvsRtcConfiguration::dtlsKeyExchangeGroups</a> [8]</td></tr>
+<tr class="memitem:ga335057d0347567c48163f0f1b6dcc7ed" id="r_ga335057d0347567c48163f0f1b6dcc7ed"><td class="memItemLeft" align="right" valign="top">BOOL&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga335057d0347567c48163f0f1b6dcc7ed">KvsRtcConfiguration::keepTransceiverAddOrder</a></td></tr>
 <tr class="memitem:ga5088878594e4eab3d1b5010960fc15a5" id="r_ga5088878594e4eab3d1b5010960fc15a5"><td class="memItemLeft" align="right" valign="top"><a class="el" href="group__PublicEnums.html#ga9447d6f4c97788d32853140452659f70">ICE_TRANSPORT_POLICY</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga5088878594e4eab3d1b5010960fc15a5">RtcConfiguration::iceTransportPolicy</a></td></tr>
 <tr class="memdesc:ga5088878594e4eab3d1b5010960fc15a5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Indicates which candidates the ICE Agent is allowed to use.  <br /></td></tr>
 <tr class="memitem:gabfdc739c5ecb2b1e3ff01afc467d2605" id="r_gabfdc739c5ecb2b1e3ff01afc467d2605"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structRtcIceServer.html">RtcIceServer</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gabfdc739c5ecb2b1e3ff01afc467d2605">RtcConfiguration::iceServers</a> [(5 *4+1)]</td></tr>
@@ -541,7 +541,7 @@ Variables</h2></td></tr>
       </table>
 </div><div class="memdoc">
 <b>Value:</b><div class="fragment"><div class="line">((h) != <a class="code hl_define" href="#ga2b482ee4231032c03a94091b7ee61990">INVALID_SIGNALING_CLIENT_HANDLE_VALUE</a>)</div>
-<div class="ttc" id="agroup__StatusCodes_html_ga2b482ee4231032c03a94091b7ee61990"><div class="ttname"><a href="#ga2b482ee4231032c03a94091b7ee61990">INVALID_SIGNALING_CLIENT_HANDLE_VALUE</a></div><div class="ttdeci">#define INVALID_SIGNALING_CLIENT_HANDLE_VALUE</div><div class="ttdoc">This is a sentinel indicating an invalid handle value.</div><div class="ttdef"><b>Definition</b> Include.h:1032</div></div>
+<div class="ttc" id="agroup__StatusCodes_html_ga2b482ee4231032c03a94091b7ee61990"><div class="ttname"><a href="#ga2b482ee4231032c03a94091b7ee61990">INVALID_SIGNALING_CLIENT_HANDLE_VALUE</a></div><div class="ttdeci">#define INVALID_SIGNALING_CLIENT_HANDLE_VALUE</div><div class="ttdoc">This is a sentinel indicating an invalid handle value.</div><div class="ttdef"><b>Definition</b> Include.h:1018</div></div>
 </div><!-- fragment -->
 <p>Checks for the handle validity. </p>
 
@@ -1298,21 +1298,6 @@ Variables</h2></td></tr>
 
 </div>
 </div>
-<a id="gae87c8b4f0e63faa24b496e47e93bbaef" name="gae87c8b4f0e63faa24b496e47e93bbaef"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#gae87c8b4f0e63faa24b496e47e93bbaef">&#9670;&#160;</a></span>dtlsKeyExchangeGroups</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">UINT16 KvsRtcConfiguration::dtlsKeyExchangeGroups[8]</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-<p>DTLS_KEY_EXCHANGE_GROUP_* values, most preferred first, ending at the first 0. All 0 (default) keeps the crypto library's groups. Used for the peer connection and stuns: servers. Include DTLS_KEY_EXCHANGE_GROUP_SECP256R1: as the DTLS client, a list without it fails the handshake with ECDSA P-256 certificates, the SDK's default. As the DTLS server, OpenSSL follows the client's order among these groups, and mbedTLS follows this list's order. </p>
-
-</div>
-</div>
 <a id="ga5c15cbd11d88a30b5d78d43380a4cbca" name="ga5c15cbd11d88a30b5d78d43380a4cbca"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga5c15cbd11d88a30b5d78d43380a4cbca">&#9670;&#160;</a></span>duration</h2>
 
@@ -1622,6 +1607,21 @@ Variables</h2></td></tr>
 </div><div class="memdoc">
 
 <p>SCTP stream id, 0-299. Required when negotiated is TRUE, ignored otherwise. </p>
+
+</div>
+</div>
+<a id="ga335057d0347567c48163f0f1b6dcc7ed" name="ga335057d0347567c48163f0f1b6dcc7ed"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga335057d0347567c48163f0f1b6dcc7ed">&#9670;&#160;</a></span>keepTransceiverAddOrder</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">BOOL KvsRtcConfiguration::keepTransceiverAddOrder</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Set to TRUE to bind m-lines to transceivers in the order they were added with <a class="el" href="group__PublicMemberFunctions.html#ga5b89dc2e301e35f30330c57bc1361dcb" title="Create a new RtcRtpTransceiver and add it to the set of transceivers.">addTransceiver()</a>, as browsers do (JSEP, RFC 8829 sections 5.2.1 and 5.10): the offer has one m-line per transceiver in add order, and each offered m-line binds to the first unbound matching transceiver in add order. Defaults to FALSE, which keeps the legacy reverse add order (the last added transceiver gets the first m-line). It changes the m-line order of offers, which transceiver each offered m-line binds to when several share a codec, and which transceiver <a class="el" href="group__PublicMemberFunctions.html#ga469e0f69e03630ad5b03d8921afd62be" title="Get the relevant/all metrics based on the RTCStatsType field. This does not include any signaling rel...">rtcPeerConnectionGetMetrics()</a> reads for RTP stats when passed NULL: the first added when TRUE, the last added when FALSE. Offered m-lines still bind by codec first, as when FALSE: add order only decides among transceivers with the same codec. </p>
 
 </div>
 </div>
