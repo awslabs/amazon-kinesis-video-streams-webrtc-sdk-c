@@ -243,7 +243,10 @@ STATUS iceUtilsSendData(PBYTE buffer, UINT32 size, PKvsIpAddress pDest, PSocketC
 
 CleanUp:
 
-    CHK_LOG_ERR(retStatus);
+    // A full send queue drops packets often under load. socketSendDataWithRetry() logs it at debug level.
+    if (retStatus != STATUS_SEND_DATA_FAILED) {
+        CHK_LOG_ERR(retStatus);
+    }
 
     return retStatus;
 }
