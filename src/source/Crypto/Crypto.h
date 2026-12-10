@@ -60,13 +60,40 @@ extern "C" {
 
 /*
  * FIPS is chosen when AWS-LC is built (-DFIPS=1). There is no runtime switch,
- * so do not call FIPS_mode_set(). Crypto_awslc.c logs a mismatch between
- * FIPS_mode() and KVS_USE_AWS_LC_FIPS.
+ * so do not call FIPS_mode_set(). awsLcCheckFipsMode() below fails when
+ * FIPS_mode() does not match KVS_USE_AWS_LC_FIPS.
  */
 
 /* Logs the AWS-LC version, FIPS state and offered groups once. Called from
  * initKvsWebRtc(). */
 VOID awsLcLogCryptoBackend(VOID);
+
+/*
+ * Returns STATUS_AWS_LC_FIPS_MODE_MISMATCH when the SDK was built with
+ * -DUSE_AWS_LC_FIPS=ON but the AWS-LC loaded at run time is not a FIPS build.
+ * CMake refuses the mismatch at configure time, but the library loaded at run
+ * time can still differ, for example through LD_LIBRARY_PATH.
+ *
+ * Header-only because both SDK libraries call it: initKvsWebRtc() in
+ * kvsWebrtcClient and createSignalingClientSync() in kvsWebrtcSignalingClient.
+ * See AwsLcPqc.h for why the two libraries cannot share a compiled function.
+ */
+static inline STATUS awsLcCheckFipsMode(VOID)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+#ifdef KVS_USE_AWS_LC_FIPS
+    const CHAR* pLoadedVersion = NULL;
+
+    if (FIPS_mode() != 1) {
+        pLoadedVersion = OpenSSL_version(OPENSSL_VERSION);
+        DLOGE("AWS-LC FIPS MISMATCH: built with -DUSE_AWS_LC_FIPS=ON but the loaded AWS-LC is not a FIPS build "
+              "(loaded library reports: %s). This binary is not FIPS validated, so it refuses to start.",
+              pLoadedVersion != NULL ? pLoadedVersion : "unknown");
+        retStatus = STATUS_AWS_LC_FIPS_MODE_MISMATCH;
+    }
+#endif
+    return retStatus;
+}
 
 /* awsLcConfigureTlsGroups() is in AwsLcPqc.h, included at the end of this file. */
 #endif /* KVS_USE_AWS_LC */
