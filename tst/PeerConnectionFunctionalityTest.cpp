@@ -2511,12 +2511,13 @@ TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersWithLongRoundTrip)
     RtcSessionDescriptionInit sdp;
     DelayingUdpProxy proxy;
     UINT16 portA = 0, portB = 0;
-    UINT64 offerConnectedTime = 0, answerConnectedTime = 0, deadline;
+    UINT64 deadline;
+    std::atomic<bool> offerConnected(false), answerConnected(false);
 
-    // Use the first IPv4 interface that is up and not loopback
+    // Use the first IPv4 interface that is running and not loopback. The SDK gathers host candidates only on those.
     ASSERT_EQ(0, getifaddrs(&pInterfaces));
     for (pInterface = pInterfaces; pInterface != NULL && ifName[0] == '\0'; pInterface = pInterface->ifa_next) {
-        if (pInterface->ifa_addr != NULL && pInterface->ifa_addr->sa_family == AF_INET && (pInterface->ifa_flags & IFF_UP) &&
+        if (pInterface->ifa_addr != NULL && pInterface->ifa_addr->sa_family == AF_INET && (pInterface->ifa_flags & IFF_RUNNING) &&
             !(pInterface->ifa_flags & IFF_LOOPBACK)) {
             hostIp = ((struct sockaddr_in*) pInterface->ifa_addr)->sin_addr;
             STRNCPY(ifName, pInterface->ifa_name, ARRAY_SIZE(ifName) - 1);
@@ -2529,13 +2530,13 @@ TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersWithLongRoundTrip)
     proxy.sockA = DelayingUdpProxy::bindUdp(hostIp, &portA);
     proxy.sockB = DelayingUdpProxy::bindUdp(hostIp, &portB);
     ASSERT_TRUE(proxy.sockA >= 0 && proxy.sockB >= 0);
-    proxy.thread = std::thread([&proxy]() { proxy.run(); });
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
     configuration.kvsRtcConfiguration.iceSetInterfaceFilterFunc = longRttTestInterfaceFilter;
     configuration.kvsRtcConfiguration.filterCustomData = (UINT64) ifName;
     ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &offerPc));
     ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &answerPc));
+    proxy.thread = std::thread([&proxy]() { proxy.run(); });
 
     // The peers get only the proxy address as the remote candidate
     auto ignoreCandidate = [](UINT64 customData, PCHAR candidateStr) -> void {
@@ -2546,11 +2547,11 @@ TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersWithLongRoundTrip)
     EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnIceCandidate(answerPc, 0, ignoreCandidate));
     auto onConnectionState = [](UINT64 customData, RTC_PEER_CONNECTION_STATE newState) -> void {
         if (newState == RTC_PEER_CONNECTION_STATE_CONNECTED) {
-            *((PUINT64) customData) = GETTIME();
+            ((std::atomic<bool>*) customData)->store(true);
         }
     };
-    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnConnectionStateChange(offerPc, (UINT64) &offerConnectedTime, onConnectionState));
-    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnConnectionStateChange(answerPc, (UINT64) &answerConnectedTime, onConnectionState));
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnConnectionStateChange(offerPc, (UINT64) &offerConnected, onConnectionState));
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnConnectionStateChange(answerPc, (UINT64) &answerConnected, onConnectionState));
     SNPRINTF(candidateForA, SIZEOF(candidateForA), "candidate:1 1 udp 2130706431 %s %u typ host", ipStr, portA);
     SNPRINTF(candidateForB, SIZEOF(candidateForB), "candidate:1 1 udp 2130706431 %s %u typ host", ipStr, portB);
 
@@ -2563,12 +2564,12 @@ TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersWithLongRoundTrip)
     EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(offerPc, &sdp));
     EXPECT_EQ(STATUS_SUCCESS, addIceCandidate(offerPc, candidateForA));
 
-    for (deadline = GETTIME() + LONG_RTT_TEST_CONNECT_TIMEOUT; GETTIME() < deadline && (offerConnectedTime == 0 || answerConnectedTime == 0);) {
+    for (deadline = GETTIME() + LONG_RTT_TEST_CONNECT_TIMEOUT; GETTIME() < deadline && (!offerConnected || !answerConnected);) {
         THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
     }
 
-    EXPECT_NE(0, offerConnectedTime);
-    EXPECT_NE(0, answerConnectedTime);
+    EXPECT_TRUE(offerConnected);
+    EXPECT_TRUE(answerConnected);
     EXPECT_GT(LONG_RTT_TEST_MAX_BINDING_REQUESTS, proxy.requestsAtoB.load());
     EXPECT_GT(LONG_RTT_TEST_MAX_BINDING_REQUESTS, proxy.requestsBtoA.load());
     DLOGI("Binding requests sent through the proxy: offer %u, answer %u", proxy.requestsAtoB.load(), proxy.requestsBtoA.load());
