@@ -5290,6 +5290,175 @@ a=rtpmap:96 H266/90000
     freePeerConnection(&pRtcPeerConnection);
 }
 
+// The state a build without ENABLE_DATA_CHANNEL is in after setRemoteDescription: no SCTP for an offered data channel
+static void disableDataChannels(PRtcPeerConnection pRtcPeerConnection)
+{
+    ATOMIC_STORE_BOOL(&((PKvsPeerConnection) pRtcPeerConnection)->sctpIsEnabled, FALSE);
+}
+
+// The value of the answer's "a=group:BUNDLE" line, without the "BUNDLE" key
+static std::string getBundleMids(const char* sdp)
+{
+    std::string s(sdp);
+    size_t start = s.find("a=group:BUNDLE");
+    if (start == std::string::npos) {
+        return "<none>";
+    }
+    start += STRLEN("a=group:BUNDLE");
+    return s.substr(start, s.find_first_of("\r\n", start) - start);
+}
+
+static std::string offeredDataChannel(const char* mid)
+{
+    std::string s(REOFFER_MLINE_DATA);
+    s.replace(s.find("a=mid:2"), STRLEN("a=mid:2"), std::string("a=mid:") + mid);
+    return s;
+}
+
+static VOID collectIceCandidate(UINT64 customData, PCHAR candidateJson)
+{
+    if (candidateJson != NULL) {
+        ((std::vector<std::string>*) customData)->push_back(candidateJson);
+    }
+}
+
+static void createVideoPeerConnection(PRtcPeerConnection* ppRtcPeerConnection)
+{
+    RtcConfiguration configuration{};
+    RtcMediaStreamTrack videoTrack{};
+    PRtcRtpTransceiver videoTransceiver = nullptr;
+
+    videoTrack.kind = MEDIA_STREAM_TRACK_KIND_VIDEO;
+    videoTrack.codec = RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE;
+    STRNCPY(videoTrack.streamId, "myStream", MAX_MEDIA_STREAM_ID_LEN);
+    STRNCPY(videoTrack.trackId, "videoTrack", MAX_MEDIA_STREAM_TRACK_ID_LEN);
+
+    EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, ppRtcPeerConnection));
+    EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(*ppRtcPeerConnection, RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE));
+    EXPECT_EQ(STATUS_SUCCESS, addTransceiver(*ppRtcPeerConnection, &videoTrack, nullptr, &videoTransceiver));
+}
+
+// Without data channels, the offered data channel is answered in place with port 0 and its mid, and left out of BUNDLE
+TEST_F(SdpApiTest, createAnswer_RejectsOfferedDataChannelWithoutDataChannels)
+{
+    PRtcPeerConnection pRtcPeerConnection = nullptr;
+    RtcSessionDescriptionInit offerSdp{};
+    RtcSessionDescriptionInit answerSdp{};
+    CHAR sessionHeader[512];
+    std::vector<std::string> answerShape;
+
+    createVideoPeerConnection(&pRtcPeerConnection);
+
+    SNPRINTF(sessionHeader, SIZEOF(sessionHeader), REOFFER_TEST_SESSION_HEADER, 2, "0 1");
+    std::string offer = std::string(sessionHeader) + reofferMLineVideo("0", "recvonly", NULL) + offeredDataChannel("1");
+    offerSdp.type = SDP_TYPE_OFFER;
+    STRNCPY(offerSdp.sdp, offer.c_str(), MAX_SESSION_DESCRIPTION_INIT_SDP_LEN);
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &offerSdp));
+    disableDataChannels(pRtcPeerConnection);
+    EXPECT_EQ(STATUS_SUCCESS, createAnswer(pRtcPeerConnection, &answerSdp));
+
+    getMLineShape(answerSdp.sdp, answerShape);
+    ASSERT_EQ(2, answerShape.size());
+    EXPECT_EQ("video:0", answerShape[0].substr(0, answerShape[0].rfind(':')));
+    EXPECT_EQ("application:1", answerShape[1].substr(0, answerShape[1].rfind(':')));
+    EXPECT_TRUE(STRSTR(answerSdp.sdp, "m=application 0 UDP/DTLS/SCTP webrtc-datachannel") != NULL) << answerSdp.sdp;
+    EXPECT_TRUE(STRSTR(answerSdp.sdp, "a=sctp-port") == NULL) << answerSdp.sdp;
+    EXPECT_EQ(" 0", getBundleMids(answerSdp.sdp));
+
+    closePeerConnection(pRtcPeerConnection);
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
+}
+
+// With the data channel first in the offer, its rejected mid is not the one trickled candidates carry
+TEST_F(SdpApiTest, createAnswer_DataChannelFirstWithoutDataChannelsMovesCandidateMid)
+{
+    PRtcPeerConnection pRtcPeerConnection = nullptr;
+    PKvsPeerConnection pKvsPeerConnection;
+    RtcSessionDescriptionInit offerSdp{};
+    RtcSessionDescriptionInit answerSdp{};
+    CHAR sessionHeader[512];
+    CHAR candidate[] = "1 1 udp 2130706431 127.0.0.1 5000 typ host";
+    std::vector<std::string> candidates;
+
+    createVideoPeerConnection(&pRtcPeerConnection);
+    pKvsPeerConnection = (PKvsPeerConnection) pRtcPeerConnection;
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnIceCandidate(pRtcPeerConnection, (UINT64) &candidates, collectIceCandidate));
+
+    SNPRINTF(sessionHeader, SIZEOF(sessionHeader), REOFFER_TEST_SESSION_HEADER, 2, "data video");
+    std::string offer = std::string(sessionHeader) + offeredDataChannel("data") + reofferMLineVideo("video", "recvonly", NULL);
+    offerSdp.type = SDP_TYPE_OFFER;
+    STRNCPY(offerSdp.sdp, offer.c_str(), MAX_SESSION_DESCRIPTION_INIT_SDP_LEN);
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &offerSdp));
+#ifndef ENABLE_DATA_CHANNEL
+    // Candidates gathered before createAnswer carry the video m-line too
+    pKvsPeerConnection->pIceAgent->iceAgentCallbacks.newLocalCandidateFn(pKvsPeerConnection->pIceAgent->iceAgentCallbacks.customData, candidate);
+    ASSERT_EQ(1, candidates.size());
+    EXPECT_NE(std::string::npos, candidates[0].find("\"sdpMid\":\"video\",\"sdpMLineIndex\":1")) << candidates[0];
+    candidates.clear();
+#endif
+    disableDataChannels(pRtcPeerConnection);
+    EXPECT_EQ(STATUS_SUCCESS, createAnswer(pRtcPeerConnection, &answerSdp));
+
+    EXPECT_TRUE(STRSTR(answerSdp.sdp, "m=application 0 UDP/DTLS/SCTP webrtc-datachannel") != NULL) << answerSdp.sdp;
+    EXPECT_TRUE(STRSTR(answerSdp.sdp, "a=mid:data") != NULL) << answerSdp.sdp;
+    EXPECT_EQ(" video", getBundleMids(answerSdp.sdp));
+
+    pKvsPeerConnection->pIceAgent->iceAgentCallbacks.newLocalCandidateFn(pKvsPeerConnection->pIceAgent->iceAgentCallbacks.customData, candidate);
+    ASSERT_EQ(1, candidates.size());
+    EXPECT_NE(std::string::npos, candidates[0].find("\"sdpMid\":\"video\",\"sdpMLineIndex\":1")) << candidates[0];
+
+    closePeerConnection(pRtcPeerConnection);
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
+}
+
+// An offer with nothing to accept has no answer: a BUNDLE group cannot be empty
+TEST_F(SdpApiTest, createAnswer_FailsForDataChannelOnlyOfferWithoutDataChannels)
+{
+    PRtcPeerConnection pRtcPeerConnection = nullptr;
+    RtcSessionDescriptionInit offerSdp{};
+    RtcSessionDescriptionInit answerSdp{};
+    CHAR sessionHeader[512];
+
+    createVideoPeerConnection(&pRtcPeerConnection);
+
+    SNPRINTF(sessionHeader, SIZEOF(sessionHeader), REOFFER_TEST_SESSION_HEADER, 2, "0");
+    std::string offer = std::string(sessionHeader) + offeredDataChannel("0");
+    offerSdp.type = SDP_TYPE_OFFER;
+    STRNCPY(offerSdp.sdp, offer.c_str(), MAX_SESSION_DESCRIPTION_INIT_SDP_LEN);
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &offerSdp));
+    disableDataChannels(pRtcPeerConnection);
+    EXPECT_EQ(STATUS_INVALID_OPERATION, createAnswer(pRtcPeerConnection, &answerSdp));
+
+    closePeerConnection(pRtcPeerConnection);
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
+}
+
+#ifdef ENABLE_DATA_CHANNEL
+// With data channels, the answer's BUNDLE group lists every offered mid, the data channel's too
+TEST_F(SdpApiTest, createAnswer_BundlesOfferedDataChannel)
+{
+    PRtcPeerConnection pRtcPeerConnection = nullptr;
+    RtcSessionDescriptionInit offerSdp{};
+    RtcSessionDescriptionInit answerSdp{};
+    CHAR sessionHeader[512];
+
+    createVideoPeerConnection(&pRtcPeerConnection);
+
+    SNPRINTF(sessionHeader, SIZEOF(sessionHeader), REOFFER_TEST_SESSION_HEADER, 2, "0 1");
+    std::string offer = std::string(sessionHeader) + reofferMLineVideo("0", "recvonly", NULL) + offeredDataChannel("1");
+    offerSdp.type = SDP_TYPE_OFFER;
+    STRNCPY(offerSdp.sdp, offer.c_str(), MAX_SESSION_DESCRIPTION_INIT_SDP_LEN);
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &offerSdp));
+    EXPECT_EQ(STATUS_SUCCESS, createAnswer(pRtcPeerConnection, &answerSdp));
+
+    EXPECT_TRUE(STRSTR(answerSdp.sdp, "m=application 9 UDP/DTLS/SCTP webrtc-datachannel") != NULL) << answerSdp.sdp;
+    EXPECT_EQ(" 0 1", getBundleMids(answerSdp.sdp));
+
+    closePeerConnection(pRtcPeerConnection);
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
+}
+#endif
+
 } // namespace webrtcclient
 } // namespace video
 } // namespace kinesis
