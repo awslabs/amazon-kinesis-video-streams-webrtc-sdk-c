@@ -896,7 +896,12 @@ STATUS iceAgentSendPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen)
                                  pIceAgent->pDataSendingIceCandidatePair->local->pSocketConnection, pTurnConnection, isRelay);
 
     if (STATUS_FAILED(retStatus)) {
-        DLOGW("iceUtilsSendData failed with 0x%08x", retStatus);
+        // A full send queue drops packets often under load
+        if (retStatus == STATUS_SEND_DATA_FAILED) {
+            DLOGD("iceUtilsSendData failed with 0x%08x", retStatus);
+        } else {
+            DLOGW("iceUtilsSendData failed with 0x%08x", retStatus);
+        }
         packetsDiscarded++;
         bytesDiscarded = bufferLen; // This includes header and padding. TODO: update length to remove header and padding
         if (retStatus == STATUS_SOCKET_CONNECTION_CLOSED_ALREADY) {

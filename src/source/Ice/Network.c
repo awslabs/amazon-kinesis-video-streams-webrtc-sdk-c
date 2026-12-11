@@ -749,6 +749,9 @@ INT32 getErrorCode(VOID)
         case WSAEINTR:
             error = EINTR;
             break;
+        case WSAENOBUFS:
+            error = ENOBUFS;
+            break;
         default:
             /* leave unchanged */
             break;

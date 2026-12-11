@@ -591,6 +591,12 @@ STATUS socketSendDataWithRetry(PSocketConnection pSocketConnection, PBYTE buf, U
                 }
             } else if (errorNum == EINTR) {
                 /* nothing need to be done, just retry */
+            } else if (errorNum == ENOBUFS || errorNum == ENOMEM) {
+                /* The send queue is full. Retry shortly, then drop the packet and keep the socket. */
+                DLOGD("sendto() socket %d failed with errno %s(%d)", pSocketConnection->localSocket, getErrorString(errorNum), errorNum);
+                if (socketWriteAttempt + 1 < MAX_SOCKET_WRITE_RETRY) {
+                    THREAD_SLEEP(SOCKET_SEND_NO_BUFFER_RETRY_DELAY);
+                }
             } else {
                 /* fatal error from send() */
                 DLOGE("sendto() socket %d failed with errno %s(%d)", pSocketConnection->localSocket, getErrorString(errorNum), errorNum);
