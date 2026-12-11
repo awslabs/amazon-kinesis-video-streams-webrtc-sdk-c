@@ -150,7 +150,9 @@ jobs:
 
     runs-on: ${{ matrix.os.runner }}
     name: ${{ matrix.os.name }}, ${{ matrix.compiler }}, ${{ matrix.config.name }}
-    timeout-minutes: 60
+    # Passing Mac Intel jobs have taken up to 59.7 minutes, so a 60-minute
+    # limit cancelled slow runs while their tests were still making progress.
+    timeout-minutes: 75
 
     steps:
       - name: Checkout repository
@@ -167,7 +169,12 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
           aws-region: ${{ secrets.AWS_REGION }}
 
+      # Homebrew no longer builds bottles for macOS on Intel, so on the Intel
+      # runner `brew install gstreamer` can build its dependencies from source
+      # and use up the job's time limit. GStreamer is only needed to build the
+      # GStreamer samples, so the Intel jobs skip it.
       - name: Install GStreamer
+        if: ${{ matrix.os.runner != 'macos-15-intel' }}
         run: |
           brew install gstreamer
 
