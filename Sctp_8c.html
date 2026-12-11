@@ -220,7 +220,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a55eca852bfcd8b72d9a2429a23d39886" id="r_a55eca852bfcd8b72d9a2429a23d39886"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a55eca852bfcd8b72d9a2429a23d39886">configureSctpSocket</a> (struct socket *socket)</td></tr>
 <tr class="memitem:ad85436a428a275a11746838ca0a7229e" id="r_ad85436a428a275a11746838ca0a7229e"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad85436a428a275a11746838ca0a7229e">initSctpSession</a> ()</td></tr>
 <tr class="memitem:a5944157f6ac02b21d2524826b5df1ef7" id="r_a5944157f6ac02b21d2524826b5df1ef7"><td class="memItemLeft" align="right" valign="top">VOID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5944157f6ac02b21d2524826b5df1ef7">deinitSctpSession</a> ()</td></tr>
-<tr class="memitem:a4f156eee1b76863302f0fb80901c0a9f" id="r_a4f156eee1b76863302f0fb80901c0a9f"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4f156eee1b76863302f0fb80901c0a9f">createSctpSession</a> (<a class="el" href="Sctp_8h.html#ae9235620df689ec7b8892efad579dc76">PSctpSessionCallbacks</a> pSctpSessionCallbacks, TIMER_QUEUE_HANDLE timerQueueHandle, UINT32 maxPacketSize, <a class="el" href="Sctp_8h.html#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> *ppSctpSession)</td></tr>
+<tr class="memitem:a9ee2c9d19e43ca73a978a4fcd778c5b0" id="r_a9ee2c9d19e43ca73a978a4fcd778c5b0"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9ee2c9d19e43ca73a978a4fcd778c5b0">createSctpSession</a> (<a class="el" href="Sctp_8h.html#ae9235620df689ec7b8892efad579dc76">PSctpSessionCallbacks</a> pSctpSessionCallbacks, TIMER_QUEUE_HANDLE timerQueueHandle, <a class="el" href="Sctp_8h.html#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> *ppSctpSession)</td></tr>
 <tr class="memitem:a7b4902e766599101f22b2f3ae12c3dd9" id="r_a7b4902e766599101f22b2f3ae12c3dd9"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7b4902e766599101f22b2f3ae12c3dd9">freeSctpSession</a> (<a class="el" href="Sctp_8h.html#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> *ppSctpSession)</td></tr>
 <tr class="memitem:a1dea61e8f31184c0862bffb92ed89eb6" id="r_a1dea61e8f31184c0862bffb92ed89eb6"><td class="memItemLeft" align="right" valign="top">VOID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1dea61e8f31184c0862bffb92ed89eb6">sctpSessionSetSendInfo</a> (struct sctp_sendv_spa *pSpa, UINT32 streamId, BOOL isBinary, <a class="el" href="group__PublicStructures.html#gab970e0095d779c18c106620eac5fbbc6">PRtcDataChannelInit</a> pRtcDataChannelInit, BOOL forceOrdered)</td></tr>
 <tr class="memitem:a8d677382e8cf3b85a9c544d021d14b8e" id="r_a8d677382e8cf3b85a9c544d021d14b8e"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8d677382e8cf3b85a9c544d021d14b8e">sctpSessionWriteMessage</a> (<a class="el" href="Sctp_8h.html#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> pSctpSession, UINT32 streamId, BOOL isBinary, PBYTE pMessage, UINT32 pMessageLen, <a class="el" href="group__PublicStructures.html#gab970e0095d779c18c106620eac5fbbc6">PRtcDataChannelInit</a> pRtcDataChannelInit, BOOL forceOrdered)</td></tr>
@@ -282,7 +282,7 @@ Here is the caller graph for this function:</div>
 <area shape="poly" title=" " alt="" coords="360,71,315,74,315,69,365,71"/>
 <area shape="rect" href="group__PublicMemberFunctions.html#ga0091e2920ba137e0e80d40402a675abb" title="Initializes global state needed for all RtcPeerConnections. It must only be called once." alt="" coords="13,57,129,85"/>
 <area shape="poly" title=" " alt="" coords="177,72,130,74,129,69,182,70"/>
-<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="185,109,325,137"/>
+<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="185,109,325,137"/>
 <area shape="poly" title=" " alt="" coords="359,123,326,126,326,121,365,123"/>
 </map>
 </div>
@@ -350,7 +350,7 @@ Here is the caller graph for this function:</div>
 <div class="center"><img src="Sctp_8c_a55eca852bfcd8b72d9a2429a23d39886_icgraph.png" border="0" usemap="#aSctp_8c_a55eca852bfcd8b72d9a2429a23d39886_icgraph" loading="lazy" alt=""/></div>
 <map name="aSctp_8c_a55eca852bfcd8b72d9a2429a23d39886_icgraph" id="aSctp_8c_a55eca852bfcd8b72d9a2429a23d39886_icgraph">
 <area shape="rect" title=" " alt="" coords="194,5,346,33"/>
-<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="5,5,146,33"/>
+<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="5,5,146,33"/>
 <area shape="poly" title=" " alt="" coords="176,19,146,22,146,17,181,19"/>
 </map>
 </div>
@@ -398,8 +398,8 @@ Here is the caller graph for this function:</div>
 
 </div>
 </div>
-<a id="a4f156eee1b76863302f0fb80901c0a9f" name="a4f156eee1b76863302f0fb80901c0a9f"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4f156eee1b76863302f0fb80901c0a9f">&#9670;&#160;</a></span>createSctpSession()</h2>
+<a id="a9ee2c9d19e43ca73a978a4fcd778c5b0" name="a9ee2c9d19e43ca73a978a4fcd778c5b0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9ee2c9d19e43ca73a978a4fcd778c5b0">&#9670;&#160;</a></span>createSctpSession()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -417,11 +417,6 @@ Here is the caller graph for this function:</div>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">UINT32</td>          <td class="paramname"><span class="paramname"><em>maxPacketSize</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
           <td class="paramtype"><a class="el" href="Sctp_8h.html#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> *</td>          <td class="paramname"><span class="paramname"><em>ppSctpSession</em></span>&#160;)</td>
         </tr>
       </table>
@@ -429,8 +424,8 @@ Here is the caller graph for this function:</div>
 <div class="dynheader">
 Here is the call graph for this function:</div>
 <div class="dyncontent">
-<div class="center"><img src="Sctp_8c_a4f156eee1b76863302f0fb80901c0a9f_cgraph.png" border="0" usemap="#aSctp_8c_a4f156eee1b76863302f0fb80901c0a9f_cgraph" loading="lazy" alt=""/></div>
-<map name="aSctp_8c_a4f156eee1b76863302f0fb80901c0a9f_cgraph" id="aSctp_8c_a4f156eee1b76863302f0fb80901c0a9f_cgraph">
+<div class="center"><img src="Sctp_8c_a9ee2c9d19e43ca73a978a4fcd778c5b0_cgraph.png" border="0" usemap="#aSctp_8c_a9ee2c9d19e43ca73a978a4fcd778c5b0_cgraph" loading="lazy" alt=""/></div>
+<map name="aSctp_8c_a9ee2c9d19e43ca73a978a4fcd778c5b0_cgraph" id="aSctp_8c_a9ee2c9d19e43ca73a978a4fcd778c5b0_cgraph">
 <area shape="rect" title=" " alt="" coords="5,109,146,137"/>
 <area shape="rect" href="Sctp_8c.html#a55eca852bfcd8b72d9a2429a23d39886" title=" " alt="" coords="197,5,350,33"/>
 <area shape="poly" title=" " alt="" coords="93,107,138,76,192,43,211,37,207,41,195,48,140,80,97,111"/>
@@ -483,7 +478,7 @@ Here is the caller graph for this function:</div>
 <area shape="poly" title=" " alt="" coords="571,19,542,22,542,17,577,19"/>
 <area shape="rect" href="Sctp_8c.html#ad5df1b7c8937f4d8fd9aad0892cd9481" title=" " alt="" coords="194,5,353,33"/>
 <area shape="poly" title=" " alt="" coords="383,19,353,22,353,17,388,19"/>
-<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="5,5,146,33"/>
+<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="5,5,146,33"/>
 <area shape="poly" title=" " alt="" coords="175,19,146,22,146,17,181,19"/>
 </map>
 </div>
@@ -551,7 +546,7 @@ Here is the caller graph for this function:</div>
 <div class="center"><img src="Sctp_8c_a7b4902e766599101f22b2f3ae12c3dd9_icgraph.png" border="0" usemap="#aSctp_8c_a7b4902e766599101f22b2f3ae12c3dd9_icgraph" loading="lazy" alt=""/></div>
 <map name="aSctp_8c_a7b4902e766599101f22b2f3ae12c3dd9_icgraph" id="aSctp_8c_a7b4902e766599101f22b2f3ae12c3dd9_icgraph">
 <area shape="rect" title=" " alt="" coords="415,32,540,60"/>
-<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="222,5,362,33"/>
+<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="222,5,362,33"/>
 <area shape="poly" title=" " alt="" coords="397,35,363,32,363,27,402,35"/>
 <area shape="rect" href="group__PublicMemberFunctions.html#ga433b1bd125e7f221bcdad97a2a0e8949" title="Free a RtcPeerConnection." alt="" coords="218,57,367,85"/>
 <area shape="poly" title=" " alt="" coords="402,56,368,64,367,58,397,57"/>
@@ -608,7 +603,7 @@ Here is the caller graph for this function:</div>
 <area shape="rect" title=" " alt="" coords="401,5,541,33"/>
 <area shape="rect" href="Sctp_8c.html#ad5df1b7c8937f4d8fd9aad0892cd9481" title=" " alt="" coords="194,5,353,33"/>
 <area shape="poly" title=" " alt="" coords="383,19,353,22,353,17,388,19"/>
-<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="5,5,146,33"/>
+<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="5,5,146,33"/>
 <area shape="poly" title=" " alt="" coords="175,19,146,22,146,17,181,19"/>
 </map>
 </div>
@@ -639,7 +634,7 @@ Here is the caller graph for this function:</div>
 <div class="center"><img src="Sctp_8c_a9fd2f5b7216337ea8af7f3fbf0033fa4_icgraph.png" border="0" usemap="#aSctp_8c_a9fd2f5b7216337ea8af7f3fbf0033fa4_icgraph" loading="lazy" alt=""/></div>
 <map name="aSctp_8c_a9fd2f5b7216337ea8af7f3fbf0033fa4_icgraph" id="aSctp_8c_a9fd2f5b7216337ea8af7f3fbf0033fa4_icgraph">
 <area shape="rect" title=" " alt="" coords="194,5,327,33"/>
-<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="5,5,146,33"/>
+<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="5,5,146,33"/>
 <area shape="poly" title=" " alt="" coords="175,19,146,22,146,17,181,19"/>
 </map>
 </div>
@@ -750,7 +745,7 @@ Here is the caller graph for this function:</div>
 <div class="center"><img src="Sctp_8c_ad5df1b7c8937f4d8fd9aad0892cd9481_icgraph.png" border="0" usemap="#aSctp_8c_ad5df1b7c8937f4d8fd9aad0892cd9481_icgraph" loading="lazy" alt=""/></div>
 <map name="aSctp_8c_ad5df1b7c8937f4d8fd9aad0892cd9481_icgraph" id="aSctp_8c_ad5df1b7c8937f4d8fd9aad0892cd9481_icgraph">
 <area shape="rect" title=" " alt="" coords="194,5,353,33"/>
-<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="5,5,146,33"/>
+<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="5,5,146,33"/>
 <area shape="poly" title=" " alt="" coords="175,19,146,22,146,17,181,19"/>
 </map>
 </div>
@@ -877,7 +872,7 @@ Here is the caller graph for this function:</div>
 <area shape="poly" title=" " alt="" coords="360,71,315,74,315,69,365,71"/>
 <area shape="rect" href="group__PublicMemberFunctions.html#ga0091e2920ba137e0e80d40402a675abb" title="Initializes global state needed for all RtcPeerConnections. It must only be called once." alt="" coords="13,57,129,85"/>
 <area shape="poly" title=" " alt="" coords="177,72,130,74,129,69,182,70"/>
-<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="185,109,325,137"/>
+<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="185,109,325,137"/>
 <area shape="poly" title=" " alt="" coords="359,123,326,126,326,121,365,123"/>
 </map>
 </div>
@@ -1075,7 +1070,7 @@ Here is the caller graph for this function:</div>
 <div class="center"><img src="Sctp_8c_a609831e4531315998a7974e995569478_icgraph.png" border="0" usemap="#aSctp_8c_a609831e4531315998a7974e995569478_icgraph" loading="lazy" alt=""/></div>
 <map name="aSctp_8c_a609831e4531315998a7974e995569478_icgraph" id="aSctp_8c_a609831e4531315998a7974e995569478_icgraph">
 <area shape="rect" title=" " alt="" coords="194,5,336,33"/>
-<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="5,5,146,33"/>
+<area shape="rect" href="Sctp_8c.html#a9ee2c9d19e43ca73a978a4fcd778c5b0" title=" " alt="" coords="5,5,146,33"/>
 <area shape="poly" title=" " alt="" coords="176,19,146,22,146,17,181,19"/>
 </map>
 </div>

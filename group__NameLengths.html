@@ -131,7 +131,6 @@ Macros</h2></td></tr>
 <tr class="memitem:gaa8b470854da668bd131aca2102096a93" id="r_gaa8b470854da668bd131aca2102096a93"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gaa8b470854da668bd131aca2102096a93">MAX_ICE_CANDIDATE_INIT_CANDIDATE_LEN</a>&#160;&#160;&#160;255</td></tr>
 <tr class="memitem:gafa229aa7776bec0878728ce98ae86953" id="r_gafa229aa7776bec0878728ce98ae86953"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gafa229aa7776bec0878728ce98ae86953">MAX_DATA_CHANNEL_NAME_LEN</a>&#160;&#160;&#160;255</td></tr>
 <tr class="memitem:ga53cf010bea0629dc2e3869487bc1562d" id="r_ga53cf010bea0629dc2e3869487bc1562d"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga53cf010bea0629dc2e3869487bc1562d">MAX_DATA_CHANNEL_PROTOCOL_LEN</a>&#160;&#160;&#160;255</td></tr>
-<tr class="memitem:ga0a04d2c6f76cf38e244420bd5fecbd14" id="r_ga0a04d2c6f76cf38e244420bd5fecbd14"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga0a04d2c6f76cf38e244420bd5fecbd14">MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES</a>&#160;&#160;&#160;(64 * 1024)</td></tr>
 <tr class="memitem:ga70759b8e8d1dd4e3ecd8a947d6314f56" id="r_ga70759b8e8d1dd4e3ecd8a947d6314f56"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga70759b8e8d1dd4e3ecd8a947d6314f56">MAX_SIGNALING_MESSAGE_LEN</a>&#160;&#160;&#160;18750</td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
@@ -348,21 +347,6 @@ Macros</h2></td></tr>
       </table>
 </div><div class="memdoc">
 <p>Maximum allowed message description length </p>
-
-</div>
-</div>
-<a id="ga0a04d2c6f76cf38e244420bd5fecbd14" name="ga0a04d2c6f76cf38e244420bd5fecbd14"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga0a04d2c6f76cf38e244420bd5fecbd14">&#9670;&#160;</a></span>MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES&#160;&#160;&#160;(64 * 1024)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-<p>Largest data channel message this side can send in a single message. <a class="el" href="group__PublicMemberFunctions.html#ga12ab55171a0f53ec8e248e2d193d6bd0" title="Send data via the PRtcDataChannel.">dataChannelSend()</a> rejects a larger message with STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE. Set it with the CMake option -DMAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES=N (2048-262144), and test that the other side can receive that size. </p>
 
 </div>
 </div>
