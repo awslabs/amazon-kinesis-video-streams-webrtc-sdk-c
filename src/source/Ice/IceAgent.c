@@ -986,14 +986,19 @@ STATUS iceAgentShutdown(PIceAgent pIceAgent)
     UINT32 i;
     UINT64 turnShutdownTimeout;
     PTurnConnection turnConnections[KVS_ICE_MAX_RELAY_CANDIDATE_COUNT];
-    UINT32 turnConnectionCount = 0;
+    UINT32 turnConnectionCount = 0, stateTimerTask;
 
     CHK(pIceAgent != NULL, STATUS_NULL_ARG);
     CHK(!ATOMIC_EXCHANGE_BOOL(&pIceAgent->shutdown, TRUE), retStatus);
 
-    if (pIceAgent->iceAgentStateTimerTask != MAX_UINT32) {
-        CHK_STATUS(timerQueueCancelTimer(pIceAgent->timerQueueHandle, pIceAgent->iceAgentStateTimerTask, (UINT64) pIceAgent));
-        pIceAgent->iceAgentStateTimerTask = MAX_UINT32;
+    // incomingDataHandler() reads the state timer ID under the lock
+    MUTEX_LOCK(pIceAgent->lock);
+    stateTimerTask = pIceAgent->iceAgentStateTimerTask;
+    pIceAgent->iceAgentStateTimerTask = MAX_UINT32;
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    if (stateTimerTask != MAX_UINT32) {
+        CHK_STATUS(timerQueueCancelTimer(pIceAgent->timerQueueHandle, stateTimerTask, (UINT64) pIceAgent));
     }
 
     if (pIceAgent->keepAliveTimerTask != MAX_UINT32) {
@@ -1074,7 +1079,7 @@ STATUS iceAgentRestart(PIceAgent pIceAgent, PCHAR localIceUfrag, PCHAR localIceP
     UINT32 i;
     ATOMIC_BOOL alreadyRestarting;
     PIceCandidate localCandidates[KVS_ICE_MAX_LOCAL_CANDIDATE_COUNT];
-    UINT32 localCandidateCount = 0;
+    UINT32 localCandidateCount = 0, stateTimerTask;
 
     CHK(pIceAgent != NULL, STATUS_NULL_ARG);
     CHK(!ATOMIC_LOAD_BOOL(&pIceAgent->shutdown), STATUS_INVALID_OPERATION);
@@ -1084,9 +1089,14 @@ STATUS iceAgentRestart(PIceAgent pIceAgent, PCHAR localIceUfrag, PCHAR localIceP
     alreadyRestarting = ATOMIC_EXCHANGE_BOOL(&pIceAgent->restart, TRUE);
     CHK(!alreadyRestarting, retStatus);
 
-    if (pIceAgent->iceAgentStateTimerTask != MAX_UINT32) {
-        CHK_STATUS(timerQueueCancelTimer(pIceAgent->timerQueueHandle, pIceAgent->iceAgentStateTimerTask, (UINT64) pIceAgent));
-        pIceAgent->iceAgentStateTimerTask = MAX_UINT32;
+    // incomingDataHandler() reads the state timer ID under the lock
+    MUTEX_LOCK(pIceAgent->lock);
+    stateTimerTask = pIceAgent->iceAgentStateTimerTask;
+    pIceAgent->iceAgentStateTimerTask = MAX_UINT32;
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    if (stateTimerTask != MAX_UINT32) {
+        CHK_STATUS(timerQueueCancelTimer(pIceAgent->timerQueueHandle, stateTimerTask, (UINT64) pIceAgent));
     }
 
     if (pIceAgent->keepAliveTimerTask != MAX_UINT32) {
@@ -1188,7 +1198,10 @@ STATUS iceAgentRestart(PIceAgent pIceAgent, PCHAR localIceUfrag, PCHAR localIceP
     STRNCPY(pIceAgent->localUsername, localIceUfrag, MAX_ICE_CONFIG_USER_NAME_LEN);
     STRNCPY(pIceAgent->localPassword, localIcePwd, MAX_ICE_CONFIG_CREDENTIAL_LEN);
 
+    // incomingDataHandler() reads the state under the lock
+    MUTEX_LOCK(pIceAgent->lock);
     pIceAgent->iceAgentState = ICE_AGENT_STATE_NEW;
+    MUTEX_UNLOCK(pIceAgent->lock);
     CHK_STATUS(setStateMachineCurrentState(pIceAgent->pStateMachine, ICE_AGENT_STATE_NEW));
 
     ATOMIC_STORE_BOOL(&pIceAgent->processStun, TRUE);
@@ -2842,8 +2855,9 @@ STATUS incomingDataHandler(UINT64 customData, PSocketConnection pSocketConnectio
     STATUS retStatus = STATUS_SUCCESS;
     PIceAgent pIceAgent = (PIceAgent) customData;
     PSocketConnection pSocketConnectionToShutdown = NULL;
+    PDoubleListNode pHeadNode = NULL;
     BOOL locked = FALSE;
-    UINT32 addrLen = 0;
+    UINT32 addrLen = 0, stateTimerToKick = MAX_UINT32;
     CHK(pIceAgent != NULL && pSocketConnection != NULL, STATUS_NULL_ARG);
 
     MUTEX_LOCK(pIceAgent->lock);
@@ -2879,8 +2893,20 @@ STATUS incomingDataHandler(UINT64 customData, PSocketConnection pSocketConnectio
     } else {
         if (ATOMIC_LOAD_BOOL(&pIceAgent->processStun)) {
             CHK_STATUS(handleStunPacket(pIceAgent, pBuffer, bufferLen, pSocketConnection, pSrc, pDest, &pSocketConnectionToShutdown));
+            // The pairs are in order of priority. When the first one is ready, a wait for the next timer period cannot
+            // give a better pair.
+            if ((pIceAgent->iceAgentState & (ICE_AGENT_STATE_CHECK_CONNECTION | ICE_AGENT_STATE_CONNECTED | ICE_AGENT_STATE_NOMINATING)) != 0 &&
+                STATUS_SUCCEEDED(doubleListGetHeadNode(pIceAgent->iceCandidatePairs, &pHeadNode)) && pHeadNode != NULL &&
+                ((PIceCandidatePair) pHeadNode->data)->nominated &&
+                ((PIceCandidatePair) pHeadNode->data)->state == ICE_CANDIDATE_PAIR_STATE_SUCCEEDED) {
+                stateTimerToKick = pIceAgent->iceAgentStateTimerTask;
+            }
             MUTEX_UNLOCK(pIceAgent->lock);
             locked = FALSE;
+            // The timer callback takes pIceAgent->lock while the timer queue holds its own lock, so kick after the unlock.
+            if (stateTimerToKick != MAX_UINT32) {
+                CHK_LOG_ERR(timerQueueKick(pIceAgent->timerQueueHandle, stateTimerToKick));
+            }
             if (pSocketConnectionToShutdown != NULL) {
                 CHK_STATUS(socketConnectionShutdownSecureSession(pSocketConnectionToShutdown));
             }
@@ -3111,10 +3137,18 @@ STATUS handleStunPacket(PIceAgent pIceAgent, PBYTE pBuffer, UINT32 bufferLen, PS
                 }
             }
 
-            // schedule a connectivity check for the pair
             if (pIceCandidatePair->state == ICE_CANDIDATE_PAIR_STATE_FROZEN || pIceCandidatePair->state == ICE_CANDIDATE_PAIR_STATE_WAITING ||
                 pIceCandidatePair->state == ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS) {
-                CHK_STATUS(stackQueueEnqueue(pIceAgent->triggeredCheckQueue, (UINT64) pIceCandidatePair));
+                if (pIceAgent->iceAgentState == ICE_AGENT_STATE_CHECK_CONNECTION &&
+                    pIceCandidatePair->state != ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS) {
+                    // First check on this pair: send it now. A pair that has a check in flight uses the queue, which the state timer paces.
+                    // Set the state before the send, so that a failed send leaves the pair failed
+                    pIceCandidatePair->state = ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS;
+                    CHK_STATUS(iceCandidatePairCheckConnection(pIceAgent->pBindingRequest, pIceAgent, pIceCandidatePair));
+                } else {
+                    // schedule a connectivity check for the pair
+                    CHK_STATUS(stackQueueEnqueue(pIceAgent->triggeredCheckQueue, (UINT64) pIceCandidatePair));
+                }
             }
 
             if (pIceCandidatePair == pIceAgent->pDataSendingIceCandidatePair) {

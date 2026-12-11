@@ -1,4 +1,14 @@
 #include "WebRTCClientTestFixture.h"
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#include <atomic>
+#include <deque>
+#endif
 
 extern "C" {
     PWebRtcClientContext getWebRtcClientInstance();
@@ -2820,6 +2830,173 @@ TEST_F(PeerConnectionFunctionalityTest, stunCacheRearmStartTimeAfterExpiry)
     }
 }
 
+
+#ifndef _WIN32
+// One-way delay of the proxy below. The round trip is twice this.
+#define LONG_RTT_TEST_ONE_WAY_DELAY (350 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
+#define LONG_RTT_TEST_CONNECT_TIMEOUT (20 * HUNDREDS_OF_NANOS_IN_A_SECOND)
+// Each side sends about 16 binding requests at this round trip with one pair
+#define LONG_RTT_TEST_MAX_BINDING_REQUESTS 100
+
+// Forwards UDP packets between two peers on one interface, and delays each packet.
+struct DelayingUdpProxy {
+    struct Packet {
+        UINT64 due;
+        BOOL toB;
+        std::vector<uint8_t> data;
+    };
+    int sockA = -1, sockB = -1; // sockA is the address peer A sends to, sockB the one peer B sends to
+    struct sockaddr_in addrA = {}, addrB = {};
+    BOOL haveA = FALSE, haveB = FALSE;
+    std::atomic<bool> stop{false};
+    std::atomic<UINT32> requestsAtoB{0}, requestsBtoA{0};
+    std::thread thread;
+
+    static BOOL isBindingRequest(const uint8_t* b, ssize_t n)
+    {
+        return n >= STUN_HEADER_LEN && b[0] == 0x00 && b[1] == 0x01;
+    }
+
+    static int bindUdp(struct in_addr ip, PUINT16 pPort)
+    {
+        struct sockaddr_in a = {};
+        socklen_t len = sizeof(a);
+        int s = socket(AF_INET, SOCK_DGRAM, 0);
+        a.sin_family = AF_INET;
+        a.sin_addr = ip;
+        if (s < 0 || bind(s, (struct sockaddr*) &a, sizeof(a)) != 0 || getsockname(s, (struct sockaddr*) &a, &len) != 0) {
+            return -1;
+        }
+        *pPort = ntohs(a.sin_port);
+        return s;
+    }
+
+    void run()
+    {
+        std::deque<Packet> queue;
+        uint8_t buf[2048];
+        while (!stop) {
+            struct pollfd fds[2] = {{sockA, POLLIN, 0}, {sockB, POLLIN, 0}};
+            UINT64 now = GETTIME();
+            int timeoutMs = queue.empty() ? 5 : (int) MIN(5, (queue.front().due > now ? queue.front().due - now : 0) / HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+            poll(fds, 2, timeoutMs);
+            for (int i = 0; i < 2; i++) {
+                struct sockaddr_in src;
+                socklen_t srcLen = sizeof(src);
+                ssize_t n;
+                if (!(fds[i].revents & POLLIN) || (n = recvfrom(fds[i].fd, buf, sizeof(buf), 0, (struct sockaddr*) &src, &srcLen)) <= 0) {
+                    continue;
+                }
+                if (i == 0) {
+                    addrA = src;
+                    haveA = TRUE;
+                    requestsAtoB += isBindingRequest(buf, n) ? 1 : 0;
+                } else {
+                    addrB = src;
+                    haveB = TRUE;
+                    requestsBtoA += isBindingRequest(buf, n) ? 1 : 0;
+                }
+                queue.push_back({GETTIME() + LONG_RTT_TEST_ONE_WAY_DELAY, i == 0, std::vector<uint8_t>(buf, buf + n)});
+            }
+            for (now = GETTIME(); !queue.empty() && queue.front().due <= now; queue.pop_front()) {
+                Packet& p = queue.front();
+                if (p.toB ? haveB : haveA) {
+                    sendto(p.toB ? sockB : sockA, p.data.data(), p.data.size(), 0, (struct sockaddr*) (p.toB ? &addrB : &addrA), sizeof(addrA));
+                }
+            }
+        }
+    }
+};
+
+static BOOL longRttTestInterfaceFilter(UINT64 customData, PCHAR ifName)
+{
+    return STRCMP(ifName, (PCHAR) customData) == 0;
+}
+
+// Two peers connect through a proxy that adds a 700 ms round trip. Each peer only knows the proxy address as the remote candidate.
+TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersWithLongRoundTrip)
+{
+    struct ifaddrs *pInterfaces = NULL, *pInterface;
+    struct in_addr hostIp = {};
+    CHAR ifName[IFNAMSIZ] = {0}, ipStr[INET_ADDRSTRLEN], candidateForA[256], candidateForB[256];
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    RtcSessionDescriptionInit sdp;
+    DelayingUdpProxy proxy;
+    UINT16 portA = 0, portB = 0;
+    UINT64 deadline;
+    std::atomic<bool> offerConnected(false), answerConnected(false);
+
+    // Use the first IPv4 interface that is running and not loopback. The SDK gathers host candidates only on those.
+    ASSERT_EQ(0, getifaddrs(&pInterfaces));
+    for (pInterface = pInterfaces; pInterface != NULL && ifName[0] == '\0'; pInterface = pInterface->ifa_next) {
+        if (pInterface->ifa_addr != NULL && pInterface->ifa_addr->sa_family == AF_INET && (pInterface->ifa_flags & IFF_RUNNING) &&
+            !(pInterface->ifa_flags & IFF_LOOPBACK)) {
+            hostIp = ((struct sockaddr_in*) pInterface->ifa_addr)->sin_addr;
+            STRNCPY(ifName, pInterface->ifa_name, ARRAY_SIZE(ifName) - 1);
+        }
+    }
+    freeifaddrs(pInterfaces);
+    ASSERT_NE('\0', ifName[0]);
+    inet_ntop(AF_INET, &hostIp, ipStr, sizeof(ipStr));
+
+    proxy.sockA = DelayingUdpProxy::bindUdp(hostIp, &portA);
+    proxy.sockB = DelayingUdpProxy::bindUdp(hostIp, &portB);
+    ASSERT_TRUE(proxy.sockA >= 0 && proxy.sockB >= 0);
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    configuration.kvsRtcConfiguration.iceSetInterfaceFilterFunc = longRttTestInterfaceFilter;
+    configuration.kvsRtcConfiguration.filterCustomData = (UINT64) ifName;
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &offerPc));
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &answerPc));
+    proxy.thread = std::thread([&proxy]() { proxy.run(); });
+
+    // The peers get only the proxy address as the remote candidate
+    auto ignoreCandidate = [](UINT64 customData, PCHAR candidateStr) -> void {
+        UNUSED_PARAM(customData);
+        UNUSED_PARAM(candidateStr);
+    };
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnIceCandidate(offerPc, 0, ignoreCandidate));
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnIceCandidate(answerPc, 0, ignoreCandidate));
+    auto onConnectionState = [](UINT64 customData, RTC_PEER_CONNECTION_STATE newState) -> void {
+        if (newState == RTC_PEER_CONNECTION_STATE_CONNECTED) {
+            ((std::atomic<bool>*) customData)->store(true);
+        }
+    };
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnConnectionStateChange(offerPc, (UINT64) &offerConnected, onConnectionState));
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnConnectionStateChange(answerPc, (UINT64) &answerConnected, onConnectionState));
+    SNPRINTF(candidateForA, SIZEOF(candidateForA), "candidate:1 1 udp 2130706431 %s %u typ host", ipStr, portA);
+    SNPRINTF(candidateForB, SIZEOF(candidateForB), "candidate:1 1 udp 2130706431 %s %u typ host", ipStr, portB);
+
+    EXPECT_EQ(STATUS_SUCCESS, createOffer(offerPc, &sdp));
+    EXPECT_EQ(STATUS_SUCCESS, setLocalDescription(offerPc, &sdp));
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(answerPc, &sdp));
+    EXPECT_EQ(STATUS_SUCCESS, createAnswer(answerPc, &sdp));
+    EXPECT_EQ(STATUS_SUCCESS, setLocalDescription(answerPc, &sdp));
+    EXPECT_EQ(STATUS_SUCCESS, addIceCandidate(answerPc, candidateForB));
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(offerPc, &sdp));
+    EXPECT_EQ(STATUS_SUCCESS, addIceCandidate(offerPc, candidateForA));
+
+    for (deadline = GETTIME() + LONG_RTT_TEST_CONNECT_TIMEOUT; GETTIME() < deadline && (!offerConnected || !answerConnected);) {
+        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+
+    EXPECT_TRUE(offerConnected);
+    EXPECT_TRUE(answerConnected);
+    EXPECT_GT(LONG_RTT_TEST_MAX_BINDING_REQUESTS, proxy.requestsAtoB.load());
+    EXPECT_GT(LONG_RTT_TEST_MAX_BINDING_REQUESTS, proxy.requestsBtoA.load());
+    DLOGI("Binding requests sent through the proxy: offer %u, answer %u", proxy.requestsAtoB.load(), proxy.requestsBtoA.load());
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+    proxy.stop = true;
+    proxy.thread.join();
+    close(proxy.sockA);
+    close(proxy.sockB);
+}
+#endif
 
 } // namespace webrtcclient
 } // namespace video
