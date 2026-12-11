@@ -1,15 +1,13 @@
 <map id="populateSessionDescription" name="populateSessionDescription">
-<area shape="rect" id="Node000001" title=" " alt="" coords="5,376,208,404"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="5,345,208,373"/>
 <area shape="rect" id="Node000002" href="$SessionDescription_8c.html#a1f9d1d11409965815589bc2fdccb5168" title=" " alt="" coords="256,337,458,382"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="207,375,243,372,238,375,209,380"/>
-<area shape="rect" id="Node000032" href="$SessionDescription_8c.html#acb099e85f12057b9ee891a148414157f" title=" " alt="" coords="274,405,440,433"/>
-<area shape="poly" id="edge35_Node000001_Node000032" title=" " alt="" coords="208,399,261,407,256,409,209,404"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="207,357,243,358,238,360,209,362"/>
 <area shape="rect" id="Node000003" href="$Dtls__openssl_8c.html#a4c2dce34c8d293f6f909ff103da3a0e0" title=" " alt="" coords="506,49,725,94"/>
 <area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="376,335,581,107,586,104,380,338"/>
 <area shape="rect" id="Node000006" href="$SessionDescription_8c.html#a0cd24200ec6c1dd7be231b915dac66b2" title=" " alt="" coords="518,229,713,274"/>
 <area shape="poly" id="edge5_Node000002_Node000006" title=" " alt="" coords="411,334,549,279,544,281,414,339"/>
 <area shape="rect" id="Node000023" href="$SessionDescription_8c.html#a898075fcd147ac2e41ea84a3bdba0df6" title=" " alt="" coords="544,457,688,485"/>
-<area shape="poly" id="edge24_Node000002_Node000023" title=" " alt="" coords="436,379,460,392,475,405,484,418,493,431,507,442,531,455,526,455,505,447,489,434,480,421,471,408,456,396,436,385"/>
+<area shape="poly" id="edge24_Node000002_Node000023" title=" " alt="" coords="392,379,445,412,507,442,532,453,527,453,505,447,443,416,391,385"/>
 <area shape="rect" id="Node000024" href="$SessionDescription_8c.html#a6d4a7bcbc9ce3f26093010f4b249d2f0" title=" " alt="" coords="514,337,717,382"/>
 <area shape="poly" id="edge25_Node000002_Node000024" title=" " alt="" coords="458,357,501,359,496,360,459,362"/>
 <area shape="rect" id="Node000028" href="$SessionDescription_8c.html#a9fecd42e1442a5af05d3aa5cdb100c75" title=" " alt="" coords="512,405,719,433"/>
