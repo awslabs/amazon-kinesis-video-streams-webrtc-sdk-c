@@ -1,0 +1,54 @@
+name: kvs-notify
+
+# The trigger, permissions, environment and secrets belong to this repository. The bounded event
+# parsing and SNS publish implementation tracks the reviewed demos default branch.
+on:
+  pull_request_target:
+    types: [opened, ready_for_review, reopened, synchronize]
+  issue_comment:
+    types: [created, edited, deleted]
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  notify:
+    if: >-
+      github.event.repository.fork == false &&
+      github.event.sender.type != 'Bot' &&
+      (github.event_name != 'issue_comment' || github.event.issue.pull_request != null)
+    environment: kvs-notify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Explicit trusted repository and path: never check out contributor-controlled PR code.
+      # Callers intentionally track demos master so reviewed publisher updates roll out centrally.
+      - name: Checkout shared notifier
+        uses: actions/checkout@v6
+        with:
+          repository: aws-samples/amazon-kinesis-video-streams-demos
+          ref: master
+          sparse-checkout: .github/scripts/kvs-notify
+          path: kvs-notify-shared
+          persist-credentials: false
+
+      # Pin the interpreter so a runner image update cannot change the publisher's Python version.
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.KVS_NOTIFY_ROLE_ARN }}
+          aws-region: us-west-2
+          mask-aws-account-id: true
+
+      - name: Publish event
+        env:
+          TOPIC_ARN: ${{ secrets.KVS_NOTIFY_TOPIC_ARN }}
+        run: python3 kvs-notify-shared/.github/scripts/kvs-notify/publish_event.py
