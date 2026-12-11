@@ -205,12 +205,31 @@ typedef struct {
     UINT64 iceAgentSetUpTime;
 } IceAgentProfileDiagnostics, *PIceAgentProfileDiagnostics;
 
+// No restart, or the last restart reached CONNECTED
+#define ICE_AGENT_RESTART_STATE_NONE 0
+// iceAgentRestart() is running
+#define ICE_AGENT_RESTART_STATE_RUNNING 1
+// iceAgentRestart() returned, and no session has reached CONNECTED since
+#define ICE_AGENT_RESTART_STATE_PENDING 2
+
+// What called iceAgentRestart()
+typedef enum {
+    // The application called restartIce()
+    ICE_AGENT_RESTART_TRIGGER_RESTART_ICE,
+    // setRemoteDescription() received new remote ICE credentials
+    ICE_AGENT_RESTART_TRIGGER_REMOTE_DESCRIPTION,
+} ICE_AGENT_RESTART_TRIGGER;
+
 struct __IceAgent {
     volatile ATOMIC_BOOL agentStartGathering;
     volatile ATOMIC_BOOL remoteCredentialReceived;
     volatile ATOMIC_BOOL candidateGatheringFinished;
     volatile ATOMIC_BOOL shutdown;
-    volatile ATOMIC_BOOL restart;
+    // ICE_AGENT_RESTART_STATE_NONE, ICE_AGENT_RESTART_STATE_RUNNING or ICE_AGENT_RESTART_STATE_PENDING
+    volatile SIZE_T restartState;
+    // When the running or pending restart began, and what called it. Protected by lock.
+    UINT64 restartStartTime;
+    ICE_AGENT_RESTART_TRIGGER restartTrigger;
     volatile ATOMIC_BOOL processStun;
     volatile ATOMIC_BOOL addedRelayCandidate;
     volatile ATOMIC_BOOL stopGathering;
@@ -429,10 +448,19 @@ STATUS iceAgentStopConnectionListener(PIceAgent);
  * @param - PIceAgent - IN - IceAgent object
  * @param - PCHAR - IN - new local uFrag
  * @param - PCHAR - IN - new local uPwd
+ * @param - ICE_AGENT_RESTART_TRIGGER - IN - what called it, for the logs
  *
- * @return - STATUS - status of execution
+ * @return - STATUS - status of execution. STATUS_ICE_RESTART_ALREADY_RUNNING, with nothing changed, if another
+ * thread is in iceAgentRestart().
  */
-STATUS iceAgentRestart(PIceAgent, PCHAR, PCHAR);
+STATUS iceAgentRestart(PIceAgent, PCHAR, PCHAR, ICE_AGENT_RESTART_TRIGGER);
+
+/**
+ * @param - ICE_AGENT_RESTART_TRIGGER - IN - what called iceAgentRestart()
+ *
+ * @return - PCHAR - a name for the logs
+ */
+PCHAR iceAgentRestartTriggerToString(ICE_AGENT_RESTART_TRIGGER);
 
 STATUS iceAgentReportNewLocalCandidate(PIceAgent, PIceCandidate);
 STATUS iceAgentValidateKvsRtcConfig(PKvsRtcConfiguration);

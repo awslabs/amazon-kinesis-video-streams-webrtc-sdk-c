@@ -52,7 +52,8 @@ STATUS createIceAgent(PCHAR username, PCHAR password, PIceAgentCallbacks pIceAge
     ATOMIC_STORE_BOOL(&pIceAgent->stopGathering, FALSE);
     ATOMIC_STORE_BOOL(&pIceAgent->candidateGatheringFinished, FALSE);
     ATOMIC_STORE_BOOL(&pIceAgent->shutdown, FALSE);
-    ATOMIC_STORE_BOOL(&pIceAgent->restart, FALSE);
+    ATOMIC_STORE(&pIceAgent->restartState, ICE_AGENT_RESTART_STATE_NONE);
+    pIceAgent->restartStartTime = INVALID_TIMESTAMP_VALUE;
     ATOMIC_STORE_BOOL(&pIceAgent->processStun, TRUE);
     ATOMIC_STORE_BOOL(&pIceAgent->addedRelayCandidate, FALSE);
     pIceAgent->isControlling = FALSE;
@@ -301,8 +302,8 @@ STATUS freeIceAgent(PIceAgent* ppIceAgent)
         CHK_LOG_ERR(doubleListFree(pIceAgent->localCandidates));
     }
 
-    /* In case we fail in the middle of a ICE restart */
-    if (ATOMIC_LOAD_BOOL(&pIceAgent->restart) && pIceAgent->pDataSendingIceCandidatePair != NULL) {
+    /* During a restart, pDataSendingIceCandidatePair is the pair from before the restart, which is in no candidate list */
+    if (ATOMIC_LOAD(&pIceAgent->restartState) != ICE_AGENT_RESTART_STATE_NONE && pIceAgent->pDataSendingIceCandidatePair != NULL) {
         if (IS_CANN_PAIR_SENDING_FROM_RELAYED(pIceAgent->pDataSendingIceCandidatePair)) {
             CHK_LOG_ERR(freeTurnConnection(&pIceAgent->pDataSendingIceCandidatePair->local->pTurnConnection));
         } else {
@@ -783,7 +784,7 @@ STATUS iceAgentStartAgent(PIceAgent pIceAgent, PCHAR remoteUsername, PCHAR remot
 
     ATOMIC_STORE_BOOL(&pIceAgent->remoteCredentialReceived, TRUE);
     /* role should not change during ice restart. */
-    if (!ATOMIC_LOAD_BOOL(&pIceAgent->restart)) {
+    if (ATOMIC_LOAD(&pIceAgent->restartState) == ICE_AGENT_RESTART_STATE_NONE) {
         pIceAgent->isControlling = isControlling;
     }
 
@@ -1062,27 +1063,56 @@ CleanUp:
     return retStatus;
 }
 
-STATUS iceAgentRestart(PIceAgent pIceAgent, PCHAR localIceUfrag, PCHAR localIcePwd)
+PCHAR iceAgentRestartTriggerToString(ICE_AGENT_RESTART_TRIGGER trigger)
+{
+    switch (trigger) {
+        case ICE_AGENT_RESTART_TRIGGER_RESTART_ICE:
+            return (PCHAR) "restartIce()";
+        case ICE_AGENT_RESTART_TRIGGER_REMOTE_DESCRIPTION:
+            return (PCHAR) "new remote ICE credentials";
+    }
+    return (PCHAR) "unknown";
+}
+
+STATUS iceAgentRestart(PIceAgent pIceAgent, PCHAR localIceUfrag, PCHAR localIcePwd, ICE_AGENT_RESTART_TRIGGER trigger)
 {
     ENTERS();
 
     STATUS retStatus = STATUS_SUCCESS;
-    BOOL locked = FALSE;
+    BOOL locked = FALSE, running = FALSE;
     PDoubleListNode pCurNode = NULL, pNextNode = NULL;
     PIceCandidate pLocalCandidate = NULL;
     PIceCandidatePair pIceCandidatePair = NULL;
     UINT32 i;
-    ATOMIC_BOOL alreadyRestarting;
+    SIZE_T previousRestartState;
+    UINT64 now;
     PIceCandidate localCandidates[KVS_ICE_MAX_LOCAL_CANDIDATE_COUNT];
     UINT32 localCandidateCount = 0;
 
     CHK(pIceAgent != NULL, STATUS_NULL_ARG);
     CHK(!ATOMIC_LOAD_BOOL(&pIceAgent->shutdown), STATUS_INVALID_OPERATION);
 
-    DLOGI("Restarting ICE");
+    MUTEX_LOCK(pIceAgent->lock);
+    locked = TRUE;
 
-    alreadyRestarting = ATOMIC_EXCHANGE_BOOL(&pIceAgent->restart, TRUE);
-    CHK(!alreadyRestarting, retStatus);
+    now = GETTIME();
+    previousRestartState = ATOMIC_EXCHANGE(&pIceAgent->restartState, ICE_AGENT_RESTART_STATE_RUNNING);
+    CHK_WARN(previousRestartState != ICE_AGENT_RESTART_STATE_RUNNING, STATUS_ICE_RESTART_ALREADY_RUNNING,
+             "Not restarting ICE (%s): the restart from %s has been running for %" PRIu64 " ms", iceAgentRestartTriggerToString(trigger),
+             iceAgentRestartTriggerToString(pIceAgent->restartTrigger), (now - pIceAgent->restartStartTime) / HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    running = TRUE;
+
+    if (previousRestartState == ICE_AGENT_RESTART_STATE_PENDING) {
+        DLOGI("Restarting ICE (%s). The restart from %s %" PRIu64 " ms ago has not reached CONNECTED", iceAgentRestartTriggerToString(trigger),
+              iceAgentRestartTriggerToString(pIceAgent->restartTrigger), (now - pIceAgent->restartStartTime) / HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    } else {
+        DLOGI("Restarting ICE (%s)", iceAgentRestartTriggerToString(trigger));
+    }
+    pIceAgent->restartStartTime = now;
+    pIceAgent->restartTrigger = trigger;
+
+    MUTEX_UNLOCK(pIceAgent->lock);
+    locked = FALSE;
 
     if (pIceAgent->iceAgentStateTimerTask != MAX_UINT32) {
         CHK_STATUS(timerQueueCancelTimer(pIceAgent->timerQueueHandle, pIceAgent->iceAgentStateTimerTask, (UINT64) pIceAgent));
@@ -1199,7 +1229,15 @@ CleanUp:
         MUTEX_UNLOCK(pIceAgent->lock);
     }
 
-    CHK_LOG_ERR(retStatus);
+    // The restart is pending until a session reaches CONNECTED, also when it failed here
+    if (running) {
+        ATOMIC_STORE(&pIceAgent->restartState, ICE_AGENT_RESTART_STATE_PENDING);
+    }
+
+    // An expected outcome when two threads restart ICE at once, already logged at WARN above
+    if (retStatus != STATUS_ICE_RESTART_ALREADY_RUNNING) {
+        CHK_LOG_ERR(retStatus);
+    }
 
     LEAVES();
     return retStatus;
@@ -2500,15 +2538,24 @@ STATUS iceAgentConnectedStateSetup(PIceAgent pIceAgent)
     PDoubleListNode pCurNode = NULL;
     PIceCandidatePair pIceCandidatePair = NULL, pLastDataSendingIceCandidatePair = NULL;
     BOOL locked = FALSE;
+    SIZE_T expectedRestartState = ICE_AGENT_RESTART_STATE_PENDING;
 
     CHK(pIceAgent != NULL, STATUS_NULL_ARG);
+
+    /* A pending restart is complete, including one that began before any pair was selected. A restart that is
+     * running now stays RUNNING, and a later session completes it. */
+    MUTEX_LOCK(pIceAgent->lock);
+    if (ATOMIC_COMPARE_EXCHANGE(&pIceAgent->restartState, &expectedRestartState, ICE_AGENT_RESTART_STATE_NONE)) {
+        DLOGI("ICE restart from %s reached CONNECTED after %" PRIu64 " ms", iceAgentRestartTriggerToString(pIceAgent->restartTrigger),
+              (GETTIME() - pIceAgent->restartStartTime) / HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+    MUTEX_UNLOCK(pIceAgent->lock);
+
     if (pIceAgent->pDataSendingIceCandidatePair != NULL) {
         MUTEX_LOCK(pIceAgent->lock);
         // Not currently used since no jumps to CleanUp between lock/unlock.
         // locked = TRUE;
 
-        /* at this point ice restart is complete */
-        ATOMIC_STORE_BOOL(&pIceAgent->restart, FALSE);
         pLastDataSendingIceCandidatePair = pIceAgent->pDataSendingIceCandidatePair;
         pIceAgent->pDataSendingIceCandidatePair = NULL;
 
