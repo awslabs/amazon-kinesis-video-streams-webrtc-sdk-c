@@ -98,6 +98,7 @@ $(function(){initNavTree('globals_s.html','',''); });
 
 <h3 class="doxsection"><a id="index_s" name="index_s"></a>- s -</h3><ul>
 <li>SCTP_ASSOCIATION_DEFAULT_PORT&#160;:&#160;<a class="el" href="Sctp_8h.html#a6889aa3c52577bfcaffa30a78b046b40">Sctp.h</a></li>
+<li>SCTP_COMMON_HEADER_LENGTH&#160;:&#160;<a class="el" href="Sctp_8h.html#a06c8efda3468027d3dfc4bc733842f99">Sctp.h</a></li>
 <li>SCTP_CONTEXT_REFERENCE_WAIT_TIMEOUT&#160;:&#160;<a class="el" href="Sctp_8h.html#ad915b33c521524fe5ee45c0f2c7e16ac">Sctp.h</a></li>
 <li>SCTP_DCEP_HEADER_LENGTH&#160;:&#160;<a class="el" href="Sctp_8h.html#a917a1172ea688d5578cc1fa9acdbd45b">Sctp.h</a></li>
 <li>SCTP_DCEP_LABEL_LEN_OFFSET&#160;:&#160;<a class="el" href="Sctp_8h.html#aee3fac0bd712eb880225d5573bb11ab0">Sctp.h</a></li>
@@ -106,7 +107,6 @@ $(function(){initNavTree('globals_s.html','',''); });
 <li>SCTP_MAX_ASSOCIATION_RETRANSMITS&#160;:&#160;<a class="el" href="Sctp_8h.html#af061d15e463a858f6c362cb4c8430366">Sctp.h</a></li>
 <li>SCTP_MAX_PATH_RETRANSMITS&#160;:&#160;<a class="el" href="Sctp_8h.html#a1fb62e115bf6ade63ae990b9f4ade67a">Sctp.h</a></li>
 <li>SCTP_MAX_STREAMS&#160;:&#160;<a class="el" href="Sctp_8h.html#ac75d8cf2723d69586690e3d9bf2c0b07">Sctp.h</a></li>
-<li>SCTP_MTU&#160;:&#160;<a class="el" href="Sctp_8h.html#a0edd4a8b5867780d88aed4ed2eb32f69">Sctp.h</a></li>
 <li>SCTP_PPID_BINARY&#160;:&#160;<a class="el" href="Sctp_8h.html#a3f67a744eedb78deb4255e62a67fa0ffa2f803ecdfe39116ab9462dcbd27baa0a">Sctp.h</a></li>
 <li>SCTP_PPID_BINARY_EMPTY&#160;:&#160;<a class="el" href="Sctp_8h.html#a3f67a744eedb78deb4255e62a67fa0ffaa98a30816a4164569264a6afb166f535">Sctp.h</a></li>
 <li>SCTP_PPID_DCEP&#160;:&#160;<a class="el" href="Sctp_8h.html#a3f67a744eedb78deb4255e62a67fa0ffa86e935d516ee726fa8aad1aaf6a02fc3">Sctp.h</a></li>
@@ -388,6 +388,10 @@ $(function(){initNavTree('globals_s.html','',''); });
 <li>signalingStoreOngoingMessage()&#160;:&#160;<a class="el" href="Signaling_8c.html#a387148b41883b821111c84bc39811ac7">Signaling.c</a>, <a class="el" href="Signaling_8h.html#ada5090e903d9a0caa0e41ded2d7d01ed">Signaling.h</a></li>
 <li>SignalingThreadNode&#160;:&#160;<a class="el" href="Signaling_8h.html#a8ad748d3c842f63863336ae04b6eb1c0">Signaling.h</a></li>
 <li>SINGLE_U_HEADER_SIZE&#160;:&#160;<a class="el" href="RtpH264Payloader_8h.html#a66a861ae820538aee0bdc4e4671e16f6">RtpH264Payloader.h</a></li>
+<li>SOCKET_CONNECTION_IDLE&#160;:&#160;<a class="el" href="SocketConnection_8h.html#a30fd1a83bb379d49cbd4286432038e2d">SocketConnection.h</a></li>
+<li>SOCKET_CONNECTION_IN_USE&#160;:&#160;<a class="el" href="SocketConnection_8h.html#ace3528f167d5fa1419b6540147fea7f3">SocketConnection.h</a></li>
+<li>SOCKET_CONNECTION_ORPHANED&#160;:&#160;<a class="el" href="SocketConnection_8h.html#a105b56c3504b243e0ecc3b16a47d4fad">SocketConnection.h</a></li>
+<li>SOCKET_SEND_NO_BUFFER_RETRY_DELAY&#160;:&#160;<a class="el" href="SocketConnection_8h.html#a7b08668fe77ffd714c90b5bc02607365">SocketConnection.h</a></li>
 <li>SOCKET_SEND_RETRY_TIMEOUT_MILLI_SECOND&#160;:&#160;<a class="el" href="SocketConnection_8h.html#ad5a5670cc330536036d752118b44d215">SocketConnection.h</a></li>
 <li>socketBind()&#160;:&#160;<a class="el" href="Network_8c.html#a4f29c6a3a39d3d89eb7e05a3fa461ca1">Network.c</a>, <a class="el" href="Network_8h.html#a304cdc4d2d1f064e7a469464ca41ec3c">Network.h</a></li>
 <li>socketConnect()&#160;:&#160;<a class="el" href="Network_8c.html#aa99495dceea7ec8f4bfaa84b3f981db9">Network.c</a>, <a class="el" href="Network_8h.html#a89c2afe48344d9d98195fa389cbad153">Network.h</a></li>
@@ -395,10 +399,12 @@ $(function(){initNavTree('globals_s.html','',''); });
 <li>socketConnectionClosed()&#160;:&#160;<a class="el" href="SocketConnection_8c.html#ae1067d81a0037b1cb7e2275d55b554a4">SocketConnection.c</a>, <a class="el" href="SocketConnection_8h.html#abb60c787729c65e42e2de76856df9b5e">SocketConnection.h</a></li>
 <li>socketConnectionDtlsSessionOnStateChange()&#160;:&#160;<a class="el" href="SocketConnection_8c.html#ad7daef29a9cc14d13a15505492f6707e">SocketConnection.c</a>, <a class="el" href="SocketConnection_8h.html#af8c853202b571737bc18973698fe659a">SocketConnection.h</a></li>
 <li>socketConnectionDtlsSessionOutBoundPacket()&#160;:&#160;<a class="el" href="SocketConnection_8c.html#ac4d31fbe803d38b419b2fb967b07999a">SocketConnection.c</a>, <a class="el" href="SocketConnection_8h.html#a5657c33efe3f508012338ea9f9d2a0cc">SocketConnection.h</a></li>
+<li>socketConnectionFreeResources()&#160;:&#160;<a class="el" href="SocketConnection_8c.html#afe083b86294ed5f16fe0746aa402e64c">SocketConnection.c</a>, <a class="el" href="SocketConnection_8h.html#a4cf42d0957cc72335a57e29213e8e3b5">SocketConnection.h</a></li>
 <li>socketConnectionInitSecureConnection()&#160;:&#160;<a class="el" href="SocketConnection_8c.html#a493cba86ce7d7349e0d34f8f259628ab">SocketConnection.c</a>, <a class="el" href="SocketConnection_8h.html#a6a6caeb746949c398dbf002b3b1d070f">SocketConnection.h</a></li>
 <li>socketConnectionIsClosed()&#160;:&#160;<a class="el" href="SocketConnection_8c.html#a019b8d1916f47014aa641bec419cc68f">SocketConnection.c</a>, <a class="el" href="SocketConnection_8h.html#acabd6e4c79b19f720f1dfeb4e800f46d">SocketConnection.h</a></li>
 <li>socketConnectionIsConnected()&#160;:&#160;<a class="el" href="SocketConnection_8c.html#aac8eeb6d42a35111dbe2ee0d1e8c1952">SocketConnection.c</a>, <a class="el" href="SocketConnection_8h.html#a30cc4129202d2c363fbe0bddea5a7eaf">SocketConnection.h</a></li>
 <li>socketConnectionReadData()&#160;:&#160;<a class="el" href="SocketConnection_8c.html#a701ec77930f1201ad5ab5aa3e293ee7f">SocketConnection.c</a>, <a class="el" href="SocketConnection_8h.html#aa1a3fcde48bf63dfcfdf8221363689ed">SocketConnection.h</a></li>
+<li>socketConnectionRelease()&#160;:&#160;<a class="el" href="SocketConnection_8c.html#ac78b71af265e09fd629460acb0b0289a">SocketConnection.c</a>, <a class="el" href="SocketConnection_8h.html#a57da3593422c19f11694cc89b40189c9">SocketConnection.h</a></li>
 <li>socketConnectionSendData()&#160;:&#160;<a class="el" href="SocketConnection_8c.html#abbba4e0cf8c625191e47489fca04d9b7">SocketConnection.c</a>, <a class="el" href="SocketConnection_8h.html#a76b988c2d068c9c5fb9e7015ae760dee">SocketConnection.h</a></li>
 <li>socketConnectionShutdownSecureSession()&#160;:&#160;<a class="el" href="SocketConnection_8c.html#a7b59a8edcc8ca526852417511b116dd7">SocketConnection.c</a>, <a class="el" href="SocketConnection_8h.html#aa7c901bee06b38e6b01528e1a764ef60">SocketConnection.h</a></li>
 <li>socketConnectionTlsSessionOnStateChange()&#160;:&#160;<a class="el" href="SocketConnection_8c.html#aa405e61d0a88b32967019eead41f0ef4">SocketConnection.c</a>, <a class="el" href="SocketConnection_8h.html#a7a4501d637e80596bc4c68593db2f4f4">SocketConnection.h</a></li>
@@ -415,6 +421,7 @@ $(function(){initNavTree('globals_s.html','',''); });
 <li>STAP_B_INDICATOR&#160;:&#160;<a class="el" href="RtpH264Payloader_8h.html#a14dfca7cce8a1096a80e4c109abbabc4">RtpH264Payloader.h</a></li>
 <li>startReconnectHandler()&#160;:&#160;<a class="el" href="LwsApiCalls_8c.html#a68412ab4681df233f1f24d69cd970e35">LwsApiCalls.c</a>, <a class="el" href="LwsApiCalls_8h.html#a1ace50de4e2b8e42fb81eee31d7a5d82">LwsApiCalls.h</a></li>
 <li>STATS_NOT_APPLICABLE_STR&#160;:&#160;<a class="el" href="IceAgent_8h.html#a4b4798bba105d03691a826d77fa63929">IceAgent.h</a></li>
+<li>STATUS_AWS_LC_FIPS_MODE_MISMATCH&#160;:&#160;<a class="el" href="group__NetworkingStatusCodes.html#ga3fb3aa7f35fef3e290f7c70c66457f70">Include.h</a></li>
 <li>STATUS_BINDING_SOCKET_FAILED&#160;:&#160;<a class="el" href="group__NetworkingStatusCodes.html#gae461b5a9d0eb049c8b7a6c7abfeee95b">Include.h</a></li>
 <li>STATUS_CERTIFICATE_GENERATION_FAILED&#160;:&#160;<a class="el" href="group__DTLSStatusCodes.html#ga4999e97b2991ab225df0297475895735">Include.h</a></li>
 <li>STATUS_CLOSE_SOCKET_FAILED&#160;:&#160;<a class="el" href="group__NetworkingStatusCodes.html#ga931b4f49537d4d3651d15998021493c2">Include.h</a></li>
@@ -440,6 +447,7 @@ $(function(){initNavTree('globals_s.html','',''); });
 <li>STATUS_ICE_CANDIDATE_STRING_MISSING_IP&#160;:&#160;<a class="el" href="group__ICEStatusCodes.html#ga28745f36ec7b1a2816b3ac695e13064a">Include.h</a></li>
 <li>STATUS_ICE_CANDIDATE_STRING_MISSING_PORT&#160;:&#160;<a class="el" href="group__ICEStatusCodes.html#gae31d9c88ab4c4a44a2b243704c43b28e">Include.h</a></li>
 <li>STATUS_ICE_CANDIDATE_STRING_MISSING_TYPE&#160;:&#160;<a class="el" href="group__ICEStatusCodes.html#ga5260f1adcbd31d86974d30fb38ab12eb">Include.h</a></li>
+<li>STATUS_ICE_CONSENT_EXPIRED&#160;:&#160;<a class="el" href="group__ICEStatusCodes.html#ga7c1fed8830611bf3eca334fd323ad4bb">Include.h</a></li>
 <li>STATUS_ICE_FAILED_TO_COMPUTE_MD5_FOR_LONG_TERM_CREDENTIAL&#160;:&#160;<a class="el" href="group__ICEStatusCodes.html#gaaf51b6cb643d454a4094ed025cb16303">Include.h</a></li>
 <li>STATUS_ICE_FAILED_TO_NOMINATE_CANDIDATE_PAIR&#160;:&#160;<a class="el" href="group__ICEStatusCodes.html#gabd71bb83ad4eae487088f93edd68dadc">Include.h</a></li>
 <li>STATUS_ICE_FAILED_TO_RECOVER_FROM_DISCONNECTION&#160;:&#160;<a class="el" href="group__ICEStatusCodes.html#ga12703a6b2c3a18fdd5f9691f0431fe16">Include.h</a></li>
@@ -487,6 +495,7 @@ $(function(){initNavTree('globals_s.html','',''); });
 <li>STATUS_RTP_OUTBOUND_FRAME_TOO_LARGE&#160;:&#160;<a class="el" href="group__RTPStatusCodes.html#ga6d4b5c55f21a9b6ad3b0e1fb3baa93dc">Include.h</a></li>
 <li>STATUS_SCTP_BASE&#160;:&#160;<a class="el" href="group__SCTPStatusCodes.html#ga62062da1f8be7ccb797ac390afe94832">Include.h</a></li>
 <li>STATUS_SCTP_INVALID_DCEP_PACKET&#160;:&#160;<a class="el" href="group__SCTPStatusCodes.html#ga91d408e3007021956aa3d0f4faf226ab">Include.h</a></li>
+<li>STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE&#160;:&#160;<a class="el" href="group__SCTPStatusCodes.html#gabafdd0309029e640edf6c2f4fcfc2912">Include.h</a></li>
 <li>STATUS_SCTP_SENDV_FAILED&#160;:&#160;<a class="el" href="group__SCTPStatusCodes.html#ga88bb50f7fda1174abe8f9e14089297e9">Include.h</a></li>
 <li>STATUS_SCTP_SESSION_SETUP_FAILED&#160;:&#160;<a class="el" href="group__SCTPStatusCodes.html#ga1c5ef5487171d1827e0c6f29bd45c0cd">Include.h</a></li>
 <li>STATUS_SCTP_STREAM_ID_IN_USE&#160;:&#160;<a class="el" href="group__SCTPStatusCodes.html#gac93ebbd97c12c5cfcc3cf00727f1d862">Include.h</a></li>
@@ -627,10 +636,13 @@ $(function(){initNavTree('globals_s.html','',''); });
 <li>STATUS_STUN_MAX_ATTRIBUTE_COUNT&#160;:&#160;<a class="el" href="group__STUNStatusCodes.html#ga825b41c810e46c8b673980d4edeea651">Include.h</a></li>
 <li>STATUS_STUN_MESSAGE_INTEGRITY_AFTER_FINGERPRINT&#160;:&#160;<a class="el" href="group__STUNStatusCodes.html#ga2627bb7cdfbb56bc5f07d3c7384e9d5e">Include.h</a></li>
 <li>STATUS_STUN_MESSAGE_INTEGRITY_MISMATCH&#160;:&#160;<a class="el" href="group__STUNStatusCodes.html#gaf4c06b3d35af87aa502f187eb3e06841">Include.h</a></li>
+<li>STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND&#160;:&#160;<a class="el" href="group__STUNStatusCodes.html#ga878f912a6a267532df6dc01806c07551">Include.h</a></li>
 <li>STATUS_STUN_MESSAGE_INTEGRITY_NOT_LAST&#160;:&#160;<a class="el" href="group__STUNStatusCodes.html#gac6a0242c62eb66b07a4930611e9bba3e">Include.h</a></li>
 <li>STATUS_STUN_MESSAGE_INTEGRITY_SIZE_ALIGNMENT&#160;:&#160;<a class="el" href="group__STUNStatusCodes.html#ga5a258420f514b8dcb907a458761560f9">Include.h</a></li>
 <li>STATUS_STUN_MULTIPLE_FINGERPRINT_ATTRIBUTES&#160;:&#160;<a class="el" href="group__STUNStatusCodes.html#gafa36a669c2f5708f4db45db804802b1c">Include.h</a></li>
 <li>STATUS_STUN_MULTIPLE_MESSAGE_INTEGRITY_ATTRIBUTES&#160;:&#160;<a class="el" href="group__STUNStatusCodes.html#gaf2bf7204fac8b1708cd3a71748f6dbb7">Include.h</a></li>
+<li>STATUS_STUN_USERNAME_MISMATCH&#160;:&#160;<a class="el" href="group__STUNStatusCodes.html#ga5702ca3434e979fb8c2b315548741a12">Include.h</a></li>
+<li>STATUS_STUN_USERNAME_NOT_FOUND&#160;:&#160;<a class="el" href="group__STUNStatusCodes.html#ga12097b358debe7bf0d06accd8574e646">Include.h</a></li>
 <li>STATUS_TURN_CONNECTION_ALLOCATION_FAILED&#160;:&#160;<a class="el" href="group__ICEStatusCodes.html#ga6067f3dee0b0b145d25462245f98de89">Include.h</a></li>
 <li>STATUS_TURN_CONNECTION_CREDENTIALS_REJECTED&#160;:&#160;<a class="el" href="group__ICEStatusCodes.html#ga47d0a74a07d83281541285a713fcdf4f">Include.h</a></li>
 <li>STATUS_TURN_CONNECTION_FAILED_TO_BIND_CHANNEL&#160;:&#160;<a class="el" href="group__ICEStatusCodes.html#gacc938bee658deb6c85703526e19dbe10">Include.h</a></li>
@@ -694,6 +706,7 @@ $(function(){initNavTree('globals_s.html','',''); });
 <li>STUN_ATTRIBUTE_TYPE_XOR_MAPPED_ADDRESS&#160;:&#160;<a class="el" href="Stun_8h.html#a14bf75c5c035e54ce7c490b4ac662e0ca15aa3731d734c1c3a052742b93378e2f">Stun.h</a></li>
 <li>STUN_ATTRIBUTE_TYPE_XOR_PEER_ADDRESS&#160;:&#160;<a class="el" href="Stun_8h.html#a14bf75c5c035e54ce7c490b4ac662e0caae4e15e7c99e2cd4de638905147996ef">Stun.h</a></li>
 <li>STUN_ATTRIBUTE_TYPE_XOR_RELAYED_ADDRESS&#160;:&#160;<a class="el" href="Stun_8h.html#a14bf75c5c035e54ce7c490b4ac662e0ca818c8f969ad642b5191978d1af1c29b2">Stun.h</a></li>
+<li>STUN_ERROR_BAD_REQUEST&#160;:&#160;<a class="el" href="Stun_8h.html#a0ecbedf9bcd214f007f5a811ac46572da5465fa46c2bdf70b0d9c7b7213eff80e">Stun.h</a></li>
 <li>STUN_ERROR_CODE&#160;:&#160;<a class="el" href="Stun_8h.html#a0ecbedf9bcd214f007f5a811ac46572d">Stun.h</a></li>
 <li>STUN_ERROR_CODE_PACKET_ERROR_CLASS_OFFSET&#160;:&#160;<a class="el" href="Stun_8h.html#a754e5eecf2ee251b30ac9eb41a617218">Stun.h</a></li>
 <li>STUN_ERROR_CODE_PACKET_ERROR_CODE_OFFSET&#160;:&#160;<a class="el" href="Stun_8h.html#ad7442c82e6fd85e096fa1570ecdbe4ac">Stun.h</a></li>
