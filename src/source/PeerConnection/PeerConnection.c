@@ -1824,11 +1824,10 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
         CHK_STATUS(retStatus);
     }
 
-    // Give each remote m-line's SSRC to the transceiver bound to that m-line. As answerer, that is pAnswerTransceivers.
-    // As offerer, the answer mirrors our offer, which has one m-line per entry of pTransceivers.
-    CHK_STATUS(setReceiversSsrc(pSessionDescription,
-                                pKvsPeerConnection->isOffer ? pKvsPeerConnection->pTransceivers : pKvsPeerConnection->pAnswerTransceivers,
-                                pKvsPeerConnection->pCodecTable));
+    // Give each remote m-line's SSRC to the transceiver bound to that m-line. pAnswerTransceivers holds them in m-line order:
+    // as answerer, findTransceiversByRemoteDescription() builds it from the offer. As offerer, the answer mirrors our offer,
+    // and populateSessionDescriptionMedia() recorded the offered transceivers when it built that offer.
+    CHK_STATUS(setReceiversSsrc(pSessionDescription, pKvsPeerConnection->pAnswerTransceivers, pKvsPeerConnection->pCodecTable));
 
     if (NULL != GETENV(DEBUG_LOG_SDP)) {
         DLOGD("REMOTE_SDP:%s\n", pSessionDescriptionInit->sdp);
