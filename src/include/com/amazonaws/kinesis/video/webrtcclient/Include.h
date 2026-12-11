@@ -1548,6 +1548,15 @@ typedef struct {
                                                 //!< use every few seconds. If the remote peer stops answering them for KVS_ICE_CONSENT_EXPIRY, the
                                                 //!< peer connection goes to FAILED with STATUS_ICE_CONSENT_EXPIRED. Set to TRUE to turn the checks
                                                 //!< off. Defaults to FALSE.
+    BOOL keepTransceiverAddOrder;               //!< Set to TRUE to bind m-lines to transceivers in the order they were added with addTransceiver(),
+                                                //!< as browsers do (JSEP, RFC 8829 sections 5.2.1 and 5.10): the offer has one m-line per
+                                                //!< transceiver in add order, and each offered m-line binds to the first unbound matching
+                                                //!< transceiver in add order. Defaults to FALSE, which keeps the legacy reverse add order
+                                                //!< (the last added transceiver gets the first m-line). It changes the m-line order of offers,
+                                                //!< which transceiver each offered m-line binds to when several share a codec, and which
+                                                //!< transceiver rtcPeerConnectionGetMetrics() reads for RTP stats when passed NULL: the first
+                                                //!< added when TRUE, the last added when FALSE. Offered m-lines still bind by codec first, as
+                                                //!< when FALSE: add order only decides among transceivers with the same codec.
 } KvsRtcConfiguration, *PKvsRtcConfiguration;
 
 /**
@@ -2759,7 +2768,8 @@ PUBLIC_API STATUS iceAgentGetMetrics(PRtcPeerConnection, PKvsIceAgentMetrics);
 
  * @param [in] PRtcPeerConnection Peer connection for which the stats need to be collected
  * @param [in] PRtcRtpTransceiver set to desired transceiver for RTP stats, NULL otherwise
- * If set to NULL for RTP stats, the stats for the first transceiver are returned.
+ * If set to NULL for RTP stats, the stats for the last added transceiver are returned, or for the first added one when
+ * KvsRtcConfiguration.keepTransceiverAddOrder is TRUE.
  * @param [in,out] PRtcStats The stats object with the RTCStatsType field populated
  *
  * Reference: https://www.w3.org/TR/webrtc/#rtcpeerconnection-interface-extensions-1

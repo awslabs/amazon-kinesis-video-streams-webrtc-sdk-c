@@ -1,5 +1,7 @@
 #include <fstream>
 #include <sstream>
+#include <functional>
+#include <map>
 #include <tuple>
 #include <regex>
 #include <vector>
@@ -1691,6 +1693,456 @@ a=ice-options:trickle
         closePeerConnection(pRtcPeerConnection);
         EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
     });
+}
+
+// Returns the msid track id of every m=video section of an SDP, in m-line order.
+static std::vector<std::string> videoMlineTrackIds(const std::string& sdp)
+{
+    std::vector<std::string> trackIds;
+    std::istringstream lines(sdp);
+    std::string line;
+    BOOL inVideo = FALSE;
+    while (std::getline(lines, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.rfind("m=", 0) == 0) {
+            inVideo = line.rfind("m=video", 0) == 0;
+            if (inVideo) {
+                trackIds.emplace_back();
+            }
+        } else if (inVideo && line.rfind("a=msid:", 0) == 0) {
+            trackIds.back() = line.substr(line.find(' ') + 1);
+        }
+    }
+    return trackIds;
+}
+
+static std::string buildVideoOfferWithMlineCount(UINT32 mlineCount)
+{
+    std::string offer = "v=0\n"
+                        "o=- 481034601 1588366671 IN IP4 0.0.0.0\n"
+                        "s=-\n"
+                        "t=0 0\n"
+                        "a=fingerprint:sha-256 87:E6:EC:59:93:76:9F:42:7D:15:17:F6:8F:C4:29:AB:EA:3F:28:B6:DF:F8:14:2F:96:62:2F:16:98:F5:76:E5\n"
+                        "a=group:BUNDLE";
+    for (UINT32 i = 0; i < mlineCount; i++) {
+        offer += " " + std::to_string(i);
+    }
+    offer += "\n";
+    for (UINT32 i = 0; i < mlineCount; i++) {
+        offer += "m=video 9 UDP/TLS/RTP/SAVPF 96\n"
+                 "c=IN IP4 0.0.0.0\n"
+                 "a=setup:actpass\n"
+                 "a=mid:" +
+            std::to_string(i) +
+            "\n"
+            "a=ice-ufrag:WWlXtoHfeAVCwqHc\n"
+            "a=ice-pwd:GvmyTnsfVtQuxuoareyqyAapQRoAeMdp\n"
+            "a=rtcp-mux\n"
+            "a=rtcp-rsize\n"
+            "a=rtpmap:96 VP8/90000\n"
+            "a=recvonly\n";
+    }
+    return offer;
+}
+
+static VOID addVp8Transceivers(PRtcPeerConnection pRtcPeerConnection, UINT32 count, std::vector<PRtcRtpTransceiver>& transceivers)
+{
+    for (UINT32 i = 0; i < count; i++) {
+        RtcMediaStreamTrack track{};
+        PRtcRtpTransceiver pTransceiver = nullptr;
+        track.kind = MEDIA_STREAM_TRACK_KIND_VIDEO;
+        track.codec = RTC_CODEC_VP8;
+        SNPRINTF(track.streamId, MAX_MEDIA_STREAM_ID_LEN, "stream%" PRIu32, i);
+        SNPRINTF(track.trackId, MAX_MEDIA_STREAM_TRACK_ID_LEN, "track%" PRIu32, i);
+        EXPECT_EQ(STATUS_SUCCESS, addTransceiver(pRtcPeerConnection, &track, nullptr, &pTransceiver));
+        transceivers.push_back(pTransceiver);
+    }
+}
+
+// Creates a peer connection with three VP8 transceivers track0..2 and returns its offer's video m-line track ids.
+static std::vector<std::string> offerVideoTrackIds(BOOL keepTransceiverAddOrder)
+{
+    RtcConfiguration configuration{};
+    PRtcPeerConnection pRtcPeerConnection = nullptr;
+    RtcSessionDescriptionInit offerSdp{};
+    std::vector<PRtcRtpTransceiver> transceivers;
+
+    configuration.kvsRtcConfiguration.keepTransceiverAddOrder = keepTransceiverAddOrder;
+    EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pRtcPeerConnection));
+    EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(pRtcPeerConnection, RTC_CODEC_VP8));
+    addVp8Transceivers(pRtcPeerConnection, 3, transceivers);
+
+    EXPECT_EQ(STATUS_SUCCESS, createOffer(pRtcPeerConnection, &offerSdp));
+
+    closePeerConnection(pRtcPeerConnection);
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
+    return videoMlineTrackIds(offerSdp.sdp);
+}
+
+// Answers a video offer from a peer connection with three VP8 transceivers track0..2, then calls check with the answer's
+// video m-line track ids and the transceivers in add order, before the peer connection is freed.
+static VOID answerVideoOffer(PCHAR sdp, BOOL keepTransceiverAddOrder,
+                             const std::function<VOID(const std::vector<std::string>&, const std::vector<PRtcRtpTransceiver>&)>& check)
+{
+    RtcConfiguration configuration{};
+    PRtcPeerConnection pRtcPeerConnection = nullptr;
+    RtcSessionDescriptionInit offerSdp{};
+    RtcSessionDescriptionInit answerSdp{};
+    std::vector<PRtcRtpTransceiver> transceivers;
+
+    configuration.kvsRtcConfiguration.keepTransceiverAddOrder = keepTransceiverAddOrder;
+    offerSdp.type = SDP_TYPE_OFFER;
+    STRNCPY(offerSdp.sdp, sdp, MAX_SESSION_DESCRIPTION_INIT_SDP_LEN);
+
+    EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pRtcPeerConnection));
+    EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(pRtcPeerConnection, RTC_CODEC_VP8));
+    addVp8Transceivers(pRtcPeerConnection, 3, transceivers);
+
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &offerSdp));
+    EXPECT_EQ(STATUS_SUCCESS, createAnswer(pRtcPeerConnection, &answerSdp));
+    check(videoMlineTrackIds(answerSdp.sdp), transceivers);
+
+    closePeerConnection(pRtcPeerConnection);
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
+}
+
+// JSEP (RFC 8829) section 5.2.1: with keepTransceiverAddOrder, the offer has one m-line per transceiver, in the order the
+// transceivers were added.
+TEST_F(SdpApiTest, createOffer_keepTransceiverAddOrder_sameCodecVideoMlinesFollowAddOrder)
+{
+    EXPECT_EQ((std::vector<std::string>{"track0", "track1", "track2"}), offerVideoTrackIds(TRUE));
+}
+
+// By default the offer keeps the legacy reverse add order.
+TEST_F(SdpApiTest, createOffer_default_sameCodecVideoMlinesFollowReverseAddOrder)
+{
+    EXPECT_EQ((std::vector<std::string>{"track2", "track1", "track0"}), offerVideoTrackIds(FALSE));
+}
+
+// JSEP (RFC 8829) section 5.10: with keepTransceiverAddOrder, each offered m-line binds to the first unbound transceiver of
+// that kind, in the order the transceivers were added, so answer m-line i carries the i-th added track.
+TEST_F(SdpApiTest, createAnswer_keepTransceiverAddOrder_sameCodecOfferMlinesBindInAddOrder)
+{
+    auto offer = buildVideoOfferWithMlineCount(3);
+
+    assertLFAndCRLF((PCHAR) offer.c_str(), offer.size(), [](PCHAR sdp) {
+        answerVideoOffer(sdp, TRUE, [](const std::vector<std::string>& trackIds, const std::vector<PRtcRtpTransceiver>&) {
+            EXPECT_EQ((std::vector<std::string>{"track0", "track1", "track2"}), trackIds);
+        });
+    });
+}
+
+// By default offered m-lines bind in the legacy reverse add order.
+TEST_F(SdpApiTest, createAnswer_default_sameCodecOfferMlinesBindInReverseAddOrder)
+{
+    auto offer = buildVideoOfferWithMlineCount(3);
+
+    assertLFAndCRLF((PCHAR) offer.c_str(), offer.size(), [](PCHAR sdp) {
+        answerVideoOffer(sdp, FALSE, [](const std::vector<std::string>& trackIds, const std::vector<PRtcRtpTransceiver>&) {
+            EXPECT_EQ((std::vector<std::string>{"track2", "track1", "track0"}), trackIds);
+        });
+    });
+}
+
+// With keepTransceiverAddOrder and fewer offered m-lines than local transceivers, the transceivers added last are the ones
+// left unnegotiated.
+TEST_F(SdpApiTest, createAnswer_keepTransceiverAddOrder_fewerOfferMlinesLeavesLastAddedInactive)
+{
+    auto offer = buildVideoOfferWithMlineCount(2);
+
+    assertLFAndCRLF((PCHAR) offer.c_str(), offer.size(), [](PCHAR sdp) {
+        answerVideoOffer(sdp, TRUE, [](const std::vector<std::string>& trackIds, const std::vector<PRtcRtpTransceiver>& transceivers) {
+            EXPECT_EQ((std::vector<std::string>{"track0", "track1"}), trackIds);
+            EXPECT_NE(RTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE, transceivers[0]->direction);
+            EXPECT_NE(RTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE, transceivers[1]->direction);
+            EXPECT_EQ(RTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE, transceivers[2]->direction);
+        });
+    });
+}
+
+// By default, with fewer offered m-lines than local transceivers, the transceivers added first are left unnegotiated.
+TEST_F(SdpApiTest, createAnswer_default_fewerOfferMlinesLeavesFirstAddedInactive)
+{
+    auto offer = buildVideoOfferWithMlineCount(2);
+
+    assertLFAndCRLF((PCHAR) offer.c_str(), offer.size(), [](PCHAR sdp) {
+        answerVideoOffer(sdp, FALSE, [](const std::vector<std::string>& trackIds, const std::vector<PRtcRtpTransceiver>& transceivers) {
+            EXPECT_EQ((std::vector<std::string>{"track2", "track1"}), trackIds);
+            EXPECT_EQ(RTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE, transceivers[0]->direction);
+            EXPECT_NE(RTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE, transceivers[1]->direction);
+            EXPECT_NE(RTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE, transceivers[2]->direction);
+        });
+    });
+}
+
+static PRtcRtpTransceiver addTrack(PRtcPeerConnection pRtcPeerConnection, MEDIA_STREAM_TRACK_KIND kind, RTC_CODEC codec, const char* name)
+{
+    RtcMediaStreamTrack track{};
+    PRtcRtpTransceiver pTransceiver = nullptr;
+    track.kind = kind;
+    track.codec = codec;
+    STRNCPY(track.streamId, "stream", MAX_MEDIA_STREAM_ID_LEN);
+    STRNCPY(track.trackId, name, MAX_MEDIA_STREAM_TRACK_ID_LEN);
+    EXPECT_EQ(STATUS_SUCCESS, addTransceiver(pRtcPeerConnection, &track, nullptr, &pTransceiver));
+    return pTransceiver;
+}
+
+// The remote SSRC a transceiver receives, or 0 if none was assigned.
+static UINT32 remoteSsrc(PRtcRtpTransceiver pTransceiver)
+{
+    return ((PKvsRtpTransceiver) pTransceiver)->jitterBufferSsrc;
+}
+
+// One remote video m-line. ssrc 0 means the m-line carries no a=ssrc, as for an m-line the remote peer does not send on.
+struct RemoteVideoMline {
+    const char* codec; // "VP8" or "H264"
+    const char* direction;
+    UINT32 ssrc;
+};
+
+static std::string buildVideoOffer(const std::vector<RemoteVideoMline>& mlines)
+{
+    std::string offer = "v=0\n"
+                        "o=- 481034601 1588366671 IN IP4 0.0.0.0\n"
+                        "s=-\n"
+                        "t=0 0\n"
+                        "a=fingerprint:sha-256 87:E6:EC:59:93:76:9F:42:7D:15:17:F6:8F:C4:29:AB:EA:3F:28:B6:DF:F8:14:2F:96:62:2F:16:98:F5:76:E5\n"
+                        "a=group:BUNDLE";
+    for (size_t i = 0; i < mlines.size(); i++) {
+        offer += " " + std::to_string(i);
+    }
+    offer += "\n";
+    for (size_t i = 0; i < mlines.size(); i++) {
+        BOOL isH264 = STRCMP(mlines[i].codec, "H264") == 0;
+        offer += std::string("m=video 9 UDP/TLS/RTP/SAVPF ") + (isH264 ? "102" : "96") +
+            "\n"
+            "c=IN IP4 0.0.0.0\n"
+            "a=setup:actpass\n"
+            "a=mid:" +
+            std::to_string(i) +
+            "\n"
+            "a=ice-ufrag:WWlXtoHfeAVCwqHc\n"
+            "a=ice-pwd:GvmyTnsfVtQuxuoareyqyAapQRoAeMdp\n"
+            "a=rtcp-mux\n"
+            "a=rtcp-rsize\n";
+        if (isH264) {
+            offer += "a=rtpmap:102 H264/90000\n"
+                     "a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f\n";
+        } else {
+            offer += "a=rtpmap:96 VP8/90000\n";
+        }
+        offer += std::string("a=") + mlines[i].direction + "\n";
+        if (mlines[i].ssrc != 0) {
+            offer += "a=ssrc:" + std::to_string(mlines[i].ssrc) + " cname:remote" + std::to_string(i) + "\n";
+        }
+    }
+    return offer;
+}
+
+// Answers offer from a peer connection with an H.264 and a VP8 transceiver, added in the given order, and returns the remote
+// SSRC each received as {H.264, VP8}.
+static std::pair<UINT32, UINT32> answerMixedCodecOffer(const std::string& offer, BOOL keepTransceiverAddOrder, BOOL addH264First)
+{
+    RtcConfiguration configuration{};
+    PRtcPeerConnection pRtcPeerConnection = nullptr;
+    RtcSessionDescriptionInit offerSdp{};
+    RtcSessionDescriptionInit answerSdp{};
+    PRtcRtpTransceiver pH264 = nullptr, pVp8 = nullptr;
+
+    configuration.kvsRtcConfiguration.keepTransceiverAddOrder = keepTransceiverAddOrder;
+    offerSdp.type = SDP_TYPE_OFFER;
+    STRNCPY(offerSdp.sdp, offer.c_str(), MAX_SESSION_DESCRIPTION_INIT_SDP_LEN);
+
+    EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pRtcPeerConnection));
+    EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(pRtcPeerConnection, RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE));
+    EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(pRtcPeerConnection, RTC_CODEC_VP8));
+    if (addH264First) {
+        pH264 = addTrack(pRtcPeerConnection, MEDIA_STREAM_TRACK_KIND_VIDEO, RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE,
+                         "h264");
+        pVp8 = addTrack(pRtcPeerConnection, MEDIA_STREAM_TRACK_KIND_VIDEO, RTC_CODEC_VP8, "vp8");
+    } else {
+        pVp8 = addTrack(pRtcPeerConnection, MEDIA_STREAM_TRACK_KIND_VIDEO, RTC_CODEC_VP8, "vp8");
+        pH264 = addTrack(pRtcPeerConnection, MEDIA_STREAM_TRACK_KIND_VIDEO, RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE,
+                         "h264");
+    }
+
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(pRtcPeerConnection, &offerSdp));
+    EXPECT_EQ(STATUS_SUCCESS, createAnswer(pRtcPeerConnection, &answerSdp));
+    auto ssrcs = std::make_pair(remoteSsrc(pH264), remoteSsrc(pVp8));
+
+    closePeerConnection(pRtcPeerConnection);
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
+    return ssrcs;
+}
+
+// Each offered SSRC reaches the transceiver bound to its m-line, which for mixed codecs is the one with the m-line's codec,
+// whatever the add order and keepTransceiverAddOrder.
+TEST_F(SdpApiTest, setRemoteDescription_mixedCodecOffer_eachSsrcReachesTransceiverOfItsCodec)
+{
+    auto offer = buildVideoOffer({{"VP8", "sendrecv", 1111}, {"H264", "sendrecv", 2222}});
+
+    for (BOOL keepTransceiverAddOrder : {FALSE, TRUE}) {
+        for (BOOL addH264First : {TRUE, FALSE}) {
+            SCOPED_TRACE(std::string("keepTransceiverAddOrder=") + (keepTransceiverAddOrder ? "TRUE" : "FALSE") +
+                         ", addH264First=" + (addH264First ? "TRUE" : "FALSE"));
+            auto ssrcs = answerMixedCodecOffer(offer, keepTransceiverAddOrder, addH264First);
+            EXPECT_EQ(2222u, ssrcs.first);
+            EXPECT_EQ(1111u, ssrcs.second);
+        }
+    }
+}
+
+// An offered m-line with no SSRC before one with an SSRC: the SSRC goes to the transceiver bound to its own m-line, and the
+// transceiver bound to the m-line without an SSRC gets none.
+TEST_F(SdpApiTest, setRemoteDescription_mixedCodecOfferMlineWithoutSsrcFirst_ssrcReachesTransceiverOfItsCodec)
+{
+    auto offer = buildVideoOffer({{"VP8", "recvonly", 0}, {"H264", "sendrecv", 2222}});
+
+    for (BOOL keepTransceiverAddOrder : {FALSE, TRUE}) {
+        for (BOOL addH264First : {TRUE, FALSE}) {
+            SCOPED_TRACE(std::string("keepTransceiverAddOrder=") + (keepTransceiverAddOrder ? "TRUE" : "FALSE") +
+                         ", addH264First=" + (addH264First ? "TRUE" : "FALSE"));
+            auto ssrcs = answerMixedCodecOffer(offer, keepTransceiverAddOrder, addH264First);
+            EXPECT_EQ(2222u, ssrcs.first);
+            EXPECT_EQ(0u, ssrcs.second);
+        }
+    }
+}
+
+// Same codec, middle offered m-line inactive with no SSRC: the third SSRC goes to the transceiver bound to the third m-line,
+// not to the one bound to the middle m-line.
+TEST_F(SdpApiTest, setRemoteDescription_sameCodecOfferMiddleMlineWithoutSsrc_ssrcsFollowMlineBinding)
+{
+    auto offer = buildVideoOffer({{"VP8", "sendrecv", 1111}, {"VP8", "inactive", 0}, {"VP8", "sendrecv", 3333}});
+
+    for (BOOL keepTransceiverAddOrder : {FALSE, TRUE}) {
+        SCOPED_TRACE(std::string("keepTransceiverAddOrder=") + (keepTransceiverAddOrder ? "TRUE" : "FALSE"));
+        answerVideoOffer((PCHAR) offer.c_str(), keepTransceiverAddOrder,
+                         [&](const std::vector<std::string>& trackIds, const std::vector<PRtcRtpTransceiver>& transceivers) {
+                             // Offered m-line i is bound to transceiver i with keepTransceiverAddOrder, and to transceiver 2 - i without.
+                             auto bound = [&](UINT32 mline) { return transceivers[keepTransceiverAddOrder ? mline : 2 - mline]; };
+                             EXPECT_EQ(3u, trackIds.size());
+                             EXPECT_EQ(1111u, remoteSsrc(bound(0)));
+                             EXPECT_EQ(0u, remoteSsrc(bound(1)));
+                             EXPECT_EQ(3333u, remoteSsrc(bound(2)));
+                         });
+    }
+}
+
+// Removes the a=ssrc and a=msid lines from the first m=video section of an SDP and makes it recvonly, as from a peer that
+// does not send on that m-line. Returns the section's codec ("H264" or "VP8") through pCodec.
+static std::string stopSendingOnFirstVideoMline(const std::string& sdp, std::string* pCodec)
+{
+    std::istringstream lines(sdp);
+    std::string line, out;
+    BOOL inFirstVideo = FALSE, seenVideo = FALSE;
+    while (std::getline(lines, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.rfind("m=", 0) == 0) {
+            inFirstVideo = !seenVideo && line.rfind("m=video", 0) == 0;
+            seenVideo = seenVideo || inFirstVideo;
+        } else if (inFirstVideo) {
+            if (line.rfind("a=ssrc", 0) == 0 || line.rfind("a=msid:", 0) == 0) {
+                continue;
+            }
+            if (line == "a=sendrecv" || line == "a=sendonly") {
+                line = "a=recvonly";
+            }
+            if (line.rfind("a=rtpmap:", 0) == 0 && pCodec->empty()) {
+                *pCodec = line.find("H264") != std::string::npos ? "H264" : "VP8";
+            }
+        }
+        out += line + "\r\n";
+    }
+    return out;
+}
+
+// As offerer with H.264, VP8 and Opus transceivers, each remote SSRC in the answer reaches the transceiver bound to its
+// m-line. If the answerer does not send on the first video m-line, that transceiver gets no SSRC and the other video
+// transceiver still gets its own.
+TEST_F(SdpApiTest, setRemoteDescription_asOfferer_eachAnswerSsrcReachesTransceiverOfItsMline)
+{
+    for (BOOL keepTransceiverAddOrder : {FALSE, TRUE}) {
+        for (BOOL answerSendsOnFirstVideoMline : {TRUE, FALSE}) {
+            SCOPED_TRACE(std::string("keepTransceiverAddOrder=") + (keepTransceiverAddOrder ? "TRUE" : "FALSE") +
+                         ", answerSendsOnFirstVideoMline=" + (answerSendsOnFirstVideoMline ? "TRUE" : "FALSE"));
+            RtcConfiguration configuration{};
+            PRtcPeerConnection offerPc = nullptr, answerPc = nullptr;
+            RtcSessionDescriptionInit sdp{};
+            std::map<std::string, PRtcRtpTransceiver> offerTransceivers, answerTransceivers;
+            std::string strippedCodec;
+
+            configuration.kvsRtcConfiguration.keepTransceiverAddOrder = keepTransceiverAddOrder;
+            EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &offerPc));
+            EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &answerPc));
+            for (auto pc : {offerPc, answerPc}) {
+                auto& transceivers = pc == offerPc ? offerTransceivers : answerTransceivers;
+                EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(pc, RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE));
+                EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(pc, RTC_CODEC_VP8));
+                EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(pc, RTC_CODEC_OPUS));
+                transceivers["H264"] =
+                    addTrack(pc, MEDIA_STREAM_TRACK_KIND_VIDEO, RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE, "h264");
+                transceivers["VP8"] = addTrack(pc, MEDIA_STREAM_TRACK_KIND_VIDEO, RTC_CODEC_VP8, "vp8");
+                transceivers["OPUS"] = addTrack(pc, MEDIA_STREAM_TRACK_KIND_AUDIO, RTC_CODEC_OPUS, "opus");
+            }
+
+            EXPECT_EQ(STATUS_SUCCESS, createOffer(offerPc, &sdp));
+            EXPECT_EQ(STATUS_SUCCESS, setLocalDescription(offerPc, &sdp));
+            EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(answerPc, &sdp));
+            EXPECT_EQ(STATUS_SUCCESS, createAnswer(answerPc, &sdp));
+
+            std::string answer = sdp.sdp;
+            if (!answerSendsOnFirstVideoMline) {
+                answer = stopSendingOnFirstVideoMline(answer, &strippedCodec);
+                ASSERT_FALSE(strippedCodec.empty());
+            }
+            MEMSET(&sdp, 0x00, SIZEOF(sdp));
+            sdp.type = SDP_TYPE_ANSWER;
+            STRNCPY(sdp.sdp, answer.c_str(), MAX_SESSION_DESCRIPTION_INIT_SDP_LEN);
+            EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(offerPc, &sdp));
+
+            for (const auto& codec : {"H264", "VP8", "OPUS"}) {
+                SCOPED_TRACE(codec);
+                UINT32 expected = strippedCodec == codec ? 0 : ((PKvsRtpTransceiver) answerTransceivers[codec])->sender.ssrc;
+                EXPECT_EQ(expected, remoteSsrc(offerTransceivers[codec]));
+            }
+
+            closePeerConnection(offerPc);
+            closePeerConnection(answerPc);
+            EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&offerPc));
+            EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&answerPc));
+        }
+    }
+}
+
+// rtcPeerConnectionGetMetrics() with a NULL transceiver reads RTP stats from the head of the transceiver list: the last added
+// transceiver by default, the first added with keepTransceiverAddOrder.
+TEST_F(SdpApiTest, rtcPeerConnectionGetMetrics_nullTransceiver_outboundRtpFollowsKeepTransceiverAddOrder)
+{
+    for (BOOL keepTransceiverAddOrder : {FALSE, TRUE}) {
+        SCOPED_TRACE(std::string("keepTransceiverAddOrder=") + (keepTransceiverAddOrder ? "TRUE" : "FALSE"));
+        RtcConfiguration configuration{};
+        PRtcPeerConnection pRtcPeerConnection = nullptr;
+        RtcStats stats{};
+
+        configuration.kvsRtcConfiguration.keepTransceiverAddOrder = keepTransceiverAddOrder;
+        EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pRtcPeerConnection));
+        auto pVideo = addTrack(pRtcPeerConnection, MEDIA_STREAM_TRACK_KIND_VIDEO, RTC_CODEC_VP8, "video");
+        auto pAudio = addTrack(pRtcPeerConnection, MEDIA_STREAM_TRACK_KIND_AUDIO, RTC_CODEC_OPUS, "audio");
+
+        stats.requestedTypeOfStats = RTC_STATS_TYPE_OUTBOUND_RTP;
+        EXPECT_EQ(STATUS_SUCCESS, rtcPeerConnectionGetMetrics(pRtcPeerConnection, NULL, &stats));
+        auto pExpected = (PKvsRtpTransceiver) (keepTransceiverAddOrder ? pVideo : pAudio);
+        EXPECT_STREQ(keepTransceiverAddOrder ? "video" : "audio", stats.rtcStatsObject.outboundRtpStreamStats.sent.rtpStream.kind);
+        EXPECT_EQ(pExpected->sender.ssrc, stats.rtcStatsObject.outboundRtpStreamStats.sent.rtpStream.ssrc);
+
+        closePeerConnection(pRtcPeerConnection);
+        EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
+    }
 }
 
 const auto sdpext = R"(v=0
