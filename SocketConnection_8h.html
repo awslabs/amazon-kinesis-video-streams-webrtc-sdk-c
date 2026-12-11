@@ -212,7 +212,6 @@ Classes</h2></td></tr>
 Macros</h2></td></tr>
 <tr class="memitem:ad5a5670cc330536036d752118b44d215" id="r_ad5a5670cc330536036d752118b44d215"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad5a5670cc330536036d752118b44d215">SOCKET_SEND_RETRY_TIMEOUT_MILLI_SECOND</a>&#160;&#160;&#160;500</td></tr>
 <tr class="memitem:a28c377c7bf312e99993d21a7e20f1e2f" id="r_a28c377c7bf312e99993d21a7e20f1e2f"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a28c377c7bf312e99993d21a7e20f1e2f">MAX_SOCKET_WRITE_RETRY</a>&#160;&#160;&#160;3</td></tr>
-<tr class="memitem:a7b08668fe77ffd714c90b5bc02607365" id="r_a7b08668fe77ffd714c90b5bc02607365"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7b08668fe77ffd714c90b5bc02607365">SOCKET_SEND_NO_BUFFER_RETRY_DELAY</a>&#160;&#160;&#160;(1 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)</td></tr>
 <tr class="memitem:a440d3ff5cb61162ff247abcf617c5ee1" id="r_a440d3ff5cb61162ff247abcf617c5ee1"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a440d3ff5cb61162ff247abcf617c5ee1">CLOSE_SOCKET_IF_CANT_RETRY</a>(e,  ps)</td></tr>
 <tr class="memitem:a30fd1a83bb379d49cbd4286432038e2d" id="r_a30fd1a83bb379d49cbd4286432038e2d"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a30fd1a83bb379d49cbd4286432038e2d">SOCKET_CONNECTION_IDLE</a>&#160;&#160;&#160;0</td></tr>
 <tr class="memitem:ace3528f167d5fa1419b6540147fea7f3" id="r_ace3528f167d5fa1419b6540147fea7f3"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ace3528f167d5fa1419b6540147fea7f3">SOCKET_CONNECTION_IN_USE</a>&#160;&#160;&#160;1</td></tr>
@@ -262,8 +261,7 @@ Functions</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<b>Value:</b><div class="fragment"><div class="line">    <span class="keywordflow">if</span> ((e) != EAGAIN &amp;&amp; (e) != EWOULDBLOCK &amp;&amp; (e) != EINTR &amp;&amp; (e) != EINPROGRESS &amp;&amp; (e) != EPERM &amp;&amp; (e) != EALREADY &amp;&amp; (e) != ENETUNREACH &amp;&amp;        \</div>
-<div class="line">        (e) != ENOBUFS &amp;&amp; (e) != ENOMEM) {                                                                                                           \</div>
+<b>Value:</b><div class="fragment"><div class="line">    <span class="keywordflow">if</span> ((e) != EAGAIN &amp;&amp; (e) != EWOULDBLOCK &amp;&amp; (e) != EINTR &amp;&amp; (e) != EINPROGRESS &amp;&amp; (e) != EPERM &amp;&amp; (e) != EALREADY &amp;&amp; (e) != ENETUNREACH) {        \</div>
 <div class="line">        DLOGD(<span class="stringliteral">&quot;Close socket %d&quot;</span>, (ps)-&gt;localSocket);                                                                                                 \</div>
 <div class="line">        ATOMIC_STORE_BOOL(&amp;(ps)-&gt;connectionClosed, TRUE);                                                                                            \</div>
 <div class="line">    }</div>
@@ -320,20 +318,6 @@ Functions</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">#define SOCKET_CONNECTION_ORPHANED&#160;&#160;&#160;2</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a7b08668fe77ffd714c90b5bc02607365" name="a7b08668fe77ffd714c90b5bc02607365"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a7b08668fe77ffd714c90b5bc02607365">&#9670;&#160;</a></span>SOCKET_SEND_NO_BUFFER_RETRY_DELAY</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">#define SOCKET_SEND_NO_BUFFER_RETRY_DELAY&#160;&#160;&#160;(1 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)</td>
         </tr>
       </table>
 </div><div class="memdoc">
