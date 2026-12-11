@@ -201,6 +201,48 @@ CleanUp:
     return retStatus;
 }
 
+#ifdef KVS_USE_AWS_LC
+/*
+ * In an AWS-LC FIPS build, EVP_PKEY_keygen generates the key with the
+ * FIPS-approved EC_KEY_generate_key_fips or RSA_generate_key_fips. The FIPS
+ * security policy lists EC_KEY_generate_key and RSA_generate_key_ex as not
+ * approved. RSA_generate_key_fips rejects RSA keys under 2048 bits. In a
+ * non-FIPS build, EVP_PKEY_keygen calls EC_KEY_generate_key or
+ * RSA_generate_key_ex.
+ */
+STATUS awsLcGenerateCertificateKey(INT32 certificateBits, BOOL generateRSACertificate, EVP_PKEY** ppPkey)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    EVP_PKEY_CTX* pKeyCtx = NULL;
+    EVP_PKEY* pPkey = NULL;
+
+    CHK(ppPkey != NULL, STATUS_NULL_ARG);
+    CHK((pKeyCtx = EVP_PKEY_CTX_new_id(generateRSACertificate ? EVP_PKEY_RSA : EVP_PKEY_EC, NULL)) != NULL, STATUS_CERTIFICATE_GENERATION_FAILED);
+    CHK(EVP_PKEY_keygen_init(pKeyCtx) == 1, STATUS_CERTIFICATE_GENERATION_FAILED);
+    if (generateRSACertificate) {
+        CHK(EVP_PKEY_CTX_set_rsa_keygen_bits(pKeyCtx, certificateBits) == 1, STATUS_CERTIFICATE_GENERATION_FAILED);
+    } else {
+        CHK(EVP_PKEY_CTX_set_ec_paramgen_curve_nid(pKeyCtx, NID_X9_62_prime256v1) == 1, STATUS_CERTIFICATE_GENERATION_FAILED);
+    }
+    CHK(EVP_PKEY_keygen(pKeyCtx, &pPkey) == 1, STATUS_CERTIFICATE_GENERATION_FAILED);
+
+    *ppPkey = pPkey;
+    pPkey = NULL;
+
+CleanUp:
+    if (pPkey != NULL) {
+        EVP_PKEY_free(pPkey);
+    }
+    if (pKeyCtx != NULL) {
+        EVP_PKEY_CTX_free(pKeyCtx);
+    }
+
+    LEAVES();
+    return retStatus;
+}
+#endif
+
 STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificate, X509** ppCert, EVP_PKEY** ppPkey)
 {
     ENTERS();
@@ -211,7 +253,9 @@ STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificat
     CHK(ppCert != NULL && ppPkey != NULL, STATUS_NULL_ARG);
     CHK_STATUS(dtlsFillPseudoRandomBits((PBYTE) &certSn, SIZEOF(UINT64)));
 
-#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+#if defined(KVS_USE_AWS_LC)
+    CHK_STATUS(awsLcGenerateCertificateKey(certificateBits, generateRSACertificate, ppPkey));
+#elif OPENSSL_VERSION_NUMBER >= 0x30000000L
     /* OpenSSL 3.x: use EVP_PKEY_Q_keygen for key generation */
     if (generateRSACertificate) {
         *ppPkey = EVP_PKEY_Q_keygen(NULL, NULL, "RSA", (size_t) certificateBits);
@@ -239,14 +283,7 @@ STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificat
         } else {
             CHK((eccGroup = OBJ_txt2nid("prime256v1")) != NID_undef, STATUS_CERTIFICATE_GENERATION_FAILED);
             CHK((eccKey = EC_KEY_new_by_curve_name(eccGroup)) != NULL, STATUS_CERTIFICATE_GENERATION_FAILED);
-#ifndef KVS_USE_AWS_LC
-            /* AWS-LC declares EC_KEY_set_asn1_flag OPENSSL_DEPRECATED and
-             * documents it as a no-op, because AWS-LC only ever supports
-             * OPENSSL_EC_NAMED_CURVE - which is exactly what this call requests.
-             * Skipping it keeps the encoding identical while allowing AWS-LC
-             * builds to compile under -DCOMPILER_WARNINGS=ON (-Wall -Werror). */
             EC_KEY_set_asn1_flag(eccKey, OPENSSL_EC_NAMED_CURVE);
-#endif
             CHK(EC_KEY_generate_key(eccKey) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
             CHK(EVP_PKEY_assign_EC_KEY(*ppPkey, eccKey) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
         }
@@ -272,7 +309,9 @@ STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificat
     X509_NAME_add_entry_by_txt(pX509Name, "CN", MBSTRING_ASC, (PUINT8) GENERATED_CERTIFICATE_NAME, -1, -1, 0);
 
     CHK(X509_set_issuer_name(*ppCert, pX509Name) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
-    CHK(X509_sign(*ppCert, *ppPkey, EVP_sha1()) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
+    /* FIPS does not approve SHA-1 signatures. Peers identify this certificate by
+     * its SDP fingerprint, not by this signature. */
+    CHK(X509_sign(*ppCert, *ppPkey, EVP_sha256()) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
 
 CleanUp:
     if (STATUS_FAILED(retStatus)) {

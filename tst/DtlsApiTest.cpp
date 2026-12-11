@@ -1,5 +1,9 @@
 #include "WebRTCClientTestFixture.h"
 
+#ifdef KVS_USE_AWS_LC_FIPS
+#include <openssl/service_indicator.h>
+#endif
+
 namespace com {
 namespace amazonaws {
 namespace kinesis {
@@ -22,6 +26,60 @@ TEST_F(DtlsApiTest, createCertificateAndKey_Returns_Success)
     EXPECT_EQ(pCert, nullptr);
     EXPECT_EQ(pKey, nullptr);
 }
+
+// FIPS does not approve SHA-1 signatures, so the self-signed certificate is signed with SHA-256.
+TEST_F(DtlsApiTest, createCertificateAndKey_Signs_With_Sha256)
+{
+    X509* pCert = NULL;
+    EVP_PKEY* pKey = NULL;
+
+    ASSERT_EQ(STATUS_SUCCESS, createCertificateAndKey(GENERATED_CERTIFICATE_BITS, FALSE, &pCert, &pKey));
+    EXPECT_EQ(NID_ecdsa_with_SHA256, X509_get_signature_nid(pCert));
+    EXPECT_EQ(1, X509_verify(pCert, pKey));
+    EXPECT_EQ(STATUS_SUCCESS, freeCertificateAndKey(&pCert, &pKey));
+
+    ASSERT_EQ(STATUS_SUCCESS, createCertificateAndKey(GENERATED_CERTIFICATE_BITS, TRUE, &pCert, &pKey));
+    EXPECT_EQ(NID_sha256WithRSAEncryption, X509_get_signature_nid(pCert));
+    EXPECT_EQ(1, X509_verify(pCert, pKey));
+    EXPECT_EQ(STATUS_SUCCESS, freeCertificateAndKey(&pCert, &pKey));
+}
+
+#ifdef KVS_USE_AWS_LC_FIPS
+// AWS-LC counts the FIPS-approved operations on the calling thread. The counter is read directly
+// because CALL_SERVICE_AND_CHECK_APPROVED reports every call as approved unless AWSLC_FIPS is
+// defined, and the SDK build does not define it.
+static BOOL generatesApprovedKey(BOOL generateRSACertificate)
+{
+    EVP_PKEY* pKey = NULL;
+    uint64_t before = FIPS_service_indicator_before_call();
+    STATUS status = awsLcGenerateCertificateKey(GENERATED_CERTIFICATE_BITS, generateRSACertificate, &pKey);
+    uint64_t after = FIPS_service_indicator_after_call();
+
+    EVP_PKEY_free(pKey);
+    return status == STATUS_SUCCESS && after != before;
+}
+
+// EC_KEY_generate_key leaves the counter unchanged. RSA_generate_key_ex moves it through its internal
+// RAND_bytes calls, so the next test covers RSA.
+TEST_F(DtlsApiTest, awsLcGenerateCertificateKey_Is_Fips_Approved)
+{
+    EXPECT_TRUE(generatesApprovedKey(FALSE)); // ECDSA P-256
+    EXPECT_TRUE(generatesApprovedKey(TRUE));  // RSA
+}
+
+// RSA_generate_key_fips rejects RSA keys under 2048 bits. RSA_generate_key_ex does not. This shows
+// createCertificateAndKey uses the FIPS key generation.
+TEST_F(DtlsApiTest, createCertificateAndKey_Fips_Rejects_Small_Rsa_Key)
+{
+    X509* pCert = NULL;
+    EVP_PKEY* pKey = NULL;
+
+    EXPECT_EQ(STATUS_CERTIFICATE_GENERATION_FAILED, createCertificateAndKey(1024, TRUE, &pCert, &pKey));
+    EXPECT_EQ(nullptr, pCert);
+    EXPECT_EQ(nullptr, pKey);
+    freeCertificateAndKey(&pCert, &pKey);
+}
+#endif
 
 TEST_F(DtlsApiTest, dtlsSessionIsInitFinished_Null_Check)
 {
