@@ -1,106 +1,106 @@
 <map id="KvsRtpTransceiver" name="KvsRtpTransceiver">
-<area shape="rect" id="Node000001" title=" " alt="" coords="4021,1593,4284,1888"/>
-<area shape="rect" id="Node000002" href="$structRtcRtpTransceiver.html" title="The RTCRtpTransceiver represents a combination of an RTCRtpSender and an RTCRtpReceiver that share a ..." alt="" coords="604,1336,732,1408"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="732,1388,877,1426,1077,1475,1308,1525,1545,1566,1901,1611,2265,1648,2626,1676,2973,1698,3581,1724,4006,1737,4001,1737,3581,1730,2972,1703,2625,1682,2264,1653,1900,1617,1544,1571,1307,1530,1076,1481,876,1432,732,1394"/>
-<area shape="rect" id="Node000003" href="$structRtcRtpReceiver.html" title="RTCRtpReceiver allows an application to inspect the receipt of a MediaStreamTrack." alt="" coords="121,967,232,1039"/>
-<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="208,1036,266,1091,331,1149,399,1199,469,1247,596,1326,590,1328,466,1251,396,1203,328,1153,262,1095,209,1042"/>
-<area shape="rect" id="Node000004" href="$structRtcMediaStreamTrack.html" title="Represents a single track in a MediaStream." alt="" coords="5,419,158,558"/>
-<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="79,555,84,686,91,759,104,831,125,894,151,951,146,952,120,896,99,832,86,760,79,686,79,561"/>
-<area shape="rect" id="Node000005" href="$structRtcRtpSender.html" title=" " alt="" coords="342,866,549,1140"/>
-<area shape="poly" id="edge6_Node000005_Node000004" title=" " alt="" coords="104,556,135,634,172,714,207,775,250,830,332,909,327,911,246,833,202,778,167,717,130,636,104,561"/>
-<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="550,1022,4005,1707,4004,1712,549,1028"/>
-<area shape="rect" id="Node000006" href="$struct____Payloads.html" title=" " alt="" coords="182,397,363,581"/>
-<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="279,578,300,701,316,767,337,830,346,851,340,851,332,832,310,768,295,702,279,583"/>
-<area shape="rect" id="Node000007" href="$structRtpRollingBuffer.html" title=" " alt="" coords="387,453,504,525"/>
-<area shape="poly" id="edge7_Node000005_Node000007" title=" " alt="" coords="446,522,448,850,443,849,445,527"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="4021,1469,4284,1765"/>
+<area shape="rect" id="Node000002" href="$structRtcRtpTransceiver.html" title="The RTCRtpTransceiver represents a combination of an RTCRtpSender and an RTCRtpReceiver that share a ..." alt="" coords="604,1212,732,1285"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="732,1265,877,1303,1077,1352,1308,1402,1545,1443,1901,1488,2265,1524,2626,1553,2973,1575,3581,1601,4006,1614,4001,1614,3581,1606,2972,1580,2625,1558,2264,1530,1900,1493,1544,1448,1307,1407,1076,1357,876,1308,732,1270"/>
+<area shape="rect" id="Node000003" href="$structRtcRtpReceiver.html" title="RTCRtpReceiver allows an application to inspect the receipt of a MediaStreamTrack." alt="" coords="121,844,232,916"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="208,913,266,968,331,1026,399,1076,469,1123,596,1203,590,1205,466,1128,396,1080,328,1030,262,972,209,918"/>
+<area shape="rect" id="Node000004" href="$structRtcMediaStreamTrack.html" title="Represents a single track in a MediaStream." alt="" coords="5,358,158,497"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="80,494,87,597,94,653,104,707,125,771,152,828,146,829,121,773,99,709,88,654,82,598,80,499"/>
+<area shape="rect" id="Node000005" href="$structRtcRtpSender.html" title=" " alt="" coords="342,743,549,1016"/>
+<area shape="poly" id="edge6_Node000005_Node000004" title=" " alt="" coords="116,494,172,591,207,651,249,706,289,747,332,787,327,789,285,751,245,710,203,654,167,593,117,499"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="550,899,4005,1584,4004,1589,549,904"/>
+<area shape="rect" id="Node000006" href="$struct____Payloads.html" title=" " alt="" coords="182,335,363,519"/>
+<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="284,516,306,611,320,660,337,707,346,728,341,729,332,709,314,662,300,613,284,522"/>
+<area shape="rect" id="Node000007" href="$structRtpRollingBuffer.html" title=" " alt="" coords="387,391,504,463"/>
+<area shape="poly" id="edge7_Node000005_Node000007" title=" " alt="" coords="446,460,448,727,443,726,445,466"/>
 <area shape="rect" id="Node000008" href="$structRollingBuffer.html" title=" " alt="" coords="396,5,496,189"/>
-<area shape="poly" id="edge8_Node000007_Node000008" title=" " alt="" coords="446,186,448,436,443,435,445,191"/>
-<area shape="rect" id="Node000009" href="$structRetransmitter.html" title=" " alt="" coords="528,419,692,558"/>
-<area shape="poly" id="edge9_Node000005_Node000009" title=" " alt="" coords="607,556,593,688,577,761,555,832,546,852,542,850,550,830,572,760,587,687,605,561"/>
-<area shape="rect" id="Node000010" href="$structKvsPeerConnection.html" title=" " alt="" coords="3478,1224,3712,1520"/>
-<area shape="poly" id="edge10_Node000001_Node000010" title=" " alt="" coords="3713,1447,4009,1644,4004,1643,3711,1452"/>
-<area shape="rect" id="Node000011" href="$structRtcPeerConnection.html" title="An RtcPeerConnection instance allows an application to establish peer&#45;to&#45;peer communications with ano..." alt="" coords="1759,967,1892,1039"/>
-<area shape="poly" id="edge11_Node000010_Node000011" title=" " alt="" coords="1836,1037,1847,1066,1862,1097,1882,1125,1907,1149,1962,1179,2031,1207,2113,1232,2206,1254,2416,1291,2646,1319,2881,1339,3105,1353,3464,1368,3459,1369,3105,1358,2880,1345,2645,1324,2415,1296,2205,1259,2112,1237,2030,1212,1960,1184,1904,1153,1878,1129,1857,1099,1842,1068,1834,1042"/>
-<area shape="rect" id="Node000012" href="$struct____IceAgent.html" title=" " alt="" coords="1917,855,2126,1151"/>
-<area shape="poly" id="edge12_Node000010_Node000012" title=" " alt="" coords="2126,1026,3464,1338,3459,1340,2126,1031"/>
-<area shape="rect" id="Node000013" href="$structRtcIceServerDiagnostics.html" title=" " alt="" coords="1134,397,1320,581"/>
-<area shape="poly" id="edge13_Node000012_Node000013" title=" " alt="" coords="1217,578,1213,653,1211,726,1218,790,1226,813,1236,829,1249,837,1272,843,1342,850,1541,850,1753,845,1840,847,1904,857,1898,858,1840,852,1753,851,1541,855,1342,855,1271,848,1247,842,1232,833,1221,816,1213,791,1206,727,1207,652,1214,583"/>
-<area shape="rect" id="Node000014" href="$structRtcIceCandidateDiagnostics.html" title=" " alt="" coords="1344,386,1537,592"/>
-<area shape="poly" id="edge14_Node000012_Node000014" title=" " alt="" coords="1430,589,1427,662,1427,732,1434,792,1442,814,1451,829,1475,839,1521,844,1654,847,1797,847,1857,849,1904,857,1899,858,1857,854,1797,852,1653,852,1521,849,1474,844,1448,833,1437,816,1429,793,1422,732,1421,662,1427,594"/>
-<area shape="rect" id="Node000015" href="$structIceAgentProfileDiagnostics.html" title=" " alt="" coords="1584,374,1830,603"/>
-<area shape="poly" id="edge15_Node000012_Node000015" title=" " alt="" coords="1697,601,1696,670,1697,737,1705,793,1712,815,1721,829,1733,837,1751,842,1799,845,1853,847,1904,856,1899,857,1853,852,1799,851,1750,847,1731,842,1717,833,1707,817,1700,795,1692,738,1690,670,1695,605"/>
-<area shape="rect" id="Node000016" href="$structConnectionListener.html" title=" " alt="" coords="1853,397,2009,581"/>
-<area shape="poly" id="edge16_Node000012_Node000016" title=" " alt="" coords="1921,578,1919,701,1924,767,1935,831,1937,840,1932,838,1930,832,1918,767,1913,701,1918,583"/>
-<area shape="rect" id="Node000023" href="$structIceCandidatePair.html" title=" " alt="" coords="2037,374,2190,603"/>
-<area shape="poly" id="edge17_Node000012_Node000023" title=" " alt="" coords="2113,601,2106,715,2087,832,2085,841,2080,837,2082,831,2100,714,2110,605"/>
-<area shape="rect" id="Node000037" href="$structIceAgentCallbacks.html" title=" " alt="" coords="2248,419,2454,558"/>
-<area shape="poly" id="edge18_Node000012_Node000037" title=" " alt="" coords="2364,556,2371,620,2369,692,2355,765,2343,800,2325,833,2288,878,2243,915,2193,944,2143,967,2141,963,2190,940,2240,910,2284,874,2321,830,2338,798,2350,764,2364,691,2365,620,2362,561"/>
-<area shape="rect" id="Node000028" href="$structIceServer.html" title=" " alt="" coords="2477,386,2569,592"/>
-<area shape="poly" id="edge19_Node000012_Node000028" title=" " alt="" coords="2530,589,2532,661,2529,731,2520,791,2513,815,2504,833,2469,872,2428,904,2382,931,2334,952,2285,969,2235,982,2144,997,2142,992,2234,977,2283,964,2332,947,2380,926,2425,900,2465,868,2499,830,2508,813,2515,790,2524,730,2527,661,2527,594"/>
-<area shape="rect" id="Node000018" href="$structKvsIpAddress.html" title=" " alt="" coords="2593,419,2711,558"/>
-<area shape="poly" id="edge20_Node000012_Node000018" title=" " alt="" coords="2667,556,2675,622,2672,695,2666,732,2656,768,2641,802,2620,833,2588,860,2541,884,2483,907,2417,927,2275,961,2144,986,2142,981,2274,956,2415,922,2481,902,2539,880,2585,855,2616,830,2636,800,2651,766,2661,731,2667,694,2669,622,2665,561"/>
-<area shape="rect" id="Node000038" href="$structKvsRtcConfiguration.html" title=" " alt="" coords="715,262,957,715"/>
-<area shape="poly" id="edge21_Node000012_Node000038" title=" " alt="" coords="810,713,819,747,829,777,845,805,865,829,881,835,914,840,1023,845,1344,847,1685,846,1817,849,1904,858,1898,859,1817,854,1684,852,1344,852,1022,851,914,845,880,840,862,834,840,808,824,779,813,748,809,718"/>
-<area shape="rect" id="Node000030" href="$structStunPacket.html" title=" " alt="" coords="982,442,1110,536"/>
-<area shape="poly" id="edge22_Node000012_Node000030" title=" " alt="" coords="1032,534,1019,603,1013,683,1017,723,1026,762,1042,798,1066,829,1078,834,1104,838,1191,843,1447,846,1722,847,1830,850,1903,858,1898,859,1830,855,1722,852,1447,851,1191,848,1104,843,1077,839,1063,833,1037,801,1021,764,1011,724,1008,683,1014,602,1030,538"/>
-<area shape="rect" id="Node000021" href="$struct____DtlsSession.html" title=" " alt="" coords="2766,855,2936,1151"/>
-<area shape="poly" id="edge23_Node000010_Node000021" title=" " alt="" coords="2937,1135,2950,1149,2982,1177,3019,1198,3132,1246,3249,1286,3363,1318,3464,1344,3459,1344,3361,1323,3248,1291,3130,1251,3016,1202,2978,1182,2946,1153,2936,1141"/>
-<area shape="rect" id="Node000022" href="$structDtlsSessionCallbacks.html" title=" " alt="" coords="2736,419,2964,558"/>
-<area shape="poly" id="edge24_Node000021_Node000022" title=" " alt="" coords="2851,556,2853,840,2848,838,2848,560"/>
-<area shape="rect" id="Node000039" href="$struct____SrtpSession.html" title=" " alt="" coords="2961,956,3131,1050"/>
-<area shape="poly" id="edge25_Node000010_Node000039" title=" " alt="" coords="3060,1048,3075,1086,3094,1125,3118,1164,3148,1198,3183,1226,3221,1251,3302,1292,3385,1322,3465,1347,3459,1346,3383,1327,3300,1297,3218,1255,3180,1230,3145,1202,3114,1167,3089,1128,3070,1088,3058,1053"/>
-<area shape="rect" id="Node000040" href="$structSctpSession.html" title=" " alt="" coords="3155,900,3305,1106"/>
-<area shape="poly" id="edge26_Node000010_Node000040" title=" " alt="" coords="3234,1104,3248,1154,3258,1177,3271,1198,3311,1242,3359,1278,3411,1307,3465,1332,3460,1332,3409,1311,3356,1282,3308,1246,3267,1202,3253,1180,3243,1156,3231,1108"/>
-<area shape="rect" id="Node000041" href="$structSctpSessionCallbacks.html" title=" " alt="" coords="2987,419,3184,558"/>
-<area shape="poly" id="edge27_Node000040_Node000041" title=" " alt="" coords="3061,556,3046,622,3038,693,3038,729,3044,765,3055,799,3073,830,3088,841,3105,843,3124,844,3145,853,3175,887,3170,886,3141,858,3123,849,3104,848,3086,846,3069,833,3050,801,3039,766,3033,730,3032,693,3041,621,3058,560"/>
-<area shape="rect" id="Node000044" href="$structSessionDescription.html" title=" " alt="" coords="3335,855,3513,1151"/>
-<area shape="poly" id="edge28_Node000010_Node000044" title=" " alt="" coords="3379,1149,3382,1175,3390,1199,3405,1225,3423,1249,3468,1294,3462,1292,3419,1252,3400,1228,3385,1201,3377,1177,3375,1153"/>
-<area shape="rect" id="Node000045" href="$structSdpOrigin.html" title=" " alt="" coords="3448,430,3572,547"/>
-<area shape="poly" id="edge29_Node000044_Node000045" title=" " alt="" coords="3502,545,3454,840,3449,837,3498,549"/>
+<area shape="poly" id="edge8_Node000007_Node000008" title=" " alt="" coords="446,186,448,375,443,374,445,192"/>
+<area shape="rect" id="Node000009" href="$structRetransmitter.html" title=" " alt="" coords="528,358,692,497"/>
+<area shape="poly" id="edge9_Node000005_Node000009" title=" " alt="" coords="603,494,588,599,573,655,555,709,546,729,541,727,550,707,568,653,582,597,602,499"/>
+<area shape="rect" id="Node000010" href="$structKvsPeerConnection.html" title=" " alt="" coords="3478,1101,3712,1396"/>
+<area shape="poly" id="edge10_Node000001_Node000010" title=" " alt="" coords="3713,1324,4009,1521,4004,1520,3711,1329"/>
+<area shape="rect" id="Node000011" href="$structRtcPeerConnection.html" title="An RtcPeerConnection instance allows an application to establish peer&#45;to&#45;peer communications with ano..." alt="" coords="1759,844,1892,916"/>
+<area shape="poly" id="edge11_Node000010_Node000011" title=" " alt="" coords="1836,913,1847,943,1862,973,1882,1002,1907,1026,1962,1056,2031,1084,2113,1109,2206,1131,2416,1168,2646,1196,2881,1216,3105,1230,3464,1245,3459,1245,3105,1235,2880,1221,2645,1201,2415,1173,2205,1136,2112,1114,2030,1089,1960,1061,1904,1030,1878,1006,1857,976,1842,945,1834,918"/>
+<area shape="rect" id="Node000012" href="$struct____IceAgent.html" title=" " alt="" coords="1917,732,2126,1028"/>
+<area shape="poly" id="edge12_Node000010_Node000012" title=" " alt="" coords="2126,903,3464,1215,3459,1217,2126,908"/>
+<area shape="rect" id="Node000013" href="$structRtcIceServerDiagnostics.html" title=" " alt="" coords="1134,335,1320,519"/>
+<area shape="poly" id="edge13_Node000012_Node000013" title=" " alt="" coords="1216,517,1213,575,1212,630,1217,677,1223,694,1231,706,1244,714,1267,720,1338,727,1538,726,1752,722,1840,724,1904,733,1899,734,1840,729,1752,727,1539,732,1338,732,1266,725,1242,719,1227,710,1218,696,1212,678,1207,631,1207,575,1213,522"/>
+<area shape="rect" id="Node000014" href="$structRtcIceCandidateDiagnostics.html" title=" " alt="" coords="1344,324,1537,530"/>
+<area shape="poly" id="edge14_Node000012_Node000014" title=" " alt="" coords="1426,528,1423,584,1422,636,1427,679,1432,695,1439,706,1464,716,1511,721,1647,724,1795,723,1857,726,1904,734,1899,735,1856,731,1794,729,1647,729,1511,727,1463,721,1436,710,1428,697,1422,680,1417,636,1418,584,1424,533"/>
+<area shape="rect" id="Node000015" href="$structIceAgentProfileDiagnostics.html" title=" " alt="" coords="1584,313,1830,542"/>
+<area shape="poly" id="edge15_Node000012_Node000015" title=" " alt="" coords="1683,539,1683,585,1687,629,1700,670,1724,706,1736,714,1753,718,1801,722,1854,723,1904,733,1899,734,1854,729,1801,727,1753,724,1734,719,1720,710,1695,673,1682,630,1678,585,1681,544"/>
+<area shape="rect" id="Node000016" href="$structConnectionListener.html" title=" " alt="" coords="1853,335,2009,519"/>
+<area shape="poly" id="edge16_Node000012_Node000016" title=" " alt="" coords="1922,516,1922,611,1926,660,1935,707,1937,717,1932,715,1930,709,1921,660,1917,611,1919,521"/>
+<area shape="rect" id="Node000023" href="$structIceCandidatePair.html" title=" " alt="" coords="2037,313,2190,542"/>
+<area shape="poly" id="edge17_Node000012_Node000023" title=" " alt="" coords="2110,539,2102,624,2087,709,2085,717,2080,714,2082,707,2097,623,2107,544"/>
+<area shape="rect" id="Node000037" href="$structIceAgentCallbacks.html" title=" " alt="" coords="2248,358,2454,497"/>
+<area shape="poly" id="edge18_Node000012_Node000037" title=" " alt="" coords="2363,494,2366,546,2363,602,2351,658,2327,709,2289,754,2243,791,2193,821,2143,844,2141,839,2191,816,2240,787,2285,751,2322,707,2346,656,2357,601,2361,546,2360,499"/>
+<area shape="rect" id="Node000028" href="$structIceServer.html" title=" " alt="" coords="2477,324,2569,530"/>
+<area shape="poly" id="edge19_Node000012_Node000028" title=" " alt="" coords="2528,528,2525,635,2517,679,2504,709,2468,748,2427,780,2382,807,2334,828,2284,845,2235,858,2144,874,2142,869,2234,853,2283,840,2332,823,2379,802,2424,776,2465,744,2499,707,2512,678,2519,634,2525,532"/>
+<area shape="rect" id="Node000018" href="$structKvsIpAddress.html" title=" " alt="" coords="2593,358,2711,497"/>
+<area shape="poly" id="edge20_Node000012_Node000018" title=" " alt="" coords="2664,494,2668,548,2663,604,2648,660,2635,686,2618,710,2586,736,2539,761,2481,783,2416,803,2274,837,2144,862,2142,857,2273,832,2414,798,2480,778,2537,756,2583,732,2614,706,2631,683,2643,658,2658,604,2662,548,2662,499"/>
+<area shape="rect" id="Node000038" href="$structKvsRtcConfiguration.html" title=" " alt="" coords="715,262,957,592"/>
+<area shape="poly" id="edge21_Node000012_Node000038" title=" " alt="" coords="818,589,824,624,834,654,848,682,868,706,884,712,917,716,1025,722,1346,723,1685,723,1818,726,1904,734,1899,736,1817,731,1685,728,1346,729,1025,727,916,721,882,717,865,710,843,685,829,656,819,625,816,594"/>
+<area shape="rect" id="Node000030" href="$structStunPacket.html" title=" " alt="" coords="982,380,1110,474"/>
+<area shape="poly" id="edge22_Node000012_Node000030" title=" " alt="" coords="1033,472,1025,529,1022,592,1026,624,1033,654,1047,682,1066,706,1078,711,1105,714,1191,720,1447,723,1722,724,1830,727,1903,734,1898,736,1830,732,1722,729,1447,728,1191,725,1104,720,1077,716,1063,710,1042,685,1028,656,1020,625,1017,592,1020,529,1031,477"/>
+<area shape="rect" id="Node000021" href="$struct____DtlsSession.html" title=" " alt="" coords="2766,732,2936,1028"/>
+<area shape="poly" id="edge23_Node000010_Node000021" title=" " alt="" coords="2937,1012,2950,1026,2982,1054,3019,1074,3132,1123,3249,1163,3363,1194,3464,1221,3459,1221,3361,1200,3248,1168,3130,1128,3016,1079,2978,1058,2946,1030,2936,1017"/>
+<area shape="rect" id="Node000022" href="$structDtlsSessionCallbacks.html" title=" " alt="" coords="2736,358,2964,497"/>
+<area shape="poly" id="edge24_Node000021_Node000022" title=" " alt="" coords="2851,494,2853,717,2848,714,2848,498"/>
+<area shape="rect" id="Node000039" href="$struct____SrtpSession.html" title=" " alt="" coords="2961,832,3131,927"/>
+<area shape="poly" id="edge25_Node000010_Node000039" title=" " alt="" coords="3060,925,3075,962,3094,1002,3118,1041,3148,1075,3183,1103,3221,1127,3302,1168,3385,1199,3465,1223,3459,1223,3383,1204,3300,1173,3218,1132,3180,1107,3145,1079,3114,1044,3089,1005,3070,964,3058,929"/>
+<area shape="rect" id="Node000040" href="$structSctpSession.html" title=" " alt="" coords="3155,777,3305,983"/>
+<area shape="poly" id="edge26_Node000010_Node000040" title=" " alt="" coords="3234,980,3248,1031,3258,1054,3271,1075,3311,1118,3359,1154,3411,1183,3465,1209,3460,1208,3409,1188,3356,1159,3308,1122,3267,1078,3253,1056,3243,1033,3231,985"/>
+<area shape="rect" id="Node000041" href="$structSctpSessionCallbacks.html" title=" " alt="" coords="2987,358,3184,497"/>
+<area shape="poly" id="edge27_Node000040_Node000041" title=" " alt="" coords="3062,495,3050,547,3044,602,3050,657,3059,683,3073,706,3088,718,3105,720,3124,721,3145,730,3175,764,3170,762,3141,734,3123,726,3104,725,3086,723,3069,710,3054,685,3045,658,3039,602,3045,547,3058,499"/>
+<area shape="rect" id="Node000044" href="$structSessionDescription.html" title=" " alt="" coords="3335,732,3513,1028"/>
+<area shape="poly" id="edge28_Node000010_Node000044" title=" " alt="" coords="3379,1025,3382,1052,3390,1076,3405,1101,3423,1125,3468,1170,3462,1169,3419,1129,3400,1104,3385,1078,3377,1053,3375,1030"/>
+<area shape="rect" id="Node000045" href="$structSdpOrigin.html" title=" " alt="" coords="3448,369,3572,486"/>
+<area shape="poly" id="edge29_Node000044_Node000045" title=" " alt="" coords="3501,484,3457,717,3453,714,3497,487"/>
 <area shape="rect" id="Node000046" href="$structSdpConnectionInformation.html" title=" " alt="" coords="3184,39,3368,156"/>
-<area shape="poly" id="edge31_Node000044_Node000046" title=" " alt="" coords="3263,154,3242,262,3225,403,3221,480,3223,559,3231,638,3248,714,3278,777,3328,861,3323,860,3273,780,3243,716,3226,639,3217,560,3216,480,3219,402,3237,261,3260,158"/>
-<area shape="poly" id="edge30_Node000045_Node000046" title=" " alt="" coords="3262,153,3263,199,3269,219,3279,237,3296,250,3312,255,3349,251,3389,245,3410,248,3430,260,3460,293,3481,332,3496,373,3505,415,3500,412,3491,375,3476,334,3455,296,3427,264,3408,253,3389,250,3350,256,3312,260,3293,255,3275,240,3264,221,3258,199,3260,158"/>
-<area shape="rect" id="Node000051" href="$structSdpMediaDescription.html" title=" " alt="" coords="4102,419,4277,558"/>
-<area shape="poly" id="edge37_Node000051_Node000046" title=" " alt="" coords="3368,124,3574,182,3697,211,3820,236,3880,239,3959,238,4036,243,4067,249,4091,260,4122,290,4146,325,4164,364,4177,405,4172,402,4159,366,4142,328,4118,293,4088,265,4066,254,4035,248,3959,244,3880,244,3820,241,3696,216,3573,187,3368,130"/>
-<area shape="rect" id="Node000047" href="$structSdpTimeDescription.html" title=" " alt="" coords="3779,442,3920,536"/>
-<area shape="poly" id="edge32_Node000044_Node000047" title=" " alt="" coords="3840,534,3811,623,3789,671,3763,717,3735,756,3711,785,3681,809,3640,834,3611,844,3585,845,3559,847,3529,857,3527,852,3558,842,3584,840,3610,838,3638,829,3678,805,3707,782,3731,753,3758,714,3784,669,3806,621,3836,538"/>
-<area shape="rect" id="Node000048" href="$structSdpTimeZone.html" title=" " alt="" coords="3944,442,4078,536"/>
-<area shape="poly" id="edge33_Node000044_Node000048" title=" " alt="" coords="4012,534,4007,604,3990,686,3975,727,3955,767,3930,803,3898,834,3867,847,3826,853,3724,851,3617,847,3569,849,3529,858,3528,853,3568,844,3617,841,3724,846,3826,848,3866,842,3895,829,3926,800,3951,764,3970,725,3984,684,4002,603,4009,538"/>
+<area shape="poly" id="edge31_Node000044_Node000046" title=" " alt="" coords="3262,153,3245,242,3230,352,3227,411,3229,472,3235,533,3248,591,3278,654,3328,738,3323,736,3273,657,3243,593,3230,534,3223,473,3222,411,3225,351,3240,241,3259,158"/>
+<area shape="poly" id="edge30_Node000045_Node000046" title=" " alt="" coords="3262,153,3263,199,3269,219,3279,237,3296,250,3312,256,3330,255,3348,252,3388,246,3409,249,3430,260,3451,279,3468,302,3493,354,3488,352,3463,305,3447,283,3427,265,3407,254,3388,252,3349,257,3330,261,3312,261,3293,255,3275,240,3264,221,3258,199,3259,158"/>
+<area shape="rect" id="Node000051" href="$structSdpMediaDescription.html" title=" " alt="" coords="4102,358,4277,497"/>
+<area shape="poly" id="edge37_Node000051_Node000046" title=" " alt="" coords="3368,124,3574,182,3697,211,3820,236,3880,239,3958,240,4035,244,4067,250,4091,260,4112,276,4131,296,4160,343,4155,341,4127,299,4109,280,4088,265,4065,255,4034,249,3958,245,3880,245,3820,241,3696,216,3573,187,3368,130"/>
+<area shape="rect" id="Node000047" href="$structSdpTimeDescription.html" title=" " alt="" coords="3779,380,3920,474"/>
+<area shape="poly" id="edge32_Node000044_Node000047" title=" " alt="" coords="3831,473,3802,534,3762,594,3709,661,3681,686,3640,710,3611,720,3585,722,3559,724,3529,734,3527,729,3558,718,3584,717,3610,715,3638,706,3678,681,3705,657,3758,590,3797,531,3827,476"/>
+<area shape="rect" id="Node000048" href="$structSdpTimeZone.html" title=" " alt="" coords="3944,380,4078,474"/>
+<area shape="poly" id="edge33_Node000044_Node000048" title=" " alt="" coords="4008,472,3999,531,3979,596,3964,628,3946,659,3923,687,3896,710,3866,723,3824,729,3723,727,3616,723,3569,726,3529,735,3528,730,3568,721,3616,718,3723,722,3824,723,3864,718,3894,706,3919,683,3941,656,3959,626,3974,594,3994,530,4005,476"/>
 <area shape="rect" id="Node000049" href="$structSdpEncryptionKey.html" title=" " alt="" coords="3732,50,3874,145"/>
-<area shape="poly" id="edge34_Node000044_Node000049" title=" " alt="" coords="3777,143,3739,195,3691,241,3674,249,3659,251,3646,254,3634,264,3616,302,3604,354,3598,415,3595,482,3594,614,3592,671,3587,716,3579,777,3572,803,3556,833,3544,845,3527,858,3524,853,3540,841,3552,830,3567,801,3574,776,3582,715,3586,670,3588,614,3590,482,3592,415,3599,353,3611,300,3630,261,3644,249,3658,246,3673,243,3688,236,3735,191,3772,146"/>
-<area shape="poly" id="edge38_Node000051_Node000049" title=" " alt="" coords="3874,134,4007,206,4062,239,4092,260,4117,293,4138,329,4169,404,4164,402,4133,332,4112,296,4088,264,4059,243,4004,211,3874,139"/>
+<area shape="poly" id="edge34_Node000044_Node000049" title=" " alt="" coords="3777,143,3739,195,3691,241,3674,249,3659,251,3646,254,3634,264,3616,302,3605,354,3596,484,3588,615,3578,669,3561,710,3547,722,3527,735,3525,730,3544,718,3557,706,3573,667,3583,614,3591,483,3600,353,3611,300,3630,261,3644,249,3658,246,3673,243,3688,236,3735,191,3772,146"/>
+<area shape="poly" id="edge38_Node000051_Node000049" title=" " alt="" coords="3874,134,4006,207,4091,260,4125,299,4152,343,4147,342,4120,302,4088,264,4004,212,3874,140"/>
 <area shape="rect" id="Node000050" href="$structSdpAttributes.html" title=" " alt="" coords="4198,50,4320,145"/>
-<area shape="poly" id="edge35_Node000044_Node000050" title=" " alt="" coords="4282,142,4308,202,4336,279,4363,368,4382,465,4390,565,4388,615,4382,663,4370,710,4352,754,4327,795,4295,834,4258,842,4179,847,3945,850,3694,852,3595,855,3530,860,3529,855,3595,849,3694,847,3945,845,4179,842,4257,837,4292,829,4323,792,4347,752,4365,708,4376,662,4383,614,4385,565,4377,466,4357,369,4331,281,4304,204,4280,147"/>
-<area shape="poly" id="edge39_Node000051_Node000050" title=" " alt="" coords="4232,142,4216,178,4204,214,4194,262,4189,311,4186,404,4182,401,4183,310,4189,261,4198,213,4211,176,4228,146"/>
-<area shape="poly" id="edge36_Node000044_Node000051" title=" " alt="" coords="4191,556,4184,626,4166,702,4152,739,4133,774,4110,806,4080,834,4047,844,3988,849,3825,850,3652,849,3580,852,3529,859,3528,854,3580,847,3652,844,3825,845,3988,844,4046,839,4078,829,4106,803,4129,771,4147,737,4161,700,4179,625,4187,561"/>
-<area shape="rect" id="Node000052" href="$struct____RtcDataChannel.html" title="RtcDataChannel represents a bi&#45;directional data channel between two peers." alt="" coords="3537,956,3666,1050"/>
-<area shape="poly" id="edge40_Node000010_Node000052" title=" " alt="" coords="3602,1048,3599,1175,3598,1209,3593,1205,3593,1175,3598,1052"/>
-<area shape="rect" id="Node000053" href="$structNullableBool.html" title=" " alt="" coords="3691,956,3784,1050"/>
-<area shape="poly" id="edge41_Node000010_Node000053" title=" " alt="" coords="3740,1048,3736,1122,3729,1162,3718,1201,3713,1211,3710,1207,3712,1199,3724,1161,3731,1122,3737,1052"/>
-<area shape="rect" id="Node000054" href="$structTwccManager.html" title=" " alt="" coords="3808,911,4024,1095"/>
-<area shape="poly" id="edge42_Node000010_Node000054" title=" " alt="" coords="3890,1093,3865,1150,3832,1202,3783,1252,3727,1296,3725,1291,3779,1248,3828,1198,3861,1148,3886,1096"/>
-<area shape="rect" id="Node000055" href="$structTwccFeedback.html" title="Per&#45;packet feedback from a TWCC report." alt="" coords="4048,934,4160,1073"/>
-<area shape="poly" id="edge43_Node000010_Node000055" title=" " alt="" coords="4084,1071,4064,1114,4038,1153,4017,1173,3988,1194,3910,1239,3819,1282,3728,1321,3727,1316,3817,1277,3908,1234,3985,1190,4014,1169,4034,1149,4060,1112,4079,1074"/>
-<area shape="rect" id="Node000056" href="$structCongestionCtx.html" title="Context provided to the bandwidth controller callback." alt="" coords="4189,922,4294,1084"/>
-<area shape="poly" id="edge44_Node000010_Node000056" title=" " alt="" coords="4247,1082,4245,1116,4237,1147,4223,1177,4202,1202,4181,1214,4152,1220,4081,1224,4008,1222,3953,1227,3837,1263,3728,1308,3727,1303,3835,1258,3952,1221,4008,1217,4081,1218,4151,1215,4179,1209,4199,1198,4218,1174,4232,1146,4239,1115,4244,1086"/>
-<area shape="rect" id="Node000058" href="$structKvsPeerConnectionDiagnostics.html" title=" " alt="" coords="4362,922,4580,1084"/>
-<area shape="poly" id="edge45_Node000010_Node000058" title=" " alt="" coords="4475,1082,4471,1116,4463,1148,4448,1177,4426,1202,4395,1213,4341,1219,4192,1223,4042,1223,3953,1227,3895,1242,3836,1262,3728,1306,3726,1301,3835,1257,3893,1237,3952,1221,4042,1217,4192,1218,4341,1214,4394,1208,4423,1198,4443,1174,4458,1146,4466,1115,4471,1086"/>
-<area shape="rect" id="Node000059" href="$structJitterBuffer.html" title=" " alt="" coords="3964,1224,4138,1520"/>
-<area shape="poly" id="edge46_Node000001_Node000059" title=" " alt="" coords="4093,1517,4110,1578,4105,1575,4090,1522"/>
-<area shape="rect" id="Node000060" href="$structRollingBufferConfig.html" title=" " alt="" coords="4162,1324,4348,1419"/>
-<area shape="poly" id="edge47_Node000001_Node000060" title=" " alt="" coords="4247,1417,4210,1569,4206,1579,4203,1574,4204,1568,4243,1421"/>
-<area shape="rect" id="Node000061" href="$structRtcOutboundRtpStreamStats.html" title="RtcOutboundRtpStreamStats Gathers stats for media stream from the embedded device Note: RTCOutboundRt..." alt="" coords="4601,1224,4797,1520"/>
-<area shape="poly" id="edge48_Node000001_Node000061" title=" " alt="" coords="4604,1438,4299,1644,4297,1639,4599,1439"/>
-<area shape="rect" id="Node000062" href="$structRTCSentRtpStreamStats.html" title="RTCSentRtpStreamStats will be used as part of outbound Rtp stats Reference: https://www...." alt="" coords="4604,956,4770,1050"/>
-<area shape="poly" id="edge49_Node000061_Node000062" title=" " alt="" coords="4690,1048,4696,1209,4692,1205,4687,1053"/>
-<area shape="rect" id="Node000064" href="$structQualityLimitationDurationsRecord.html" title=" " alt="" coords="4794,947,4980,1059"/>
-<area shape="poly" id="edge50_Node000061_Node000064" title=" " alt="" coords="4861,1057,4784,1211,4781,1206,4857,1060"/>
-<area shape="rect" id="Node000065" href="$structDscpPacketsSentRecord.html" title="Record of total number of packets sent per DSCP. Used by RTCOutboundRtpStreamStats object." alt="" coords="5005,956,5207,1050"/>
-<area shape="poly" id="edge51_Node000061_Node000065" title=" " alt="" coords="5095,1049,5082,1089,5061,1131,5033,1170,4998,1202,4974,1215,4951,1220,4908,1218,4864,1215,4840,1218,4813,1227,4812,1222,4838,1212,4864,1209,4908,1213,4950,1215,4972,1210,4995,1198,5029,1166,5056,1128,5077,1087,5091,1052"/>
-<area shape="rect" id="Node000066" href="$structRtcRemoteInboundRtpStreamStats.html" title="RTCRemoteInboundRtpStreamStats Represents the remote endpoint&#39;s measurement metrics for a particular ..." alt="" coords="4821,1271,5038,1472"/>
-<area shape="poly" id="edge52_Node000001_Node000066" title=" " alt="" coords="4864,1471,4839,1500,4811,1522,4750,1560,4685,1594,4618,1623,4550,1649,4418,1689,4301,1717,4300,1712,4417,1684,4549,1644,4616,1618,4683,1589,4747,1555,4808,1517,4835,1496,4859,1473"/>
-<area shape="rect" id="Node000067" href="$structRtcInboundRtpStreamStats.html" title="The RTCInboundRtpStreamStats dictionary represents the measurement metrics for the incoming RTP media..." alt="" coords="5148,1224,5333,1520"/>
-<area shape="poly" id="edge53_Node000001_Node000067" title=" " alt="" coords="5150,1452,5102,1490,5051,1522,4957,1569,4858,1608,4756,1641,4655,1669,4462,1708,4301,1730,4300,1724,4461,1702,4653,1663,4755,1636,4856,1603,4955,1564,5048,1517,5099,1486,5145,1454"/>
-<area shape="rect" id="Node000068" href="$structRtcReceivedRtpStreamStats.html" title=" " alt="" coords="5230,855,5424,1151"/>
-<area shape="poly" id="edge54_Node000067_Node000068" title=" " alt="" coords="5294,1149,5281,1210,5277,1206,5290,1153"/>
+<area shape="poly" id="edge35_Node000044_Node000050" title=" " alt="" coords="4282,142,4329,258,4350,332,4366,411,4372,492,4371,533,4365,572,4355,610,4340,646,4320,679,4294,710,4257,719,4178,724,3944,727,3694,729,3595,731,3530,737,3529,732,3595,726,3694,723,3944,722,4178,719,4256,714,4291,706,4316,676,4336,643,4350,608,4360,571,4365,532,4367,493,4361,412,4345,333,4324,260,4280,147"/>
+<area shape="poly" id="edge39_Node000051_Node000050" title=" " alt="" coords="4232,143,4216,179,4204,214,4192,278,4188,342,4184,339,4187,277,4198,213,4211,176,4228,146"/>
+<area shape="poly" id="edge36_Node000044_Node000051" title=" " alt="" coords="4185,495,4174,551,4154,610,4124,665,4103,690,4079,710,4045,720,3987,725,3824,726,3651,726,3580,729,3529,736,3528,731,3580,723,3651,720,3824,721,3986,720,4044,715,4076,706,4099,686,4119,662,4150,608,4169,550,4181,498"/>
+<area shape="rect" id="Node000052" href="$struct____RtcDataChannel.html" title="RtcDataChannel represents a bi&#45;directional data channel between two peers." alt="" coords="3537,832,3666,927"/>
+<area shape="poly" id="edge40_Node000010_Node000052" title=" " alt="" coords="3602,925,3599,1052,3598,1085,3593,1082,3593,1052,3598,929"/>
+<area shape="rect" id="Node000053" href="$structNullableBool.html" title=" " alt="" coords="3691,832,3784,927"/>
+<area shape="poly" id="edge41_Node000010_Node000053" title=" " alt="" coords="3740,925,3736,999,3729,1039,3718,1078,3713,1087,3710,1083,3712,1076,3724,1038,3731,998,3737,929"/>
+<area shape="rect" id="Node000054" href="$structTwccManager.html" title=" " alt="" coords="3808,788,4024,972"/>
+<area shape="poly" id="edge42_Node000010_Node000054" title=" " alt="" coords="3890,970,3865,1027,3832,1078,3783,1129,3727,1173,3725,1168,3779,1125,3828,1075,3861,1024,3886,973"/>
+<area shape="rect" id="Node000055" href="$structTwccFeedback.html" title="Per&#45;packet feedback from a TWCC report." alt="" coords="4048,810,4160,950"/>
+<area shape="poly" id="edge43_Node000010_Node000055" title=" " alt="" coords="4084,948,4064,991,4038,1029,4017,1050,3988,1071,3910,1115,3819,1159,3728,1198,3727,1193,3817,1154,3908,1110,3985,1066,4014,1045,4034,1026,4060,988,4079,951"/>
+<area shape="rect" id="Node000056" href="$structCongestionCtx.html" title="Context provided to the bandwidth controller callback." alt="" coords="4189,799,4294,961"/>
+<area shape="poly" id="edge44_Node000010_Node000056" title=" " alt="" coords="4247,959,4245,992,4237,1024,4223,1054,4202,1079,4181,1090,4152,1097,4081,1100,4008,1099,3953,1103,3837,1140,3728,1185,3727,1179,3835,1135,3952,1098,4008,1094,4081,1095,4151,1091,4179,1085,4199,1075,4218,1051,4232,1022,4239,991,4244,963"/>
+<area shape="rect" id="Node000058" href="$structKvsPeerConnectionDiagnostics.html" title=" " alt="" coords="4362,799,4580,961"/>
+<area shape="poly" id="edge45_Node000010_Node000058" title=" " alt="" coords="4475,959,4471,993,4463,1024,4448,1054,4426,1079,4395,1089,4341,1096,4192,1100,4042,1099,3953,1103,3895,1119,3836,1138,3728,1183,3726,1178,3835,1133,3893,1114,3952,1098,4042,1094,4192,1094,4341,1090,4394,1084,4423,1074,4443,1051,4458,1023,4466,991,4471,962"/>
+<area shape="rect" id="Node000059" href="$structJitterBuffer.html" title=" " alt="" coords="3964,1101,4138,1396"/>
+<area shape="poly" id="edge46_Node000001_Node000059" title=" " alt="" coords="4093,1394,4110,1455,4105,1452,4090,1398"/>
+<area shape="rect" id="Node000060" href="$structRollingBufferConfig.html" title=" " alt="" coords="4162,1201,4348,1296"/>
+<area shape="poly" id="edge47_Node000001_Node000060" title=" " alt="" coords="4247,1294,4210,1446,4206,1455,4203,1451,4204,1445,4243,1297"/>
+<area shape="rect" id="Node000061" href="$structRtcOutboundRtpStreamStats.html" title="RtcOutboundRtpStreamStats Gathers stats for media stream from the embedded device Note: RTCOutboundRt..." alt="" coords="4601,1101,4797,1396"/>
+<area shape="poly" id="edge48_Node000001_Node000061" title=" " alt="" coords="4604,1314,4299,1521,4297,1516,4599,1316"/>
+<area shape="rect" id="Node000062" href="$structRTCSentRtpStreamStats.html" title="RTCSentRtpStreamStats will be used as part of outbound Rtp stats Reference: https://www...." alt="" coords="4604,832,4770,927"/>
+<area shape="poly" id="edge49_Node000061_Node000062" title=" " alt="" coords="4690,925,4696,1085,4692,1082,4687,929"/>
+<area shape="rect" id="Node000064" href="$structQualityLimitationDurationsRecord.html" title=" " alt="" coords="4794,824,4980,936"/>
+<area shape="poly" id="edge50_Node000061_Node000064" title=" " alt="" coords="4861,934,4784,1087,4781,1083,4857,937"/>
+<area shape="rect" id="Node000065" href="$structDscpPacketsSentRecord.html" title="Record of total number of packets sent per DSCP. Used by RTCOutboundRtpStreamStats object." alt="" coords="5005,832,5207,927"/>
+<area shape="poly" id="edge51_Node000061_Node000065" title=" " alt="" coords="5095,925,5082,966,5061,1007,5033,1047,4998,1079,4974,1091,4951,1097,4908,1095,4864,1091,4840,1094,4813,1103,4812,1098,4838,1089,4864,1086,4908,1090,4950,1091,4972,1086,4995,1074,5029,1043,5056,1004,5077,964,5091,929"/>
+<area shape="rect" id="Node000066" href="$structRtcRemoteInboundRtpStreamStats.html" title="RTCRemoteInboundRtpStreamStats Represents the remote endpoint&#39;s measurement metrics for a particular ..." alt="" coords="4821,1148,5038,1349"/>
+<area shape="poly" id="edge52_Node000001_Node000066" title=" " alt="" coords="4864,1348,4839,1376,4811,1399,4750,1437,4685,1470,4618,1500,4550,1526,4418,1566,4301,1594,4300,1588,4417,1561,4549,1521,4616,1495,4683,1466,4747,1432,4808,1394,4835,1372,4859,1350"/>
+<area shape="rect" id="Node000067" href="$structRtcInboundRtpStreamStats.html" title="The RTCInboundRtpStreamStats dictionary represents the measurement metrics for the incoming RTP media..." alt="" coords="5148,1101,5333,1396"/>
+<area shape="poly" id="edge53_Node000001_Node000067" title=" " alt="" coords="5150,1329,5102,1367,5051,1399,4957,1445,4858,1485,4756,1518,4655,1545,4462,1584,4301,1606,4300,1601,4461,1579,4653,1540,4755,1513,4856,1480,4955,1440,5048,1394,5099,1363,5145,1331"/>
+<area shape="rect" id="Node000068" href="$structRtcReceivedRtpStreamStats.html" title=" " alt="" coords="5230,732,5424,1028"/>
+<area shape="poly" id="edge54_Node000067_Node000068" title=" " alt="" coords="5294,1026,5281,1087,5277,1083,5290,1029"/>
 </map>

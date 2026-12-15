@@ -85,7 +85,7 @@
 <area shape="rect" id="Node000034" href="$group__PublicMemberFunctions.html#gade9fcbb056cb321f33890c1cf1222e64" title="Instructs the RtcPeerConnection that ICE should be restarted. Subsequent calls to createOffer will cr..." alt="" coords="840,631,923,659"/>
 <area shape="poly" id="edge41_Node000033_Node000034" title=" " alt="" coords="1059,663,924,652,924,646,1064,663"/>
 <area shape="poly" id="edge48_Node000036_Node000004" title=" " alt="" coords="1830,114,1760,126,1758,121,1835,113"/>
-<area shape="rect" id="Node000037" href="$SocketConnection_8c.html#a493cba86ce7d7349e0d34f8f259628ab" title=" " alt="" coords="1556,56,1757,101"/>
+<area shape="rect" id="Node000037" href="$SocketConnection_8c.html#a15ca4ec83abf10b7340a5a1bf6e2aade" title=" " alt="" coords="1556,56,1757,101"/>
 <area shape="poly" id="edge49_Node000036_Node000037" title=" " alt="" coords="1830,95,1758,90,1757,85,1835,95"/>
 <area shape="rect" id="Node000038" href="$TurnConnectionStateMachine_8c.html#a76754fb751b1533ba3789bc800d679ea" title=" " alt="" coords="1302,75,1498,119"/>
 <area shape="poly" id="edge50_Node000037_Node000038" title=" " alt="" coords="1538,87,1499,92,1498,87,1543,86"/>
