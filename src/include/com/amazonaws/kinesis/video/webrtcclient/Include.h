@@ -1562,13 +1562,6 @@ typedef struct {
                                                 //!< use every few seconds. If the remote peer stops answering them for KVS_ICE_CONSENT_EXPIRY, the
                                                 //!< peer connection goes to FAILED with STATUS_ICE_CONSENT_EXPIRED. Set to TRUE to turn the checks
                                                 //!< off. Defaults to FALSE.
-    UINT16 dtlsKeyExchangeGroups[MAX_DTLS_KEY_EXCHANGE_GROUPS]; //!< DTLS_KEY_EXCHANGE_GROUP_* values, most preferred first, ending at the
-                                                                //!< first 0. All 0 (default) keeps the crypto library's groups. Used for
-                                                                //!< the peer connection and stuns: servers. Include
-                                                                //!< DTLS_KEY_EXCHANGE_GROUP_SECP256R1: as the DTLS client, a list without
-                                                                //!< it fails the handshake with ECDSA P-256 certificates, the SDK's default.
-                                                                //!< As the DTLS server, OpenSSL follows the client's order among these
-                                                                //!< groups, and mbedTLS follows this list's order.
     BOOL keepTransceiverAddOrder;               //!< Set to TRUE to bind m-lines to transceivers in the order they were added with addTransceiver(),
                                                 //!< as browsers do (JSEP, RFC 8829 sections 5.2.1 and 5.10): the offer has one m-line per
                                                 //!< transceiver in add order, and each offered m-line binds to the first unbound matching
@@ -1578,6 +1571,13 @@ typedef struct {
                                                 //!< transceiver rtcPeerConnectionGetMetrics() reads for RTP stats when passed NULL: the first
                                                 //!< added when TRUE, the last added when FALSE. Offered m-lines still bind by codec first, as
                                                 //!< when FALSE: add order only decides among transceivers with the same codec.
+    UINT16 dtlsKeyExchangeGroups[MAX_DTLS_KEY_EXCHANGE_GROUPS]; //!< DTLS_KEY_EXCHANGE_GROUP_* values, most preferred first, ending at the
+                                                                //!< first 0. All 0 (default) keeps the crypto library's groups. Used for
+                                                                //!< the peer connection and stuns: servers. Include
+                                                                //!< DTLS_KEY_EXCHANGE_GROUP_SECP256R1: as the DTLS client, a list without
+                                                                //!< it fails the handshake with ECDSA P-256 certificates, the SDK's default.
+                                                                //!< As the DTLS server, OpenSSL follows the client's order among these
+                                                                //!< groups, and mbedTLS follows this list's order.
 } KvsRtcConfiguration, *PKvsRtcConfiguration;
 
 /**
