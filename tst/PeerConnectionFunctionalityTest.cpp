@@ -1317,7 +1317,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceAgentStopConnectionListenerClearsRest
 
     // The state after iceAgentRestart(): the old data sending pair is kept, but it is not in localCandidates.
     pIceAgent->pDataSendingIceCandidatePair = pPair;
-    ATOMIC_STORE(&pIceAgent->restartState, ICE_AGENT_RESTART_STATE_PENDING);
+    ATOMIC_STORE(&pIceAgent->restartState, ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED);
 
     EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(pc));
     EXPECT_EQ(STATUS_SUCCESS, iceAgentStopConnectionListener(pIceAgent));
@@ -1485,7 +1485,7 @@ VOID PeerConnectionFunctionalityTest::restartIceBeforeAnyPairThenConnect(PRtcPee
 
     STRNCPY(answerIceUfragBeforeRestart, pAnswer->localIceUfrag, ARRAY_SIZE(answerIceUfragBeforeRestart));
     EXPECT_EQ(STATUS_SUCCESS, restartIce(offerPc));
-    ASSERT_EQ(ICE_AGENT_RESTART_STATE_PENDING, getRestartState(offerPc));
+    ASSERT_EQ(ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED, getRestartState(offerPc));
     EXPECT_EQ(ICE_AGENT_RESTART_TRIGGER_RESTART_ICE, getRestartTrigger(offerPc));
 
     if (waitForFailed) {
@@ -1599,8 +1599,8 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartAgainBeforeRestartConnects)
     EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(answerPc, &sdp));
 
     // Both peers are restarting and keep the pair from before the restart, or this test checks nothing
-    EXPECT_EQ(ICE_AGENT_RESTART_STATE_PENDING, getRestartState(offerPc));
-    EXPECT_EQ(ICE_AGENT_RESTART_STATE_PENDING, getRestartState(answerPc));
+    EXPECT_EQ(ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED, getRestartState(offerPc));
+    EXPECT_EQ(ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED, getRestartState(answerPc));
     EXPECT_TRUE(getSelectedPair(offerPc) != NULL);
     EXPECT_TRUE(getSelectedPair(answerPc) != NULL);
 
@@ -1645,8 +1645,8 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartAgainAfterRestartedSessionFail
     EXPECT_TRUE(waitForBothFailed());
 
     // Both peers are restarting, with no pair selected, or this test checks nothing
-    EXPECT_EQ(ICE_AGENT_RESTART_STATE_PENDING, getRestartState(offerPc));
-    EXPECT_EQ(ICE_AGENT_RESTART_STATE_PENDING, getRestartState(answerPc));
+    EXPECT_EQ(ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED, getRestartState(offerPc));
+    EXPECT_EQ(ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED, getRestartState(answerPc));
     EXPECT_TRUE(getSelectedPair(offerPc) == NULL);
     EXPECT_TRUE(getSelectedPair(answerPc) == NULL);
 
@@ -1695,7 +1695,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartWhileRestartRunning)
     EXPECT_EQ(ICE_AGENT_RESTART_TRIGGER_REMOTE_DESCRIPTION, getRestartTrigger(offerPc));
 
     // Once that restart returns, restartIce() runs
-    ATOMIC_STORE(&pOffer->pIceAgent->restartState, ICE_AGENT_RESTART_STATE_PENDING);
+    ATOMIC_STORE(&pOffer->pIceAgent->restartState, ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED);
     EXPECT_EQ(STATUS_SUCCESS, restartIce(offerPc));
     EXPECT_STRNE(offerIceUfrag, pOffer->localIceUfrag);
     EXPECT_STREQ(pOffer->localIceUfrag, pOffer->pIceAgent->localUsername);
@@ -1713,7 +1713,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartWhileRestartRunning)
     EXPECT_STREQ(pAnswer->localIceUfrag, pAnswer->pIceAgent->localUsername);
 
     // Once that restart returns, the same re-offer restarts the answerer, and the peers connect
-    ATOMIC_STORE(&pAnswer->pIceAgent->restartState, ICE_AGENT_RESTART_STATE_PENDING);
+    ATOMIC_STORE(&pAnswer->pIceAgent->restartState, ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED);
     EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(answerPc, &sdp));
     EXPECT_STRNE(answerIceUfrag, pAnswer->localIceUfrag);
     EXPECT_STREQ(pAnswer->localIceUfrag, pAnswer->pIceAgent->localUsername);
@@ -1793,7 +1793,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartFromFailedCallbackThenConnect)
     }
     EXPECT_TRUE(ATOMIC_LOAD_BOOL(&restartFromCallback.restarted));
     EXPECT_EQ(STATUS_SUCCESS, (STATUS) ATOMIC_LOAD(&restartFromCallback.restartStatus));
-    EXPECT_EQ(ICE_AGENT_RESTART_STATE_PENDING, getRestartState(offerPc));
+    EXPECT_EQ(ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED, getRestartState(offerPc));
 
     // Renegotiate with the new ICE credentials. connectTwoPeers() replaces the state callback.
     connectTwoPeersAfterFailed(offerPc, answerPc);
@@ -1850,7 +1850,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartFromDisconnectedCallbackThenCo
     }
     EXPECT_TRUE(ATOMIC_LOAD_BOOL(&restartFromCallback.restarted));
     EXPECT_EQ(STATUS_SUCCESS, (STATUS) ATOMIC_LOAD(&restartFromCallback.restartStatus));
-    EXPECT_EQ(ICE_AGENT_RESTART_STATE_PENDING, getRestartState(offerPc));
+    EXPECT_EQ(ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED, getRestartState(offerPc));
 
     // Renegotiate with the new ICE credentials. connectTwoPeers() replaces the state callback.
     MEMSET(&stateChangeCount, 0x00, SIZEOF(stateChangeCount));

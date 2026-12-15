@@ -1102,7 +1102,7 @@ STATUS iceAgentRestart(PIceAgent pIceAgent, PCHAR localIceUfrag, PCHAR localIceP
              iceAgentRestartTriggerToString(pIceAgent->restartTrigger), (now - pIceAgent->restartStartTime) / HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
     running = TRUE;
 
-    if (previousRestartState == ICE_AGENT_RESTART_STATE_PENDING) {
+    if (previousRestartState == ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED) {
         DLOGI("Restarting ICE (%s). The restart from %s %" PRIu64 " ms ago has not reached CONNECTED", iceAgentRestartTriggerToString(trigger),
               iceAgentRestartTriggerToString(pIceAgent->restartTrigger), (now - pIceAgent->restartStartTime) / HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
     } else {
@@ -1229,9 +1229,9 @@ CleanUp:
         MUTEX_UNLOCK(pIceAgent->lock);
     }
 
-    // The restart is pending until a session reaches CONNECTED, also when it failed here
+    // The restart awaits CONNECTED, also when it failed here
     if (running) {
-        ATOMIC_STORE(&pIceAgent->restartState, ICE_AGENT_RESTART_STATE_PENDING);
+        ATOMIC_STORE(&pIceAgent->restartState, ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED);
     }
 
     // An expected outcome when two threads restart ICE at once, already logged at WARN above
@@ -2538,11 +2538,11 @@ STATUS iceAgentConnectedStateSetup(PIceAgent pIceAgent)
     PDoubleListNode pCurNode = NULL;
     PIceCandidatePair pIceCandidatePair = NULL, pLastDataSendingIceCandidatePair = NULL;
     BOOL locked = FALSE;
-    SIZE_T expectedRestartState = ICE_AGENT_RESTART_STATE_PENDING;
+    SIZE_T expectedRestartState = ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED;
 
     CHK(pIceAgent != NULL, STATUS_NULL_ARG);
 
-    /* A pending restart is complete, including one that began before any pair was selected. A restart that is
+    /* A restart awaiting CONNECTED is complete, including one that began before any pair was selected. A restart that is
      * running now stays RUNNING, and a later session completes it. */
     MUTEX_LOCK(pIceAgent->lock);
     if (ATOMIC_COMPARE_EXCHANGE(&pIceAgent->restartState, &expectedRestartState, ICE_AGENT_RESTART_STATE_NONE)) {

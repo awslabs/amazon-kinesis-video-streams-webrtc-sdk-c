@@ -210,7 +210,7 @@ typedef struct {
 // iceAgentRestart() is running
 #define ICE_AGENT_RESTART_STATE_RUNNING 1
 // iceAgentRestart() returned, and no session has reached CONNECTED since
-#define ICE_AGENT_RESTART_STATE_PENDING 2
+#define ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED 2
 
 // What called iceAgentRestart()
 typedef enum {
@@ -225,9 +225,9 @@ struct __IceAgent {
     volatile ATOMIC_BOOL remoteCredentialReceived;
     volatile ATOMIC_BOOL candidateGatheringFinished;
     volatile ATOMIC_BOOL shutdown;
-    // ICE_AGENT_RESTART_STATE_NONE, ICE_AGENT_RESTART_STATE_RUNNING or ICE_AGENT_RESTART_STATE_PENDING
+    // ICE_AGENT_RESTART_STATE_NONE, ICE_AGENT_RESTART_STATE_RUNNING or ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED
     volatile SIZE_T restartState;
-    // When the running or pending restart began, and what called it. Protected by lock.
+    // When the running or awaiting-CONNECTED restart began, and what called it. Protected by lock.
     UINT64 restartStartTime;
     ICE_AGENT_RESTART_TRIGGER restartTrigger;
     volatile ATOMIC_BOOL processStun;
