@@ -99,6 +99,17 @@ jobs:
             #   which causes certain test failure (HMAC() returns NULL)
             cmake_flags: "-DBUILD_TEST=OFF -DBUILD_DEPENDENCIES=OFF -DPARALLEL_BUILD=ON"
             system_deps: true
+        exclude:
+          # Homebrew no longer builds bottles for macOS on Intel. On the Intel
+          # runner, `brew install` of the system dependencies fails at
+          # `brew link`. The Apple Silicon jobs still cover this config.
+          - os:
+              name: Mac Intel
+              runner: macos-15-intel
+            config:
+              name: Shared OpenSSL System Deps
+              cmake_flags: "-DBUILD_TEST=OFF -DBUILD_DEPENDENCIES=OFF -DPARALLEL_BUILD=ON"
+              system_deps: true
       fail-fast: false
 
     permissions:
