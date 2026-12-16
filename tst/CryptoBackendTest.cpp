@@ -44,8 +44,9 @@ TEST_F(CryptoBackendTest, loadedLibraryMatchesBackend)
 #ifdef KVS_USE_AWS_LC
 
 // FIPS mode is fixed when AWS-LC is compiled. A FIPS build of the SDK must load
-// a FIPS AWS-LC, and a non-FIPS build must not. The startup banner logs the same
-// mismatch; this fails the build instead of only warning about it.
+// a FIPS AWS-LC, and a non-FIPS build must not. awsLcCheckFipsMode() makes
+// initKvsWebRtc() and createSignalingClientSync() fail on the first case; this
+// test fails by name on either case.
 TEST_F(CryptoBackendTest, fipsModeMatchesBuild)
 {
 #ifdef KVS_USE_AWS_LC_FIPS
@@ -53,6 +54,7 @@ TEST_F(CryptoBackendTest, fipsModeMatchesBuild)
 #else
     EXPECT_EQ(0, FIPS_mode());
 #endif
+    EXPECT_EQ(STATUS_SUCCESS, awsLcCheckFipsMode());
 }
 
 static STATUS captureTlsOutput(UINT64 customData, PBYTE pBuffer, UINT32 bufferLen)

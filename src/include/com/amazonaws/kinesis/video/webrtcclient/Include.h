@@ -338,6 +338,7 @@ extern "C" {
 #define STATUS_CREATE_SOCKET_PAIR_FAILED           STATUS_NETWORKING_BASE + 0x00000027
 #define STATUS_SOCKET_WRITE_FAILED                 STATUS_NETWORKING_BASE + 0X00000028
 #define STATUS_INVALID_ADDRESS_LENGTH              STATUS_NETWORKING_BASE + 0X00000029
+#define STATUS_AWS_LC_FIPS_MODE_MISMATCH           STATUS_NETWORKING_BASE + 0x0000002a
 
 /*!@} */
 
@@ -686,6 +687,20 @@ extern "C" {
  * Max certificates an RtcConfiguration can accept
  */
 #define MAX_RTCCONFIGURATION_CERTIFICATES 3
+
+/**
+ * Max key exchange groups in KvsRtcConfiguration.dtlsKeyExchangeGroups
+ */
+#define MAX_DTLS_KEY_EXCHANGE_GROUPS 8
+
+/**
+ * DTLS key exchange groups for KvsRtcConfiguration.dtlsKeyExchangeGroups (IANA TLS NamedGroup values)
+ */
+#define DTLS_KEY_EXCHANGE_GROUP_SECP256R1 23
+#define DTLS_KEY_EXCHANGE_GROUP_SECP384R1 24
+#define DTLS_KEY_EXCHANGE_GROUP_SECP521R1 25
+#define DTLS_KEY_EXCHANGE_GROUP_X25519    29
+#define DTLS_KEY_EXCHANGE_GROUP_X448      30
 
 /**
  * Maximum length of a MediaStream's Track ID
@@ -1548,6 +1563,22 @@ typedef struct {
                                                 //!< use every few seconds. If the remote peer stops answering them for KVS_ICE_CONSENT_EXPIRY, the
                                                 //!< peer connection goes to FAILED with STATUS_ICE_CONSENT_EXPIRED. Set to TRUE to turn the checks
                                                 //!< off. Defaults to FALSE.
+    BOOL keepTransceiverAddOrder;               //!< Set to TRUE to bind m-lines to transceivers in the order they were added with addTransceiver(),
+                                                //!< as browsers do (JSEP, RFC 8829 sections 5.2.1 and 5.10): the offer has one m-line per
+                                                //!< transceiver in add order, and each offered m-line binds to the first unbound matching
+                                                //!< transceiver in add order. Defaults to FALSE, which keeps the legacy reverse add order
+                                                //!< (the last added transceiver gets the first m-line). It changes the m-line order of offers,
+                                                //!< which transceiver each offered m-line binds to when several share a codec, and which
+                                                //!< transceiver rtcPeerConnectionGetMetrics() reads for RTP stats when passed NULL: the first
+                                                //!< added when TRUE, the last added when FALSE. Offered m-lines still bind by codec first, as
+                                                //!< when FALSE: add order only decides among transceivers with the same codec.
+    UINT16 dtlsKeyExchangeGroups[MAX_DTLS_KEY_EXCHANGE_GROUPS]; //!< DTLS_KEY_EXCHANGE_GROUP_* values, most preferred first, ending at the
+                                                                //!< first 0. All 0 (default) keeps the crypto library's groups. Used for
+                                                                //!< the peer connection and stuns: servers. Include
+                                                                //!< DTLS_KEY_EXCHANGE_GROUP_SECP256R1: as the DTLS client, a list without
+                                                                //!< it fails the handshake with ECDSA P-256 certificates, the SDK's default.
+                                                                //!< As the DTLS server, OpenSSL follows the client's order among these
+                                                                //!< groups, and mbedTLS follows this list's order.
 } KvsRtcConfiguration, *PKvsRtcConfiguration;
 
 /**
@@ -2763,7 +2794,8 @@ PUBLIC_API STATUS iceAgentGetMetrics(PRtcPeerConnection, PKvsIceAgentMetrics);
 
  * @param [in] PRtcPeerConnection Peer connection for which the stats need to be collected
  * @param [in] PRtcRtpTransceiver set to desired transceiver for RTP stats, NULL otherwise
- * If set to NULL for RTP stats, the stats for the first transceiver are returned.
+ * If set to NULL for RTP stats, the stats for the last added transceiver are returned, or for the first added one when
+ * KvsRtcConfiguration.keepTransceiverAddOrder is TRUE.
  * @param [in,out] PRtcStats The stats object with the RTCStatsType field populated
  *
  * Reference: https://www.w3.org/TR/webrtc/#rtcpeerconnection-interface-extensions-1
