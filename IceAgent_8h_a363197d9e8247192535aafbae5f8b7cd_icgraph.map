@@ -1,0 +1,24 @@
+<map id="iceAgentWaitForSendsInFlight" name="iceAgentWaitForSendsInFlight">
+<area shape="rect" id="Node000001" title=" " alt="" coords="960,117,1175,145"/>
+<area shape="rect" id="Node000002" href="$IceAgent_8c.html#a767c2a29e3bfba0aa45872d26b41a6f4" title=" " alt="" coords="750,57,855,85"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="986,113,855,86,855,80,991,113"/>
+<area shape="rect" id="Node000006" href="$IceAgent_8c.html#aad8b693b79de0b9b57770fb4efe64ee4" title=" " alt="" coords="693,117,912,145"/>
+<area shape="poly" id="edge6_Node000001_Node000006" title=" " alt="" coords="942,131,912,134,912,129,947,131"/>
+<area shape="rect" id="Node000008" href="$IceAgent_8c.html#a115180fa573ab5dbbdbcafa3f56c883d" title=" " alt="" coords="700,177,905,205"/>
+<area shape="poly" id="edge8_Node000001_Node000008" title=" " alt="" coords="991,149,867,179,867,174,986,149"/>
+<area shape="rect" id="Node000003" href="$IceAgent_8c.html#af2fe29241b2d4ab4997fe04c41534578" title=" " alt="" coords="479,5,598,33"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="733,58,599,33,599,28,738,58"/>
+<area shape="rect" id="Node000005" href="$group__PublicMemberFunctions.html#ga433b1bd125e7f221bcdad97a2a0e8949" title="Free a RtcPeerConnection." alt="" coords="464,57,613,85"/>
+<area shape="poly" id="edge4_Node000002_Node000005" title=" " alt="" coords="732,72,614,74,613,69,738,71"/>
+<area shape="rect" id="Node000004" href="$group__PublicMemberFunctions.html#gada972c66438c7e7c82e1db0cfe2b2640" title="Initialize a RtcPeerConnection with the provided Configuration." alt="" coords="220,32,384,60"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="461,28,385,39,384,34,466,27"/>
+<area shape="poly" id="edge5_Node000005_Node000004" title=" " alt="" coords="446,62,385,57,384,52,451,61"/>
+<area shape="rect" id="Node000007" href="$IceAgentStateMachine_8c.html#ae73bb89e7e9f087dd2ccfa8cf1f1833a" title=" " alt="" coords="440,109,638,154"/>
+<area shape="poly" id="edge7_Node000006_Node000007" title=" " alt="" coords="675,131,638,134,638,129,680,131"/>
+<area shape="rect" id="Node000009" href="$IceAgent_8c.html#a2f522a35fb5fa170a4d14f5b7ae0d82b" title=" " alt="" coords="432,178,645,223"/>
+<area shape="poly" id="edge9_Node000008_Node000009" title=" " alt="" coords="682,195,646,199,646,194,687,195"/>
+<area shape="rect" id="Node000010" href="$IceAgent_8c.html#a894a673b0d93481073b162618f9b13ab" title=" " alt="" coords="228,187,376,214"/>
+<area shape="poly" id="edge10_Node000009_Node000010" title=" " alt="" coords="414,201,376,203,376,198,419,200"/>
+<area shape="rect" id="Node000011" href="$group__PublicMemberFunctions.html#ga4378f3c6aec4d69c647c46852bdfe6ed" title="Instructs the RtcPeerConnection to apply the supplied RtcSessionDescriptionInit as the remote descrip..." alt="" coords="5,187,172,214"/>
+<area shape="poly" id="edge11_Node000010_Node000011" title=" " alt="" coords="210,201,172,203,172,198,216,200"/>
+</map>
