@@ -552,6 +552,7 @@ extern "C" {
 #define STATUS_SCTP_SENDV_FAILED               STATUS_SCTP_BASE + 0x00000003
 #define STATUS_SCTP_STREAM_ID_IN_USE           STATUS_SCTP_BASE + 0x00000004
 #define STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE STATUS_SCTP_BASE + 0x00000005
+#define STATUS_SCTP_STREAM_RESET_FAILED        STATUS_SCTP_BASE + 0x00000006
 /*!@} */
 
 /////////////////////////////////////////////////////
@@ -2527,7 +2528,8 @@ PUBLIC_API STATUS dataChannelOnOpen(PRtcDataChannel, UINT64, RtcOnOpen);
  * @param[in] UINT32 Length of the PBYTE you wish to send
  *
  * @return STATUS code of the execution. STATUS_SUCCESS on success. STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE if the message is
- *         larger than MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES; nothing is sent.
+ *         larger than MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES; nothing is sent. STATUS_INVALID_OPERATION if the peer
+ *         closed the channel, or an in-band channel failed to open.
  *
  */
 PUBLIC_API STATUS dataChannelSend(PRtcDataChannel, BOOL, PBYTE, UINT32);
