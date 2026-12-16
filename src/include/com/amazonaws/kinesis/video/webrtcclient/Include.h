@@ -688,6 +688,20 @@ extern "C" {
 #define MAX_RTCCONFIGURATION_CERTIFICATES 3
 
 /**
+ * Max key exchange groups in KvsRtcConfiguration.dtlsKeyExchangeGroups
+ */
+#define MAX_DTLS_KEY_EXCHANGE_GROUPS 8
+
+/**
+ * DTLS key exchange groups for KvsRtcConfiguration.dtlsKeyExchangeGroups (IANA TLS NamedGroup values)
+ */
+#define DTLS_KEY_EXCHANGE_GROUP_SECP256R1 23
+#define DTLS_KEY_EXCHANGE_GROUP_SECP384R1 24
+#define DTLS_KEY_EXCHANGE_GROUP_SECP521R1 25
+#define DTLS_KEY_EXCHANGE_GROUP_X25519    29
+#define DTLS_KEY_EXCHANGE_GROUP_X448      30
+
+/**
  * Maximum length of a MediaStream's Track ID
  */
 #define MAX_MEDIA_STREAM_TRACK_ID_LEN 255
@@ -1557,6 +1571,13 @@ typedef struct {
                                                 //!< transceiver rtcPeerConnectionGetMetrics() reads for RTP stats when passed NULL: the first
                                                 //!< added when TRUE, the last added when FALSE. Offered m-lines still bind by codec first, as
                                                 //!< when FALSE: add order only decides among transceivers with the same codec.
+    UINT16 dtlsKeyExchangeGroups[MAX_DTLS_KEY_EXCHANGE_GROUPS]; //!< DTLS_KEY_EXCHANGE_GROUP_* values, most preferred first, ending at the
+                                                                //!< first 0. All 0 (default) keeps the crypto library's groups. Used for
+                                                                //!< the peer connection and stuns: servers. Include
+                                                                //!< DTLS_KEY_EXCHANGE_GROUP_SECP256R1: as the DTLS client, a list without
+                                                                //!< it fails the handshake with ECDSA P-256 certificates, the SDK's default.
+                                                                //!< As the DTLS server, OpenSSL follows the client's order among these
+                                                                //!< groups, and mbedTLS follows this list's order.
 } KvsRtcConfiguration, *PKvsRtcConfiguration;
 
 /**
