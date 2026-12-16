@@ -1,0 +1,50 @@
+From ee36d2bf49c6f020fa532616bd30caf4b02ae82e Mon Sep 17 00:00:00 2001
+From: Aryan Kadole <aryan.kadole@espressif.com>
+Date: Mon, 7 Dec 2026 16:42:32 +0530
+Subject: [PATCH] Run the receive callback without the read lock
+
+sctp_invoke_recv_callback() released the TCB lock for the callback but
+kept the endpoint's read lock, and took the TCB lock again while
+holding it, the reverse of the usual order (#719). The association
+down callback in sctp_ulp_notify() did the same. Release the read lock
+for the callback as well, and take it again after the TCB lock.
+---
+ usrsctplib/netinet/sctputil.c | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/usrsctplib/netinet/sctputil.c b/usrsctplib/netinet/sctputil.c
+index 565ffa9..fa342f6 100755
+--- a/usrsctplib/netinet/sctputil.c
++++ b/usrsctplib/netinet/sctputil.c
+@@ -4317,9 +4317,11 @@ sctp_ulp_notify(uint32_t notification, struct sctp_tcb *stcb,
+ 				memset(&addr, 0, sizeof(union sctp_sockstore));
+ 				memset(&rcv, 0, sizeof(struct sctp_rcvinfo));
+ 				atomic_add_int(&stcb->asoc.refcnt, 1);
++				SCTP_INP_READ_UNLOCK(inp);
+ 				SCTP_TCB_UNLOCK(stcb);
+ 				inp->recv_callback(stcb->sctp_socket, addr, NULL, 0, rcv, 0, inp->ulp_info);
+ 				SCTP_TCB_LOCK(stcb);
++				SCTP_INP_READ_LOCK(inp);
+ 				atomic_subtract_int(&stcb->asoc.refcnt, 1);
+ 			}
+ 		}
+@@ -5356,11 +5358,13 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
+ 		}
+ 		atomic_add_int(&stcb->asoc.refcnt, 1);
+ 		SCTP_TCB_UNLOCK(stcb);
+-		if (inp_read_lock_held == 0) {
+-			SCTP_INP_READ_UNLOCK(inp);
+-		}
++		/* No usrsctp lock is held in the callback; TCB before read, as elsewhere. */
++		SCTP_INP_READ_UNLOCK(inp);
+ 		inp->recv_callback(so, addr, buffer, length, rcv, flags, inp->ulp_info);
+ 		SCTP_TCB_LOCK(stcb);
++		if (inp_read_lock_held) {
++			SCTP_INP_READ_LOCK(inp);
++		}
+ 		atomic_subtract_int(&stcb->asoc.refcnt, 1);
+ 	}
+ }
+-- 
+2.55.0
+
