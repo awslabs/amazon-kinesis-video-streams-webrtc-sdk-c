@@ -24,13 +24,12 @@ var searchData=
   ['kvs_5fice_5fshort_5fcheck_5fdelay_21',['KVS_ICE_SHORT_CHECK_DELAY',['../IceAgent_8h.html#a86d522198ae2ec7539657cd5800ac0d7',1,'IceAgent.h']]],
   ['kvs_5fice_5fstate_5fready_5ftimer_5fpolling_5finterval_22',['KVS_ICE_STATE_READY_TIMER_POLLING_INTERVAL',['../IceAgent_8h.html#a6dbed5b5730aa94b933c55734e26f204',1,'IceAgent.h']]],
   ['kvs_5fice_5fturn_5fconnection_5fshutdown_5ftimeout_23',['KVS_ICE_TURN_CONNECTION_SHUTDOWN_TIMEOUT',['../IceAgent_8h.html#aacbd45afe7886201e6956f77f1ff4c3c',1,'IceAgent.h']]],
-  ['kvs_5fice_5funused_5fsockets_5fdetach_5fdelay_24',['KVS_ICE_UNUSED_SOCKETS_DETACH_DELAY',['../IceAgent_8h.html#a1c86fda8857ddc7064d1b82a33f21b51',1,'IceAgent.h']]],
-  ['kvs_5fip_5faddress_5fport_5fstring_5fbuffer_5flen_25',['KVS_IP_ADDRESS_PORT_STRING_BUFFER_LEN',['../Network_8h.html#a43d3449e44d48b4c7ce4734717913300',1,'Network.h']]],
-  ['kvs_5fip_5faddress_5fstring_5fbuffer_5flen_26',['KVS_IP_ADDRESS_STRING_BUFFER_LEN',['../Network_8h.html#a9400d9f9a322862055b22eddee6991f1',1,'Network.h']]],
-  ['kvs_5fipv6_5faddress_5fdecorator_5fstr_5flen_27',['KVS_IPV6_ADDRESS_DECORATOR_STR_LEN',['../Network_8h.html#a28bff7271c42194e3ad82b6c790777a5',1,'Network.h']]],
-  ['kvs_5fmax_5fipv4_5faddress_5fstring_5flen_28',['KVS_MAX_IPV4_ADDRESS_STRING_LEN',['../Network_8h.html#a6cceacf108d35e150e8cfed0d13ac573',1,'Network.h']]],
-  ['kvs_5frtp_5ftransceiver_5fpack_5fpayload_5ftypes_29',['KVS_RTP_TRANSCEIVER_PACK_PAYLOAD_TYPES',['../Rtp_8h.html#a5635df20c84d41c83f5a618a8171b90d',1,'Rtp.h']]],
-  ['kvs_5frtp_5ftransceiver_5funpack_5fpayload_5ftype_30',['KVS_RTP_TRANSCEIVER_UNPACK_PAYLOAD_TYPE',['../Rtp_8h.html#a834a667fdd16cab849eb46f345b486ea',1,'Rtp.h']]],
-  ['kvs_5frtp_5ftransceiver_5funpack_5frtx_5fpayload_5ftype_31',['KVS_RTP_TRANSCEIVER_UNPACK_RTX_PAYLOAD_TYPE',['../Rtp_8h.html#a1e844410d7cb1563f18fd1509267e3a8',1,'Rtp.h']]],
-  ['kvs_5fsocket_5fin_5fprogress_32',['KVS_SOCKET_IN_PROGRESS',['../Network_8h.html#a9016a95a850f7cf5d080c391b3c2ffec',1,'Network.h']]]
+  ['kvs_5fip_5faddress_5fport_5fstring_5fbuffer_5flen_24',['KVS_IP_ADDRESS_PORT_STRING_BUFFER_LEN',['../Network_8h.html#a43d3449e44d48b4c7ce4734717913300',1,'Network.h']]],
+  ['kvs_5fip_5faddress_5fstring_5fbuffer_5flen_25',['KVS_IP_ADDRESS_STRING_BUFFER_LEN',['../Network_8h.html#a9400d9f9a322862055b22eddee6991f1',1,'Network.h']]],
+  ['kvs_5fipv6_5faddress_5fdecorator_5fstr_5flen_26',['KVS_IPV6_ADDRESS_DECORATOR_STR_LEN',['../Network_8h.html#a28bff7271c42194e3ad82b6c790777a5',1,'Network.h']]],
+  ['kvs_5fmax_5fipv4_5faddress_5fstring_5flen_27',['KVS_MAX_IPV4_ADDRESS_STRING_LEN',['../Network_8h.html#a6cceacf108d35e150e8cfed0d13ac573',1,'Network.h']]],
+  ['kvs_5frtp_5ftransceiver_5fpack_5fpayload_5ftypes_28',['KVS_RTP_TRANSCEIVER_PACK_PAYLOAD_TYPES',['../Rtp_8h.html#a5635df20c84d41c83f5a618a8171b90d',1,'Rtp.h']]],
+  ['kvs_5frtp_5ftransceiver_5funpack_5fpayload_5ftype_29',['KVS_RTP_TRANSCEIVER_UNPACK_PAYLOAD_TYPE',['../Rtp_8h.html#a834a667fdd16cab849eb46f345b486ea',1,'Rtp.h']]],
+  ['kvs_5frtp_5ftransceiver_5funpack_5frtx_5fpayload_5ftype_30',['KVS_RTP_TRANSCEIVER_UNPACK_RTX_PAYLOAD_TYPE',['../Rtp_8h.html#a1e844410d7cb1563f18fd1509267e3a8',1,'Rtp.h']]],
+  ['kvs_5fsocket_5fin_5fprogress_31',['KVS_SOCKET_IN_PROGRESS',['../Network_8h.html#a9016a95a850f7cf5d080c391b3c2ffec',1,'Network.h']]]
 ];
