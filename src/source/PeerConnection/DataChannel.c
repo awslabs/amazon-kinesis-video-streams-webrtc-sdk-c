@@ -136,6 +136,8 @@ STATUS dataChannelSend(PRtcDataChannel pRtcDataChannel, BOOL isBinary, PBYTE pMe
 
     pKvsPeerConnection = (PKvsPeerConnection) pKvsDataChannel->pRtcPeerConnection;
     pSctpSession = pKvsPeerConnection->pSctpSession;
+    // The peer closed it, and a new channel may already use its stream
+    CHK(pKvsDataChannel->rtcDataChannelDiagnostics.state != RTC_DATA_CHANNEL_STATE_CLOSED, STATUS_INVALID_OPERATION);
 
     CHK_STATUS(sctpSessionWriteMessage(pSctpSession, pKvsDataChannel->channelId, isBinary, pMessage, pMessageLen,
                                        &pKvsDataChannel->rtcDataChannelInit, ATOMIC_LOAD_BOOL(&pKvsDataChannel->awaitingDcepAck)));

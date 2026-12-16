@@ -101,10 +101,11 @@ STATUS configureSctpSocket(struct socket* socket)
     STATUS retStatus = STATUS_SUCCESS;
     struct linger linger_opt;
     struct sctp_event event;
+    struct sctp_assoc_value streamReset;
     UINT32 i;
     UINT32 valueOn = 1;
-    UINT16 event_types[] = {SCTP_ASSOC_CHANGE,   SCTP_PEER_ADDR_CHANGE,      SCTP_REMOTE_ERROR,
-                            SCTP_SHUTDOWN_EVENT, SCTP_ADAPTATION_INDICATION, SCTP_PARTIAL_DELIVERY_EVENT};
+    UINT16 event_types[] = {SCTP_ASSOC_CHANGE,          SCTP_PEER_ADDR_CHANGE,       SCTP_REMOTE_ERROR,      SCTP_SHUTDOWN_EVENT,
+                            SCTP_ADAPTATION_INDICATION, SCTP_PARTIAL_DELIVERY_EVENT, SCTP_STREAM_RESET_EVENT};
 
     CHK(usrsctp_set_non_blocking(socket, 1) == 0, STATUS_SCTP_SESSION_SETUP_FAILED);
 
@@ -124,6 +125,12 @@ STATUS configureSctpSocket(struct socket* socket)
         event.se_type = event_types[i];
         CHK(usrsctp_setsockopt(socket, IPPROTO_SCTP, SCTP_EVENT, &event, SIZEOF(struct sctp_event)) == 0, STATUS_SCTP_SESSION_SETUP_FAILED);
     }
+
+    // A peer closes a data channel by resetting its outgoing stream (RFC 8831 section 6.7). Accept those requests.
+    MEMSET(&streamReset, 0, SIZEOF(streamReset));
+    streamReset.assoc_id = SCTP_FUTURE_ASSOC;
+    streamReset.assoc_value = SCTP_ENABLE_RESET_STREAM_REQ;
+    CHK(usrsctp_setsockopt(socket, IPPROTO_SCTP, SCTP_ENABLE_STREAM_RESET, &streamReset, SIZEOF(streamReset)) == 0, STATUS_SCTP_SESSION_SETUP_FAILED);
 
     struct sctp_initmsg initmsg;
     MEMSET(&initmsg, 0, SIZEOF(struct sctp_initmsg));
@@ -425,6 +432,13 @@ STATUS putSctpPacket(PSctpSession pSctpSession, PBYTE buf, UINT32 bufLen)
 
     usrsctp_conninput(pSctpSession, buf, bufLen, 0);
 
+    // Reset our side of the streams the peer reset in that packet. Outside usrsctp_conninput, as usrsctp is not
+    // re-entered from its own callback.
+    if (pSctpSession->hasPendingStreamResets) {
+        CHK_STATUS(sctpSessionResetPendingStreams(pSctpSession));
+    }
+
+CleanUp:
     LEAVES();
     return retStatus;
 }
@@ -542,10 +556,15 @@ INT32 onSctpInboundPacket(struct socket* sock, union sctp_sockstore addr, PVOID 
 {
     UNUSED_PARAM(sock);
     UNUSED_PARAM(addr);
-    UNUSED_PARAM(flags);
     STATUS retStatus = STATUS_SUCCESS;
     PSctpSession pSctpSession = (PSctpSession) ulp_info;
     BOOL isBinary = FALSE;
+
+    // A notification carries no PPID
+    if ((flags & MSG_NOTIFICATION) != 0) {
+        sctpSessionHandleNotification(pSctpSession, (union sctp_notification*) data, length);
+        CHK(FALSE, retStatus);
+    }
 
     rcv.rcv_ppid = ntohl(rcv.rcv_ppid);
     switch (rcv.rcv_ppid) {
@@ -579,4 +598,88 @@ CleanUp:
         return -1;
     }
     return 1;
+}
+
+VOID sctpSessionHandleNotification(PSctpSession pSctpSession, union sctp_notification* pNotification, ULONG length)
+{
+    struct sctp_stream_reset_event* pEvent;
+    UINT32 i, count;
+    UINT16 streamId;
+    SctpSessionDataChannelCloseFunc closeFunc = pSctpSession->sctpSessionCallbacks.dataChannelCloseFunc;
+
+    if (length < SIZEOF(struct sctp_stream_reset_event) || pNotification->sn_header.sn_type != SCTP_STREAM_RESET_EVENT) {
+        return;
+    }
+    pEvent = &pNotification->sn_strreset_event;
+    // Only the peer's reset of its outgoing streams closes channels. Our own reset completing is no event here.
+    if ((pEvent->strreset_flags & SCTP_STREAM_RESET_INCOMING_SSN) == 0 ||
+        (pEvent->strreset_flags & (SCTP_STREAM_RESET_DENIED | SCTP_STREAM_RESET_FAILED)) != 0 || closeFunc == NULL ||
+        pEvent->strreset_length < SIZEOF(struct sctp_stream_reset_event)) {
+        return;
+    }
+    count = (UINT32) ((MIN(pEvent->strreset_length, length) - SIZEOF(struct sctp_stream_reset_event)) / SIZEOF(UINT16));
+    for (i = 0; i < count; i++) {
+        streamId = pEvent->strreset_stream_list[i];
+        // Reply with our reset only for an open channel. A stream we already reset ends the exchange.
+        if (streamId < SCTP_MAX_STREAMS && closeFunc(pSctpSession->sctpSessionCallbacks.customData, streamId)) {
+            pSctpSession->pendingStreamResets[streamId / 8] |= (BYTE) (1 << (streamId % 8));
+            pSctpSession->hasPendingStreamResets = TRUE;
+        }
+    }
+}
+
+STATUS sctpSessionResetPendingStreams(PSctpSession pSctpSession)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    PUINT16 pStreamIds = NULL;
+    UINT32 i, count = 0;
+
+    CHK(NULL != (pStreamIds = (PUINT16) MEMALLOC(SCTP_MAX_STREAMS * SIZEOF(UINT16))), STATUS_NOT_ENOUGH_MEMORY);
+    for (i = 0; i < SCTP_MAX_STREAMS; i++) {
+        if ((pSctpSession->pendingStreamResets[i / 8] & (1 << (i % 8))) != 0) {
+            pStreamIds[count++] = (UINT16) i;
+        }
+    }
+    // One reset request may be outstanding at a time. On failure keep the streams and retry on the next packet.
+    if (count > 0 && STATUS_FAILED(sctpSessionResetStreams(pSctpSession, pStreamIds, count))) {
+        DLOGW("Retrying the reset of %" PRIu32 " outgoing SCTP streams on the next packet", count);
+        CHK(FALSE, retStatus);
+    }
+    MEMSET(pSctpSession->pendingStreamResets, 0, SIZEOF(pSctpSession->pendingStreamResets));
+    pSctpSession->hasPendingStreamResets = FALSE;
+
+CleanUp:
+    SAFE_MEMFREE(pStreamIds);
+    LEAVES();
+    return retStatus;
+}
+
+STATUS sctpSessionResetStreams(PSctpSession pSctpSession, PUINT16 pStreamIds, UINT32 count)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    struct sctp_reset_streams* pReset = NULL;
+    UINT32 size;
+    INT32 errorNum;
+
+    CHK(pSctpSession != NULL && pStreamIds != NULL, STATUS_NULL_ARG);
+    // Zero streams in a reset request means all streams
+    CHK(count > 0 && count <= SCTP_MAX_STREAMS, STATUS_INVALID_ARG);
+
+    size = SIZEOF(struct sctp_reset_streams) + count * SIZEOF(UINT16);
+    CHK(NULL != (pReset = (struct sctp_reset_streams*) MEMCALLOC(1, size)), STATUS_NOT_ENOUGH_MEMORY);
+    pReset->srs_flags = SCTP_STREAM_RESET_OUTGOING;
+    pReset->srs_number_streams = (UINT16) count;
+    MEMCPY(pReset->srs_stream_list, pStreamIds, count * SIZEOF(UINT16));
+    if (usrsctp_setsockopt(pSctpSession->socket, IPPROTO_SCTP, SCTP_RESET_STREAMS, pReset, (socklen_t) size) != 0) {
+        errorNum = errno;
+        DLOGW("Resetting %" PRIu32 " outgoing SCTP streams failed with errno %d", count, errorNum);
+        CHK(FALSE, STATUS_SCTP_STREAM_RESET_FAILED);
+    }
+
+CleanUp:
+    SAFE_MEMFREE(pReset);
+    LEAVES();
+    return retStatus;
 }

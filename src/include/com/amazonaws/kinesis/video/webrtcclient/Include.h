@@ -552,6 +552,7 @@ extern "C" {
 #define STATUS_SCTP_SENDV_FAILED               STATUS_SCTP_BASE + 0x00000003
 #define STATUS_SCTP_STREAM_ID_IN_USE           STATUS_SCTP_BASE + 0x00000004
 #define STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE STATUS_SCTP_BASE + 0x00000005
+#define STATUS_SCTP_STREAM_RESET_FAILED        STATUS_SCTP_BASE + 0x00000006
 /*!@} */
 
 /////////////////////////////////////////////////////

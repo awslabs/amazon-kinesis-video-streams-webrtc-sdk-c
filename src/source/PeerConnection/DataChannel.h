@@ -12,7 +12,7 @@ extern "C" {
 
 #define DATA_CHANNEL_PROTOCOL_STR (PCHAR) "SCTP"
 
-typedef struct {
+typedef struct __KvsDataChannel {
     RtcDataChannel dataChannel;
 
     PRtcPeerConnection pRtcPeerConnection;
@@ -28,6 +28,9 @@ typedef struct {
     // In-band channel whose DATA_CHANNEL_OPEN went out and nothing has come back on its stream yet: its messages
     // go ordered, RFC 8832 section 6
     volatile ATOMIC_BOOL awaitingDcepAck;
+    // Closed by the peer: out of pDataChannels, so that its stream id can be reused, and kept until the peer
+    // connection is freed, as the application may still hold it
+    struct __KvsDataChannel* pNextClosed;
 } KvsDataChannel, *PKvsDataChannel;
 
 #ifdef __cplusplus
