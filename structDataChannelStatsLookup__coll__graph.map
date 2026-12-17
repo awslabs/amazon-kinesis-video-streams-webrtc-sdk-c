@@ -1,7 +1,8 @@
 <map id="DataChannelStatsLookup" name="DataChannelStatsLookup">
 <area shape="rect" id="Node000001" title=" " alt="" coords="230,821,404,893"/>
-<area shape="rect" id="Node000002" href="$structKvsDataChannel.html" title=" " alt="" coords="226,586,408,748"/>
+<area shape="rect" id="Node000002" href="$struct____KvsDataChannel.html" title=" " alt="" coords="226,586,408,748"/>
 <area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="319,746,319,805,314,803,315,750"/>
+<area shape="poly" id="edge7_Node000002_Node000002" title=" " alt="" coords="407,644,427,652,434,667,432,677,425,684,422,679,427,674,429,667,423,656,408,650"/>
 <area shape="rect" id="Node000003" href="$struct____RtcDataChannel.html" title="RtcDataChannel represents a bi&#45;directional data channel between two peers." alt="" coords="5,296,135,390"/>
 <area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="65,388,67,430,72,475,83,520,105,561,127,585,153,605,212,636,207,639,150,610,123,589,100,564,78,522,66,476,62,430,65,393"/>
 <area shape="rect" id="Node000004" href="$structRtcPeerConnection.html" title="An RtcPeerConnection instance allows an application to establish peer&#45;to&#45;peer communications with ano..." alt="" coords="159,307,293,379"/>
