@@ -46,8 +46,11 @@ make -j$(nproc)
 | `USE_AWS_LC` | `OFF` | Use AWS-LC as the crypto backend. Replaces the default OpenSSL. |
 | `USE_AWS_LC_FIPS` | `OFF` | Build AWS-LC in FIPS mode. Also turns on `USE_AWS_LC`. |
 | `AWS_LC_GIT_TAG` | *(empty)* | Build a different AWS-LC tag. The default is `v5.15.0`, or `AWS-LC-FIPS-3.1.0` in FIPS mode. |
+| `AWS_LC_ALLOW_UNVERIFIED_DEPENDENCIES` | `OFF` | Warn instead of failing when CMake cannot read which libssl and libcrypto a prebuilt libwebsockets or libsrtp links, for example a static library. |
 
 AWS-LC cannot be combined with `-DUSE_MBEDTLS=ON` or `-DUSE_OPENSSL3=ON`. FIPS mode cannot be combined with `-DADDRESS_SANITIZER=ON` or `-DMEMORY_SANITIZER=ON`.
+
+With `-DBUILD_WEBSOCKETS=OFF` or `-DBUILD_SRTP=OFF`, the prebuilt libwebsockets or libsrtp must be built against the same AWS-LC as the SDK. CMake checks this when you configure.
 
 Use a separate dependency folder for each crypto backend. AWS-LC and OpenSSL install libraries with the same names. FIPS and non-FIPS AWS-LC builds also need separate folders.
 
@@ -159,14 +162,18 @@ The application loaded a different libcrypto at runtime, usually a system OpenSS
 
 The SDK was built with `-DUSE_AWS_LC_FIPS=ON` but loaded a non-FIPS AWS-LC at runtime. `initKvsWebRtc()` and `createSignalingClientSync()` return `STATUS_AWS_LC_FIPS_MODE_MISMATCH`. Check which libcrypto the application loads, as described in the previous section.
 
-### Crash in `Aws::InitAPI` or `s2n_init() failed` when the application also uses the system OpenSSL
+### `is not built against the AWS-LC this build uses` when you configure
 
-AWS-LC exports the same function names as OpenSSL. When an application on Linux also loads a library built against the system OpenSSL, such as the AWS SDK for C++ through libcurl or s2n, the loader can bind that library's OpenSSL calls into AWS-LC. The application then crashes inside `Aws::InitAPI`, or aborts after `s2n_init() failed`.
+A prebuilt libwebsockets or libsrtp links a different libssl or libcrypto than the SDK. Build it from source with `-DBUILD_WEBSOCKETS=ON` or `-DBUILD_SRTP=ON`, or put the `lib/pkgconfig` folder of a copy built against the SDK's AWS-LC on `PKG_CONFIG_PATH`.
 
-A shared, non-FIPS AWS-LC build on Linux versions its symbols (`AWS_LC_1.0`), so each library's calls bind to its own libcrypto. In such a build, this command prints the `AWS_LC_1.0` version:
+### `cannot tell which libssl and libcrypto` when you configure
 
-```bash
-readelf -V open-source/lib/libcrypto.so | grep AWS_LC_
-```
+CMake cannot read which libraries the prebuilt library links, for example a static library. Use one of the fixes in the previous section, or pass `-DAWS_LC_ALLOW_UNVERIFIED_DEPENDENCIES=ON` to continue with a warning.
 
-If it prints nothing, the dependency folder holds an AWS-LC built without symbol versions, for example by an earlier SDK release. Remove the dependency folder and build again.
+### `links no libcrypto` when you configure
+
+The prebuilt libsrtp does not use AWS-LC for SRTP encryption. A non-FIPS build continues with this warning. A FIPS build stops. Build libsrtp from source with `-DBUILD_SRTP=ON`.
+
+### `AWS-LC TLS LIBRARY MISMATCH` in the log
+
+The libwebsockets loaded at runtime uses a different libssl than the SDK. `createSignalingClientSync()` returns `STATUS_AWS_LC_TLS_LIBRARY_MISMATCH`. Check which libwebsockets the application loads, as described in [The two versions in the startup log differ](#the-two-versions-in-the-startup-log-differ).
