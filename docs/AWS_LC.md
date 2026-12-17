@@ -158,3 +158,15 @@ The application loaded a different libcrypto at runtime, usually a system OpenSS
 ### `AWS-LC FIPS MISMATCH` in the startup log
 
 The SDK was built with `-DUSE_AWS_LC_FIPS=ON` but loaded a non-FIPS AWS-LC at runtime. `initKvsWebRtc()` and `createSignalingClientSync()` return `STATUS_AWS_LC_FIPS_MODE_MISMATCH`. Check which libcrypto the application loads, as described in the previous section.
+
+### Crash in `Aws::InitAPI` or `s2n_init() failed` when the application also uses the system OpenSSL
+
+AWS-LC exports the same function names as OpenSSL. When an application on Linux also loads a library built against the system OpenSSL, such as the AWS SDK for C++ through libcurl or s2n, the loader can bind that library's OpenSSL calls into AWS-LC. The application then crashes inside `Aws::InitAPI`, or aborts after `s2n_init() failed`.
+
+A shared, non-FIPS AWS-LC build on Linux versions its symbols (`AWS_LC_1.0`), so each library's calls bind to its own libcrypto. In such a build, this command prints the `AWS_LC_1.0` version:
+
+```bash
+readelf -V open-source/lib/libcrypto.so | grep AWS_LC_
+```
+
+If it prints nothing, the dependency folder holds an AWS-LC built without symbol versions, for example by an earlier SDK release. Remove the dependency folder and build again.

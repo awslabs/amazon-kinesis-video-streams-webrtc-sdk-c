@@ -170,16 +170,17 @@ jobs:
         run: |
           mkdir build
           cd build
-          # ENABLE_AWS_SDK_IN_TESTS=OFF matches every AWS-LC job in ci.yml.
-          # With it ON, the test binary links the AWS C++ SDK, whose CurlHttpClient
-          # uses the system libcurl built against the system OpenSSL. Both that
-          # libcrypto and AWS-LC's then live in one process, and the loader binds
-          # libcurl's CRYPTO_get_ex_new_index into AWS-LC, whose CRYPTO_STATIC_MUTEX
-          # is laid out differently. Aws::InitAPI then dies in pthread_rwlock_wrlock
-          # on a lock AWS-LC never initialised. The default OpenSSL sanitizer jobs
-          # survive the same mixing because both libraries are OpenSSL.
+          # ENABLE_AWS_SDK_IN_TESTS=ON on purpose. The test binary then links the
+          # AWS C++ SDK, whose CurlHttpClient uses the system libcurl built against
+          # the system OpenSSL 3. That libcrypto and AWS-LC live in one process,
+          # and tst/main.cpp calls Aws::InitAPI before any test runs. A shared
+          # Linux AWS-LC build versions its symbols, so each library's calls bind
+          # to its own libcrypto. Without the versions, the loader binds libcurl's
+          # CRYPTO_get_ex_new_index into AWS-LC, and Aws::InitAPI crashes in
+          # pthread_rwlock_wrlock. This job fails if that comes back. The other
+          # AWS-LC jobs keep the AWS C++ SDK off.
           cmake .. -DBUILD_TEST=ON -DUSE_AWS_LC=ON -DADDRESS_SANITIZER=ON \
-            -DENABLE_AWS_SDK_IN_TESTS=OFF -DPARALLEL_BUILD=ON
+            -DENABLE_AWS_SDK_IN_TESTS=ON -DPARALLEL_BUILD=ON
           make -j
 
       - name: Run tests
@@ -234,9 +235,9 @@ jobs:
           ./tst/webrtc_client_test
 
   # Same as undefined-behavior-sanitizer but on the AWS-LC backend. The tests
-  # are built without the AWS C++ SDK for the reason given in
-  # address-sanitizer-aws-lc. CryptoBackendTest in the suite checks that the
-  # loaded libcrypto is AWS-LC.
+  # are built without the AWS C++ SDK. address-sanitizer-aws-lc covers AWS-LC
+  # and the AWS C++ SDK in one process. CryptoBackendTest in the suite checks
+  # that the loaded libcrypto is AWS-LC.
   undefined-behavior-sanitizer-aws-lc:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -357,8 +358,9 @@ jobs:
           ./tst/webrtc_client_test
 
   # Same as thread-sanitizer but on the AWS-LC backend. The tests are built
-  # without the AWS C++ SDK for the reason given in address-sanitizer-aws-lc.
-  # CryptoBackendTest in the suite checks that the loaded libcrypto is AWS-LC.
+  # without the AWS C++ SDK. address-sanitizer-aws-lc covers AWS-LC and the AWS
+  # C++ SDK in one process. CryptoBackendTest in the suite checks that the
+  # loaded libcrypto is AWS-LC.
   thread-sanitizer-aws-lc:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
