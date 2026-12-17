@@ -194,7 +194,7 @@ STATUS signalingClientFetchSync(SIGNALING_CLIENT_HANDLE signalingClientHandle)
     SignalingClientInfoInternal signalingClientInfoInternal;
     KvsRetryStrategy createSignalingClientRetryStrategy = {NULL, NULL, KVS_RETRY_STRATEGY_DISABLED};
     INT32 signalingClientCreationMaxRetryCount;
-    UINT64 signalingClientCreationWaitTime;
+    UINT64 signalingClientCreationWaitTime, wakeTime, now;
     UINT64 startTime = 0;
 
     DLOGI("Signaling Client Fetch Sync");
@@ -239,7 +239,12 @@ STATUS signalingClientFetchSync(SIGNALING_CLIENT_HANDLE signalingClientHandle)
         DLOGV("Attempting to back off for [%lf] milliseconds before creating signaling client again. "
               "Signaling client creation retry count [%u]",
               retStatus, signalingClientCreationWaitTime / 1000.0f, signalingClientCreationMaxRetryCount);
-        THREAD_SLEEP(signalingClientCreationWaitTime);
+        // A free or an abort sets shutdown. Don't sit out the back-off.
+        wakeTime = GETTIME() + signalingClientCreationWaitTime;
+        while (!ATOMIC_LOAD_BOOL(&pSignalingClient->shutdown) && (now = GETTIME()) < wakeTime) {
+            THREAD_SLEEP(MIN(wakeTime - now, 100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND));
+        }
+        CHK(!ATOMIC_LOAD_BOOL(&pSignalingClient->shutdown), STATUS_SIGNALING_FREE_IN_PROGRESS);
         signalingClientCreationMaxRetryCount--;
     }
 
