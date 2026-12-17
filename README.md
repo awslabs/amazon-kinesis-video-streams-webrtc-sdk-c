@@ -233,6 +233,9 @@ These options get propagated to [PIC](https://github.com/awslabs/amazon-kinesis-
 Buffer configuration:
 * `-DKVS_SIGNALING_MESSAGE_LEN` -- Maximum signaling message size in bytes (on-wire, including base64-encoded payload). Range: 10000-40000. Default: 18750. The decoded SDP buffer is automatically derived. See [docs/SDP_LIMITS.md](docs/SDP_LIMITS.md) for details.
 
+Signaling configuration:
+* `-DSIGNALING_SERVICE_WSS_PING_PONG_INTERVAL_IN_SECONDS=N` -- Seconds between pings on the signaling WebSocket. Default: 10. Range: 1-599. The signaling service closes a connection after 10 minutes without traffic.
+
 To clean up the `open-source` and `build` folders from previous build, use `cmake --build . --target clean` from the `build` folder
 
 For windows builds, you will have to include additional flags for libwebsockets CMake. Add the following flags to your cmake command, or edit the CMake file in ./CMake/Dependencies/libwebsockets-CMakeLists.txt with the following:
