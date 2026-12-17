@@ -242,9 +242,9 @@ CleanUp:
  * In an AWS-LC FIPS build, EVP_PKEY_keygen generates the key with the
  * FIPS-approved EC_KEY_generate_key_fips or RSA_generate_key_fips. The FIPS
  * security policy lists EC_KEY_generate_key and RSA_generate_key_ex as not
- * approved. RSA_generate_key_fips rejects RSA keys under 2048 bits. In a
- * non-FIPS build, EVP_PKEY_keygen calls EC_KEY_generate_key or
- * RSA_generate_key_ex.
+ * approved. RSA_generate_key_fips accepts only RSA sizes of 2048 bits or more
+ * that are a multiple of 128. In a non-FIPS build, EVP_PKEY_keygen calls
+ * EC_KEY_generate_key or RSA_generate_key_ex.
  */
 STATUS awsLcGenerateCertificateKey(INT32 certificateBits, BOOL generateRSACertificate, EVP_PKEY** ppPkey)
 {
@@ -261,7 +261,8 @@ STATUS awsLcGenerateCertificateKey(INT32 certificateBits, BOOL generateRSACertif
     } else {
         CHK(EVP_PKEY_CTX_set_ec_paramgen_curve_nid(pKeyCtx, NID_X9_62_prime256v1) == 1, STATUS_CERTIFICATE_GENERATION_FAILED);
     }
-    CHK(EVP_PKEY_keygen(pKeyCtx, &pPkey) == 1, STATUS_CERTIFICATE_GENERATION_FAILED);
+    CHK_ERR(EVP_PKEY_keygen(pKeyCtx, &pPkey) == 1, STATUS_CERTIFICATE_GENERATION_FAILED, "Certificate key generation failed (RSA: %d, bits: %d)",
+            generateRSACertificate, certificateBits);
 
     *ppPkey = pPkey;
     pPkey = NULL;

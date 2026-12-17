@@ -47,24 +47,16 @@ TEST_F(DtlsApiTest, createCertificateAndKey_Signs_With_Sha256)
 #ifdef KVS_USE_AWS_LC_FIPS
 // AWS-LC counts the FIPS-approved operations on the calling thread. The counter is read directly
 // because CALL_SERVICE_AND_CHECK_APPROVED reports every call as approved unless AWSLC_FIPS is
-// defined, and the SDK build does not define it.
-static BOOL generatesApprovedKey(BOOL generateRSACertificate)
+// defined, and the SDK build does not define it. EC_KEY_generate_key leaves the counter unchanged.
+// The next test covers RSA, because the first RSA_generate_key_ex call in a process moves the counter.
+TEST_F(DtlsApiTest, awsLcGenerateCertificateKey_Is_Fips_Approved)
 {
     EVP_PKEY* pKey = NULL;
     uint64_t before = FIPS_service_indicator_before_call();
-    STATUS status = awsLcGenerateCertificateKey(GENERATED_CERTIFICATE_BITS, generateRSACertificate, &pKey);
-    uint64_t after = FIPS_service_indicator_after_call();
 
+    EXPECT_EQ(STATUS_SUCCESS, awsLcGenerateCertificateKey(GENERATED_CERTIFICATE_BITS, FALSE, &pKey));
+    EXPECT_NE(before, FIPS_service_indicator_after_call());
     EVP_PKEY_free(pKey);
-    return status == STATUS_SUCCESS && after != before;
-}
-
-// EC_KEY_generate_key leaves the counter unchanged. RSA_generate_key_ex moves it through its internal
-// RAND_bytes calls, so the next test covers RSA.
-TEST_F(DtlsApiTest, awsLcGenerateCertificateKey_Is_Fips_Approved)
-{
-    EXPECT_TRUE(generatesApprovedKey(FALSE)); // ECDSA P-256
-    EXPECT_TRUE(generatesApprovedKey(TRUE));  // RSA
 }
 
 // RSA_generate_key_fips rejects RSA keys under 2048 bits. RSA_generate_key_ex does not. This shows
