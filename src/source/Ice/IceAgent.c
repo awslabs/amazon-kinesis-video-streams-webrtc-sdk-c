@@ -779,8 +779,14 @@ STATUS iceAgentStartAgent(PIceAgent pIceAgent, PCHAR remoteUsername, PCHAR remot
         STATUS_INVALID_ARG);
 
     MUTEX_LOCK(pIceAgent->lock);
-    // Not currently used since no jumps to CleanUp between lock/unlock.
-    // locked = TRUE;
+    locked = TRUE;
+
+    // A restart running on another thread clears the remote credentials when it ends, and loses a state timer added now.
+    // The caller decides whether to apply these credentials again once that restart returns.
+    CHK_WARN(ATOMIC_LOAD(&pIceAgent->restartState) != ICE_AGENT_RESTART_STATE_RUNNING, STATUS_ICE_RESTART_ALREADY_RUNNING,
+             "Not applying the remote ICE credentials: the ICE restart from %s has been running for %" PRIu64 " ms",
+             iceAgentRestartTriggerToString(pIceAgent->restartTrigger),
+             (GETTIME() - pIceAgent->restartStartTime) / HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
 
     ATOMIC_STORE_BOOL(&pIceAgent->remoteCredentialReceived, TRUE);
     /* role should not change during ice restart. */
@@ -796,8 +802,7 @@ STATUS iceAgentStartAgent(PIceAgent pIceAgent, PCHAR remoteUsername, PCHAR remot
     SNPRINTF(pIceAgent->combinedUserName, ARRAY_SIZE(pIceAgent->combinedUserName), "%s:%s", pIceAgent->remoteUsername, pIceAgent->localUsername);
 
     MUTEX_UNLOCK(pIceAgent->lock);
-    // Not currently used since no jumps to CleanUp between lock/unlock.
-    // locked = FALSE;
+    locked = FALSE;
 
     CHK_STATUS(timerQueueAddTimer(pIceAgent->timerQueueHandle, KVS_ICE_DEFAULT_TIMER_START_DELAY,
                                   pIceAgent->kvsRtcConfiguration.iceConnectionCheckPollingInterval, iceAgentStateTransitionTimerCallback,
@@ -805,7 +810,10 @@ STATUS iceAgentStartAgent(PIceAgent pIceAgent, PCHAR remoteUsername, PCHAR remot
 
 CleanUp:
 
-    CHK_LOG_ERR(retStatus);
+    // Already logged at WARN above
+    if (retStatus != STATUS_ICE_RESTART_ALREADY_RUNNING) {
+        CHK_LOG_ERR(retStatus);
+    }
 
     if (locked) {
         MUTEX_UNLOCK(pIceAgent->lock);
@@ -1063,6 +1071,21 @@ CleanUp:
     return retStatus;
 }
 
+UINT64 iceAgentGetRestartAgeMs(PIceAgent pIceAgent)
+{
+    UINT64 ageMs = 0;
+
+    if (pIceAgent != NULL) {
+        MUTEX_LOCK(pIceAgent->lock);
+        if (pIceAgent->restartStartTime != INVALID_TIMESTAMP_VALUE) {
+            ageMs = (GETTIME() - pIceAgent->restartStartTime) / HUNDREDS_OF_NANOS_IN_A_MILLISECOND;
+        }
+        MUTEX_UNLOCK(pIceAgent->lock);
+    }
+
+    return ageMs;
+}
+
 PCHAR iceAgentRestartTriggerToString(ICE_AGENT_RESTART_TRIGGER trigger)
 {
     switch (trigger) {
@@ -1171,12 +1194,17 @@ STATUS iceAgentRestart(PIceAgent pIceAgent, PCHAR localIceUfrag, PCHAR localIceP
         pCurNode = pNextNode;
     }
     CHK_STATUS(doubleListClear(pIceAgent->iceCandidatePairs, FALSE));
+    // The triggered checks point to the pairs freed above
+    CHK_STATUS(stackQueueClear(pIceAgent->triggeredCheckQueue, FALSE));
 
     MUTEX_UNLOCK(pIceAgent->lock);
     locked = FALSE;
 
     /* Time given for turn to free its allocation */
     THREAD_SLEEP(HUNDREDS_OF_NANOS_IN_A_SECOND);
+
+    // A remote description applied on another thread during the sleep can start the state timer again
+    CHK_STATUS(timerQueueCancelTimersWithCustomData(pIceAgent->timerQueueHandle, (UINT64) pIceAgent));
 
     /* At this point there should be no thread accessing anything in iceAgent other than
      * pIceAgent->pDataSendingIceCandidatePair and its ice candidates. Therefore safe to proceed freeing resources */
@@ -1196,8 +1224,6 @@ STATUS iceAgentRestart(PIceAgent pIceAgent, PCHAR localIceUfrag, PCHAR localIceP
     /* Do not free remoteCandidates because new remote candidates could be added before or while restart happens.
      * There is no way to tell which session a remote candidate belongs to. Old ones will eventually fail the
      * connectivity test so it's ok. */
-
-    CHK_STATUS(stackQueueClear(pIceAgent->triggeredCheckQueue, FALSE));
 
     ATOMIC_STORE_BOOL(&pIceAgent->remoteCredentialReceived, FALSE);
     ATOMIC_STORE_BOOL(&pIceAgent->agentStartGathering, FALSE);

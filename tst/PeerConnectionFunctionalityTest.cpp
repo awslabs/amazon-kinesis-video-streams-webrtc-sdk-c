@@ -1540,6 +1540,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartBeforeAnyPairThenConnect)
     PRtcPeerConnection offerPc = NULL, answerPc = NULL;
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    answererChecksFirst = TRUE;
 
     ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &offerPc));
     ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &answerPc));
@@ -1560,6 +1561,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartAfterFailedThenConnect)
     PRtcPeerConnection offerPc = NULL, answerPc = NULL;
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    answererChecksFirst = TRUE;
     configuration.kvsRtcConfiguration.iceConnectionCheckTimeout = TEST_ICE_CONNECTION_CHECK_TIMEOUT_SECONDS * HUNDREDS_OF_NANOS_IN_A_SECOND;
     connectTimeoutSeconds = TEST_CONNECT_AFTER_FAILED_TIMEOUT_SECONDS;
 
@@ -1582,6 +1584,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartAgainAfterRestartBeforeAnyPair
     PKvsPeerConnection pOffer;
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    answererChecksFirst = TRUE;
 
     ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &offerPc));
     ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &answerPc));
@@ -1614,6 +1617,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartAgainBeforeRestartConnects)
     PKvsPeerConnection pOffer, pAnswer;
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    answererChecksFirst = TRUE;
 
     ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &offerPc));
     ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &answerPc));
@@ -1660,6 +1664,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartAgainAfterRestartedSessionFail
     PKvsPeerConnection pOffer, pAnswer;
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    answererChecksFirst = TRUE;
     configuration.kvsRtcConfiguration.iceConnectionCheckTimeout = TEST_ICE_CONNECTION_CHECK_TIMEOUT_SECONDS * HUNDREDS_OF_NANOS_IN_A_SECOND;
     connectTimeoutSeconds = TEST_CONNECT_AFTER_FAILED_TIMEOUT_SECONDS;
 
@@ -1708,6 +1713,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartWhileRestartRunning)
     CHAR offerRemoteIceUfrag[MAX_ICE_UFRAG_LEN + 1];
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    answererChecksFirst = TRUE;
     ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &offerPc));
     ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &answerPc));
     pOffer = (PKvsPeerConnection) offerPc;
@@ -1785,6 +1791,100 @@ TEST_F(PeerConnectionFunctionalityTest, iceConnectedWhileRestartRunning)
     EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&answerPc));
 }
 
+// An answer applied while iceAgentRestart() runs on another thread fails with STATUS_ICE_RESTART_ALREADY_RUNNING and starts no
+// state timer. That restart clears the remote credentials when it ends, and would lose the timer.
+TEST_F(PeerConnectionFunctionalityTest, iceAnswerWhileRestartRunning)
+{
+    RtcConfiguration configuration;
+    RtcSessionDescriptionInit offer, answer;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PIceAgent pOfferIceAgent;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &offerPc));
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &answerPc));
+    pOfferIceAgent = ((PKvsPeerConnection) offerPc)->pIceAgent;
+
+    MEMSET(&offer, 0x00, SIZEOF(offer));
+    MEMSET(&answer, 0x00, SIZEOF(answer));
+    EXPECT_EQ(STATUS_SUCCESS, createOffer(offerPc, &offer));
+    EXPECT_EQ(STATUS_SUCCESS, setLocalDescription(offerPc, &offer));
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(answerPc, &offer));
+    EXPECT_EQ(STATUS_SUCCESS, createAnswer(answerPc, &answer));
+    EXPECT_EQ(STATUS_SUCCESS, setLocalDescription(answerPc, &answer));
+
+    setRunningRestart(offerPc, ICE_AGENT_RESTART_TRIGGER_RESTART_ICE);
+    EXPECT_EQ(STATUS_ICE_RESTART_ALREADY_RUNNING, setRemoteDescription(offerPc, &answer));
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pOfferIceAgent->remoteCredentialReceived));
+    EXPECT_EQ(MAX_UINT32, pOfferIceAgent->iceAgentStateTimerTask);
+
+    // Once that restart returns, applying the same answer again starts the ICE agent
+    ATOMIC_STORE(&pOfferIceAgent->restartState, ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED);
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(offerPc, &answer));
+    EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pOfferIceAgent->remoteCredentialReceived));
+    EXPECT_NE(MAX_UINT32, pOfferIceAgent->iceAgentStateTimerTask);
+
+    EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(offerPc));
+    EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(answerPc));
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&offerPc));
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&answerPc));
+}
+
+// An answer to an offer created before restartIce() fails with STATUS_ICE_RESTART_STALE_ANSWER and changes nothing. The
+// answer to the next offer connects, without another restart on the offerer. A refused restartIce() keeps answers valid.
+TEST_F(PeerConnectionFunctionalityTest, iceRestartRefusesAnswerToEarlierOffer)
+{
+    RtcConfiguration configuration;
+    RtcSessionDescriptionInit offer, answer;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PKvsPeerConnection pOffer;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    answererChecksFirst = TRUE;
+
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &offerPc));
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &answerPc));
+    pOffer = (PKvsPeerConnection) offerPc;
+
+    EXPECT_EQ(TRUE, connectTwoPeers(offerPc, answerPc));
+
+    // A restart that does not run keeps the answer to the current offer valid
+    setRunningRestart(offerPc, ICE_AGENT_RESTART_TRIGGER_REMOTE_DESCRIPTION);
+    EXPECT_EQ(STATUS_ICE_RESTART_ALREADY_RUNNING, restartIce(offerPc));
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pOffer->awaitingOfferAfterIceRestart));
+    ATOMIC_STORE(&pOffer->pIceAgent->restartState, ICE_AGENT_RESTART_STATE_NONE);
+
+    // The offerer restarts and sends a re-offer. The answerer answers it, and the answer is held back.
+    EXPECT_EQ(STATUS_SUCCESS, restartIce(offerPc));
+    MEMSET(&offer, 0x00, SIZEOF(offer));
+    MEMSET(&answer, 0x00, SIZEOF(answer));
+    EXPECT_EQ(STATUS_SUCCESS, createOffer(offerPc, &offer));
+    EXPECT_EQ(STATUS_SUCCESS, setLocalDescription(offerPc, &offer));
+    EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(answerPc, &offer));
+    EXPECT_EQ(STATUS_SUCCESS, createAnswer(answerPc, &answer));
+    EXPECT_EQ(STATUS_SUCCESS, setLocalDescription(answerPc, &answer));
+
+    // The offerer restarts again before that answer arrives, so the answer is to an offer from before the restart
+    EXPECT_EQ(STATUS_SUCCESS, restartIce(offerPc));
+    EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pOffer->awaitingOfferAfterIceRestart));
+    EXPECT_EQ(STATUS_ICE_RESTART_STALE_ANSWER, setRemoteDescription(offerPc, &answer));
+    EXPECT_STREQ("", pOffer->remoteIceUfrag);
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pOffer->pIceAgent->remoteCredentialReceived));
+    EXPECT_EQ(MAX_UINT32, pOffer->pIceAgent->iceAgentStateTimerTask);
+
+    // The next offer and its answer connect, and the offerer did not restart on the answer
+    MEMSET(&stateChangeCount, 0x00, SIZEOF(stateChangeCount));
+    EXPECT_EQ(TRUE, connectTwoPeers(offerPc, answerPc));
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pOffer->awaitingOfferAfterIceRestart));
+    EXPECT_EQ(ICE_AGENT_RESTART_TRIGGER_RESTART_ICE, pOffer->pIceAgent->restartTrigger);
+    EXPECT_EQ(ICE_AGENT_RESTART_STATE_NONE, getRestartState(offerPc));
+
+    EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(offerPc));
+    EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(answerPc));
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&offerPc));
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&answerPc));
+}
+
 // The application restarts ICE from onConnectionStateChange(FAILED), which runs on the ICE timer thread while the
 // ICE agent steps its state machine. The restarted ICE agent must wait in NEW for the new remote credentials.
 TEST_F(PeerConnectionFunctionalityTest, iceRestartFromFailedCallbackThenConnect)
@@ -1800,6 +1900,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartFromFailedCallbackThenConnect)
     UINT32 i;
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    answererChecksFirst = TRUE;
     configuration.kvsRtcConfiguration.iceConnectionCheckTimeout = TEST_ICE_CONNECTION_CHECK_TIMEOUT_SECONDS * HUNDREDS_OF_NANOS_IN_A_SECOND;
     connectTimeoutSeconds = TEST_CONNECT_AFTER_FAILED_TIMEOUT_SECONDS;
 
@@ -1853,6 +1954,7 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartFromDisconnectedCallbackThenCo
     UINT32 i;
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    answererChecksFirst = TRUE;
     ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &offerPc));
     ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &answerPc));
     pOfferIceAgent = ((PKvsPeerConnection) offerPc)->pIceAgent;

@@ -1644,6 +1644,12 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
 
     CHK(pPeerConnection != NULL && pSessionDescriptionInit != NULL, STATUS_NULL_ARG);
 
+    // An answer received after restartIce() and before the next offer answers an offer from before the restart
+    CHK_WARN(!pKvsPeerConnection->isOffer || !ATOMIC_LOAD_BOOL(&pKvsPeerConnection->awaitingOfferAfterIceRestart), STATUS_ICE_RESTART_STALE_ANSWER,
+             "Not applying the answer: it answers an offer created before restartIce(), and the last ICE restart began %" PRIu64
+             " ms ago. Apply the answer to the next offer",
+             iceAgentGetRestartAgeMs(pKvsPeerConnection->pIceAgent));
+
     /* The DTLS role is fixed for the lifetime of the connection (RFC 8842): once the handshake
      * has completed, a re-negotiation setRemoteDescription must not rewrite dtlsIsServer — the
      * DTLS/ICE threads read it concurrently, and flipping the role mid-session would be wrong. */
@@ -1848,8 +1854,8 @@ CleanUp:
     if (pKvsPeerConnection != NULL && pKvsPeerConnection->isOffer) {
         SAFE_MEMFREE(pKvsPeerConnection->pRemoteSessionDescription);
     }
-    // Already logged at WARN in iceAgentRestart()
-    if (retStatus != STATUS_ICE_RESTART_ALREADY_RUNNING) {
+    // Already logged at WARN above, or in iceAgentRestart() or iceAgentStartAgent()
+    if (retStatus != STATUS_ICE_RESTART_ALREADY_RUNNING && retStatus != STATUS_ICE_RESTART_STALE_ANSWER) {
         CHK_LOG_ERR(retStatus);
     }
 
@@ -1887,6 +1893,8 @@ STATUS createOffer(PRtcPeerConnection pPeerConnection, PRtcSessionDescriptionIni
     CHK_STATUS(serializeSessionDescription(pSessionDescription, NULL, &serializeLen));
     CHK(serializeLen <= MAX_SESSION_DESCRIPTION_INIT_SDP_LEN, STATUS_NOT_ENOUGH_MEMORY);
     CHK_STATUS(serializeSessionDescription(pSessionDescription, pSessionDescriptionInit->sdp, &serializeLen));
+    // This offer carries the ICE credentials of the last restart, so its answer is not stale
+    ATOMIC_STORE_BOOL(&pKvsPeerConnection->awaitingOfferAfterIceRestart, FALSE);
     // If embedded SDK acts as the viewer
     if (NULL != GETENV(DEBUG_LOG_SDP)) {
         DLOGD("LOCAL_SDP:%s", pSessionDescriptionInit->sdp);
@@ -2120,20 +2128,32 @@ STATUS restartIce(PRtcPeerConnection pPeerConnection)
     STATUS retStatus = STATUS_SUCCESS;
     PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pPeerConnection;
     CHAR localIceUfrag[LOCAL_ICE_UFRAG_LEN + 1] = {0}, localIcePwd[LOCAL_ICE_PWD_LEN + 1] = {0};
+    BOOL awaitingOfferSet = FALSE, previousAwaitingOffer = FALSE;
 
     CHK(pKvsPeerConnection != NULL, STATUS_NULL_ARG);
+
+    // Set before the restart, so an answer applied while it runs is refused as stale too
+    previousAwaitingOffer = ATOMIC_EXCHANGE_BOOL(&pKvsPeerConnection->awaitingOfferAfterIceRestart, TRUE);
+    awaitingOfferSet = TRUE;
 
     /* generate new local uFrag and uPwd. The peer connection takes them, and clears out the remote uFrag and uPwd,
      * only once the ICE agent restarted with them. */
     CHK_STATUS(generateJSONSafeString(localIceUfrag, LOCAL_ICE_UFRAG_LEN));
     CHK_STATUS(generateJSONSafeString(localIcePwd, LOCAL_ICE_PWD_LEN));
     CHK_STATUS(iceAgentRestart(pKvsPeerConnection->pIceAgent, localIceUfrag, localIcePwd, ICE_AGENT_RESTART_TRIGGER_RESTART_ICE));
+    // An offer created while the restart ran carries the earlier credentials, so its answer is stale too
+    ATOMIC_STORE_BOOL(&pKvsPeerConnection->awaitingOfferAfterIceRestart, TRUE);
     MEMCPY(pKvsPeerConnection->localIceUfrag, localIceUfrag, SIZEOF(localIceUfrag));
     MEMCPY(pKvsPeerConnection->localIcePwd, localIcePwd, SIZEOF(localIcePwd));
     pKvsPeerConnection->remoteIceUfrag[0] = '\0';
     pKvsPeerConnection->remoteIcePwd[0] = '\0';
 
 CleanUp:
+    // The restart was refused or failed, so keep the earlier value
+    if (STATUS_FAILED(retStatus) && awaitingOfferSet) {
+        ATOMIC_STORE_BOOL(&pKvsPeerConnection->awaitingOfferAfterIceRestart, previousAwaitingOffer);
+    }
+
     // Already logged at WARN in iceAgentRestart()
     if (retStatus != STATUS_ICE_RESTART_ALREADY_RUNNING) {
         CHK_LOG_ERR(retStatus);

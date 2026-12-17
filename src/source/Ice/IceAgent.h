@@ -212,10 +212,10 @@ typedef struct {
 // iceAgentRestart() returned, and no session has reached CONNECTED since
 #define ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED 2
 
-// What called iceAgentRestart()
+// What called iceAgentRestart(). Starts at 1, so an agent that never restarted has no trigger.
 typedef enum {
     // The application called restartIce()
-    ICE_AGENT_RESTART_TRIGGER_RESTART_ICE,
+    ICE_AGENT_RESTART_TRIGGER_RESTART_ICE = 1,
     // setRemoteDescription() received new remote ICE credentials
     ICE_AGENT_RESTART_TRIGGER_REMOTE_DESCRIPTION,
 } ICE_AGENT_RESTART_TRIGGER;
@@ -358,7 +358,8 @@ STATUS iceAgentAddRemoteCandidate(PIceAgent, PCHAR);
  * @param - PCHAR - IN - remote password
  * @param - BOOL - IN - is controlling agent
  *
- * @return - STATUS - status of execution
+ * @return - STATUS - status of execution. STATUS_ICE_RESTART_ALREADY_RUNNING if iceAgentRestart() is running on another
+ * thread. The remote credentials are then not applied.
  */
 STATUS iceAgentStartAgent(PIceAgent, PCHAR, PCHAR, BOOL);
 
@@ -461,6 +462,13 @@ STATUS iceAgentRestart(PIceAgent, PCHAR, PCHAR, ICE_AGENT_RESTART_TRIGGER);
  * @return - PCHAR - a name for the logs
  */
 PCHAR iceAgentRestartTriggerToString(ICE_AGENT_RESTART_TRIGGER);
+
+/**
+ * @param - PIceAgent - IN - IceAgent object
+ *
+ * @return - UINT64 - how long ago the last ICE restart began, in milliseconds. 0 if the agent never restarted.
+ */
+UINT64 iceAgentGetRestartAgeMs(PIceAgent);
 
 STATUS iceAgentReportNewLocalCandidate(PIceAgent, PIceCandidate);
 STATUS iceAgentValidateKvsRtcConfig(PKvsRtcConfiguration);
