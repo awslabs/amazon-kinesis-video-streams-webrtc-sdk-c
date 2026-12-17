@@ -2275,6 +2275,29 @@ PUBLIC_API STATUS closePeerConnection(PRtcPeerConnection);
 PUBLIC_API STATUS peerConnectionUpdateIceServers(PRtcPeerConnection, PRtcIceServer, UINT32);
 
 /**
+ * @brief Set the ICE servers (STUN and TURN) that the next candidate gathering uses, in place of the current ones
+ *
+ * As RTCPeerConnection.setConfiguration() does for iceServers, the servers take effect when candidate gathering next
+ * starts: the first gathering if it hasn't started yet, otherwise the gathering of the next ICE restart (restartIce(),
+ * or setRemoteDescription() with new remote ICE credentials). Candidates and TURN allocations gathered before that are
+ * not changed.
+ *
+ * Use it, for example, to give an ICE restart TURN servers with fresh credentials. TURN credentials expire, and
+ * peerConnectionUpdateIceServers() adds servers to the current ones rather than replacing them, so a restart would
+ * otherwise also gather on the expired ones.
+ *
+ * A later call replaces the servers of an earlier one that hasn't taken effect yet. Servers that fail to parse are skipped
+ * and logged. Allowed whether or not KvsRtcConfiguration.iceServersFinal is set.
+ *
+ * @param[in] PRtcPeerConnection Initialized RtcPeerConnection
+ * @param[in] PRtcIceServer ICE servers to use. Can be NULL when the count is 0, which gathers with no ICE servers
+ * @param[in] UINT32 Number of entries, at most MAX_ICE_SERVERS_COUNT
+ *
+ * @return STATUS code of the execution. STATUS_SUCCESS on success
+ */
+PUBLIC_API STATUS peerConnectionSetIceServers(PRtcPeerConnection, PRtcIceServer, UINT32);
+
+/**
  * @brief Create a new RtcRtpTransceiver and add it to the set of transceivers.
  *
  * Reference https://www.w3.org/TR/webrtc/#dom-rtcpeerconnection-addtransceiver
