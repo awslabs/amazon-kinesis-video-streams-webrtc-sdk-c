@@ -94,6 +94,16 @@ STATUS setPayloadTypesForOffer(PHashTable);
 STATUS getRtxCodecKeyForCodec(RTC_CODEC, PUINT64);
 STATUS setTransceiverPayloadTypes(PHashTable, PHashTable, PDoubleList);
 STATUS populateSessionDescription(PKvsPeerConnection, PSessionDescription, PSessionDescription);
+
+/**
+ * Sets the mid and m-line index trickled candidates carry: those of the first m-line of the description that this build
+ * accepts. Without SCTP, an offered data channel is rejected, so a data-channel-first offer moves them off mid "0".
+ * With SCTP, or a NULL description, mid "0" and index 0.
+ *
+ * @param - PKvsPeerConnection - IN - the peer connection
+ * @param - PSessionDescription - IN - the remote offer or the local answer, or NULL when offering
+ */
+VOID setLocalCandidateMid(PKvsPeerConnection, PSessionDescription);
 RTC_RTP_TRANSCEIVER_DIRECTION intersectTransceiverDirection(RTC_RTP_TRANSCEIVER_DIRECTION, RTC_RTP_TRANSCEIVER_DIRECTION);
 RTC_RTP_TRANSCEIVER_DIRECTION parseTransceiverDirection(PCHAR, RTC_RTP_TRANSCEIVER_DIRECTION*);
 STATUS writeTransceiverDirection(PCHAR, UINT32, RTC_RTP_TRANSCEIVER_DIRECTION);
