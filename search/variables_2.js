@@ -25,7 +25,7 @@ var searchData=
   ['channelendpointhttps_22',['channelEndpointHttps',['../structSignalingClient.html#a94fb37538edef1cfd193725c15d9a5db',1,'SignalingClient']]],
   ['channelendpointwebrtc_23',['channelEndpointWebrtc',['../structSignalingClient.html#a473988fdceabfc1dc126d86064802d97',1,'SignalingClient']]],
   ['channelendpointwss_24',['channelEndpointWss',['../structSignalingClient.html#a73cfaa96e6f7c1212bd244fdcbc4e6c7',1,'SignalingClient']]],
-  ['channelid_25',['channelId',['../struct____KvsDataChannel.html#a467d80503fd72e52eff5de45daf35d2d',1,'__KvsDataChannel']]],
+  ['channelid_25',['channelId',['../structKvsDataChannel.html#a54df71e5b31b7bcfea45a89de8e8c8e1',1,'KvsDataChannel']]],
   ['channelname_26',['channelName',['../group__StatusCodes.html#gaa6175559ab09bc0e4e3e63dad4326bbc',1,'SignalingChannelDescription::channelName'],['../structSignalingFileCacheEntry.html#a74c12a81a3e259d7ee62ff437ad8e94c',1,'SignalingFileCacheEntry::channelName']]],
   ['channelnumber_27',['channelNumber',['../structTurnPeer.html#a574ea4f42d089c94912c1a411cce9ed5',1,'TurnPeer::channelNumber'],['../structStunAttributeChannelNumber.html#ae4cb09cee5a5304e09b1aa9f63c5d634',1,'StunAttributeChannelNumber::channelNumber']]],
   ['channelroletype_28',['channelRoleType',['../group__StatusCodes.html#gacc498395a65985dca82ce2e49a2c6e73',1,'ChannelInfo']]],

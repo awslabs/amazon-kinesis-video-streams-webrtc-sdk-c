@@ -55,7 +55,7 @@ var searchData=
   ['averagertcpinterval_52',['averageRtcpInterval',['../structRtcOutboundRtpStreamStats.html#a314c0adc68d070905a9ace7d7c63422f',1,'RtcOutboundRtpStreamStats::averageRtcpInterval'],['../structRtcInboundRtpStreamStats.html#afe4c12d16c035ad3e5f3aea44874780f',1,'RtcInboundRtpStreamStats::averageRtcpInterval']]],
   ['await_53',['await',['../structThreadTracker.html#a8ffbec95013f948763acdf71e342931f',1,'ThreadTracker']]],
   ['awaitforthreadtermination_54',['awaitForThreadTermination',['../Signaling_8c.html#a653edfffd5d129d08f5971d91f16fc5e',1,'awaitForThreadTermination(PThreadTracker pThreadTracker, UINT64 timeout):&#160;Signaling.c'],['../Signaling_8h.html#a817fc607d9d5a4ecfad60cb0e4c73185',1,'awaitForThreadTermination(PThreadTracker, UINT64):&#160;Signaling.c']]],
-  ['awaitingdcepack_55',['awaitingDcepAck',['../struct____KvsDataChannel.html#a368fc53169281d87a7a9034f38f001ad',1,'__KvsDataChannel']]],
+  ['awaitingdcepack_55',['awaitingDcepAck',['../structKvsDataChannel.html#ab849e040b10c6c4804e65c3a6a4cd641',1,'KvsDataChannel']]],
   ['aws_5faccount_5fid_5flength_56',['AWS_ACCOUNT_ID_LENGTH',['../ChannelInfo_8c.html#a40af1f927e75758b31f06d8ff77ee58f',1,'ChannelInfo.c']]],
   ['aws_5fkvs_5farn_5fcode_5flength_57',['AWS_KVS_ARN_CODE_LENGTH',['../ChannelInfo_8c.html#ad6f47732083d8e0f3c785fee249ac181',1,'ChannelInfo.c']]],
   ['aws_5fsig_5fv4_5fheader_5fhost_58',['AWS_SIG_V4_HEADER_HOST',['../LwsApiCalls_8h.html#adf01bc0b645c345c66976fa48f390aea',1,'LwsApiCalls.h']]],

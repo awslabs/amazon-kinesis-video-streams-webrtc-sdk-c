@@ -261,7 +261,6 @@ Functions</h2></td></tr>
 <tr class="memitem:aff02e7ec6c65997d8edfd7cd7d958e85" id="r_aff02e7ec6c65997d8edfd7cd7d958e85"><td class="memItemLeft" align="right" valign="top">VOID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aff02e7ec6c65997d8edfd7cd7d958e85">onSctpSessionDataChannelMessage</a> (UINT64, UINT32, BOOL, PBYTE, UINT32)</td></tr>
 <tr class="memitem:aa34eadac7af9320a1336c5b7610ef1a7" id="r_aa34eadac7af9320a1336c5b7610ef1a7"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa34eadac7af9320a1336c5b7610ef1a7">onSctpSessionDataChannelOpen</a> (UINT64, UINT32, PBYTE, UINT32, <a class="el" href="group__PublicStructures.html#gab970e0095d779c18c106620eac5fbbc6">PRtcDataChannelInit</a>)</td></tr>
 <tr class="memitem:a897a85bffab77e5c0cfefaab652e29c1" id="r_a897a85bffab77e5c0cfefaab652e29c1"><td class="memItemLeft" align="right" valign="top">VOID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a897a85bffab77e5c0cfefaab652e29c1">onSctpSessionDataChannelAck</a> (UINT64, UINT32)</td></tr>
-<tr class="memitem:a0e32920d5c959e3612c28468ddb81588" id="r_a0e32920d5c959e3612c28468ddb81588"><td class="memItemLeft" align="right" valign="top">BOOL&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0e32920d5c959e3612c28468ddb81588">onSctpSessionDataChannelClose</a> (UINT64, UINT32)</td></tr>
 <tr class="memitem:aa5448d76d0c513e03f33a1aca0375101" id="r_aa5448d76d0c513e03f33a1aca0375101"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa5448d76d0c513e03f33a1aca0375101">sendPacketToRtpReceiver</a> (<a class="el" href="#a545e0bebf606e9070020c98b3f9c2864">PKvsPeerConnection</a>, PBYTE, UINT32)</td></tr>
 <tr class="memitem:a9fa2bc034a32d19488f1b433a2348756" id="r_a9fa2bc034a32d19488f1b433a2348756"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9fa2bc034a32d19488f1b433a2348756">changePeerConnectionState</a> (<a class="el" href="#a545e0bebf606e9070020c98b3f9c2864">PKvsPeerConnection</a>, <a class="el" href="group__PublicEnums.html#ga1a8485527953d22957465fb016c44bec">RTC_PEER_CONNECTION_STATE</a>)</td></tr>
 <tr class="memitem:af0ad3d177811599deddecc881ae3714d" id="r_af0ad3d177811599deddecc881ae3714d"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af0ad3d177811599deddecc881ae3714d">twccManagerOnPacketSent</a> (<a class="el" href="#a545e0bebf606e9070020c98b3f9c2864">PKvsPeerConnection</a>, <a class="el" href="RtpPacket_8h.html#a5ccfed90db2c55b24f209f218c92ec39">PRtpPacket</a>)</td></tr>
@@ -1027,27 +1026,6 @@ Here is the caller graph for this function:</div>
       <table class="memname">
         <tr>
           <td class="memname">VOID onSctpSessionDataChannelAck </td>
-          <td>(</td>
-          <td class="paramtype">UINT64</td>          <td class="paramname"><span class="paramname"><em>customData</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">UINT32</td>          <td class="paramname"><span class="paramname"><em>channelId</em></span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a0e32920d5c959e3612c28468ddb81588" name="a0e32920d5c959e3612c28468ddb81588"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0e32920d5c959e3612c28468ddb81588">&#9670;&#160;</a></span>onSctpSessionDataChannelClose()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">BOOL onSctpSessionDataChannelClose </td>
           <td>(</td>
           <td class="paramtype">UINT64</td>          <td class="paramname"><span class="paramname"><em>customData</em></span>, </td>
         </tr>

@@ -285,6 +285,7 @@ Functions</h2></td></tr>
 <tr class="memitem:aaedcdc437dc6d6753a438f7c5ddf0c7c" id="r_aaedcdc437dc6d6753a438f7c5ddf0c7c"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaedcdc437dc6d6753a438f7c5ddf0c7c">iceAgentStartGathering</a> (<a class="el" href="#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a>)</td></tr>
 <tr class="memitem:a44f357ae794fea4d51a4d6b62187942b" id="r_a44f357ae794fea4d51a4d6b62187942b"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a44f357ae794fea4d51a4d6b62187942b">iceCandidateSerialize</a> (<a class="el" href="#a8c77f2c85d98897f1be059162e486766">PIceCandidate</a>, PCHAR, PUINT32)</td></tr>
 <tr class="memitem:a211837bf560b424d14213e4897184c7c" id="r_a211837bf560b424d14213e4897184c7c"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a211837bf560b424d14213e4897184c7c">iceAgentSendPacket</a> (<a class="el" href="#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a>, PBYTE, UINT32)</td></tr>
+<tr class="memitem:ab8f8bb1470653fe270dac2813c61e6a2" id="r_ab8f8bb1470653fe270dac2813c61e6a2"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab8f8bb1470653fe270dac2813c61e6a2">iceAgentGetRoundTripTime</a> (<a class="el" href="#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a>, PUINT64)</td></tr>
 <tr class="memitem:ab7fc78b0a2605c5291b7ec8d7ed40cdc" id="r_ab7fc78b0a2605c5291b7ec8d7ed40cdc"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab7fc78b0a2605c5291b7ec8d7ed40cdc">iceAgentInitHostCandidate</a> (<a class="el" href="#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a>)</td></tr>
 <tr class="memitem:a4b22ed1dd4fa41930285284c67018560" id="r_a4b22ed1dd4fa41930285284c67018560"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4b22ed1dd4fa41930285284c67018560">iceAgentPopulateSdpMediaDescriptionCandidates</a> (<a class="el" href="#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a>, <a class="el" href="Sdp_8h.html#a4859ca01537e2ceb28ae0c4be9730e5e">PSdpMediaDescription</a>, UINT32, PUINT32)</td></tr>
 <tr class="memitem:a3fc8eda4a254a7c26c3c0ae36dff28b7" id="r_a3fc8eda4a254a7c26c3c0ae36dff28b7"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3fc8eda4a254a7c26c3c0ae36dff28b7">iceAgentShutdown</a> (<a class="el" href="#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a>)</td></tr>
@@ -3438,6 +3439,36 @@ Here is the caller graph for this function:</div>
 <area shape="poly" title=" " alt="" coords="200,19,170,22,170,17,205,19"/>
 </map>
 </div>
+
+</div>
+</div>
+<a id="ab8f8bb1470653fe270dac2813c61e6a2" name="ab8f8bb1470653fe270dac2813c61e6a2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab8f8bb1470653fe270dac2813c61e6a2">&#9670;&#160;</a></span>iceAgentGetRoundTripTime()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">STATUS iceAgentGetRoundTripTime </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a></td>          <td class="paramname"><span class="paramname"><em>pIceAgent</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">PUINT64</td>          <td class="paramname"><span class="paramname"><em>pRoundTripTime</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>The round trip ICE measured: the selected pair's, or before there is one the shortest any successful check saw.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">-</td><td><a class="el" href="#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> - IN - <a class="el" href="#afbfbde0ef413fddaef347580251b9afe">IceAgent</a> object </td></tr>
+    <tr><td class="paramname">-</td><td>PUINT64 - OUT - round trip time in 100ns units, 0 if nothing was measured yet</td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>- STATUS - status of execution </dd></dl>
 
 </div>
 </div>

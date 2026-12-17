@@ -1,4 +1,4 @@
 var searchData=
 [
-  ['kvsdatachannel_0',['KvsDataChannel',['../DataChannel_8h.html#a1ff68ae602c5c368bb8dbe7d6d6d841d',1,'DataChannel.h']]]
+  ['lwscallinfo_0',['LwsCallInfo',['../LwsApiCalls_8h.html#ab48b59ca0f0dd6567d8f547ad0ed466e',1,'LwsApiCalls.h']]]
 ];
