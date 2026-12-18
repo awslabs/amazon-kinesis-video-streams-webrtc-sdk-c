@@ -1,5 +1,6 @@
 #include "gtest/gtest.h"
 #include "../src/source/Include_i.h"
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -67,6 +68,11 @@ class WebRtcClientTestBase : public ::testing::Test {
     std::string offerIceUfragOverride;
     // How long connectTwoPeers waits for both peers to connect
     UINT32 connectTimeoutSeconds = 100;
+    // connectTwoPeers calls this with the offerer once it has its local description, before anything connects
+    std::function<VOID(PRtcPeerConnection)> afterOfferSet;
+    // The offer and answer connectTwoPeers produced last
+    std::string lastOfferSdp;
+    std::string lastAnswerSdp;
 
     WebRtcClientTestBase();
 

@@ -552,6 +552,7 @@ extern "C" {
 #define STATUS_SCTP_SENDV_FAILED               STATUS_SCTP_BASE + 0x00000003
 #define STATUS_SCTP_STREAM_ID_IN_USE           STATUS_SCTP_BASE + 0x00000004
 #define STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE STATUS_SCTP_BASE + 0x00000005
+#define STATUS_SCTP_INVALID_SNAP_INIT          STATUS_SCTP_BASE + 0x00000006
 /*!@} */
 
 /////////////////////////////////////////////////////
@@ -1578,6 +1579,10 @@ typedef struct {
                                                                 //!< it fails the handshake with ECDSA P-256 certificates, the SDK's default.
                                                                 //!< As the DTLS server, OpenSSL follows the client's order among these
                                                                 //!< groups, and mbedTLS follows this list's order.
+    BOOL enableSctpSnap;                        //!< Exchange the SCTP INIT chunks in the SDP (a=sctp-init) when the peer supports it too (SNAP,
+                                                //!< draft-uberti-tsvwg-warp section 4.1), so data channels open two round trips sooner.
+                                                //!< Needs a usrsctp with SNAP (USRSCTP_HAS_SNAP), as BUILD_USRSCTP builds it; with another
+                                                //!< usrsctp it is ignored with a warning. Off by default.
 } KvsRtcConfiguration, *PKvsRtcConfiguration;
 
 /**
