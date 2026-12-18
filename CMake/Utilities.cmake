@@ -134,9 +134,9 @@ function(build_dependency lib_name)
     ./CMake/Dependencies/lib${lib_name}-CMakeLists.txt
     ${OPEN_SRC_INSTALL_PREFIX}/lib${lib_name}/CMakeLists.txt COPYONLY)
 
-  # when OPEN_SRC_INSTALL_PREFIX has non-default value, patch files must be copied to temporary location,
-  # otherwise build fails as it couldn't refer to the caller's CMake process directory.
-  file(GLOB LIB_PATCHES "./CMake/Dependencies/lib${lib_name}-*.patch")
+  # when OPEN_SRC_INSTALL_PREFIX has non-default value, patch files and helper scripts must be copied to temporary
+  # location, otherwise build fails as it couldn't refer to the caller's CMake process directory.
+  file(GLOB LIB_PATCHES "./CMake/Dependencies/lib${lib_name}-*.patch" "./CMake/Dependencies/lib${lib_name}-*.cmake")
   message(STATUS "Copying patches for dependency ${lib_name}: ${LIB_PATCHES}")
   file(COPY ${LIB_PATCHES} DESTINATION ${OPEN_SRC_INSTALL_PREFIX}/lib${lib_name}/)
 
