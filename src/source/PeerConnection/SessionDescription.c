@@ -1143,6 +1143,10 @@ STATUS populateSessionDescriptionMedia(PKvsPeerConnection pKvsPeerConnection, PS
     CHK_STATUS(dtlsSessionGetLocalCertificateFingerprint(pKvsPeerConnection->pDtlsSession, certificateFingerprint, CERTIFICATE_FINGERPRINT_LENGTH));
     if (pKvsPeerConnection->isOffer) {
         pDtlsRole = DTLS_ROLE_ACTPASS;
+        // Record the transceiver of each offered m-line, in m-line order. The answer mirrors this offer, so setRemoteDescription()
+        // walks this list, not pTransceivers, which changes if the application adds a transceiver before the answer arrives.
+        // peerConnectionGetLocalDescription() also runs this, so the list follows the last offer the SDK built.
+        CHK_STATUS(doubleListClear(pKvsPeerConnection->pAnswerTransceivers, FALSE));
         CHK_STATUS(doubleListGetHeadNode(pKvsPeerConnection->pTransceivers, &pCurNode));
         while (pCurNode != NULL) {
             CHK_STATUS(doubleListGetNodeData(pCurNode, &data));
@@ -1158,6 +1162,7 @@ STATUS populateSessionDescriptionMedia(PKvsPeerConnection pKvsPeerConnection, PS
                     pKvsPeerConnection, pKvsRtpTransceiver, &(pLocalSessionDescription->mediaDescriptions[pLocalSessionDescription->mediaCount]),
                     pRemoteSessionDescription, certificateFingerprint, pLocalSessionDescription->mediaCount, pDtlsRole, NULL, NULL, 0));
                 pLocalSessionDescription->mediaCount++;
+                CHK_STATUS(doubleListInsertItemTail(pKvsPeerConnection->pAnswerTransceivers, (UINT64) pKvsRtpTransceiver));
             }
         }
     } else {
