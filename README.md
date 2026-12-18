@@ -916,6 +916,13 @@ Each channel sends with its own `ordered`, `maxRetransmits` and `maxPacketLifeTi
 
 Messages that arrive on a channel with no `onMessage` callback are dropped. A negotiated channel created on a live association can receive as soon as it exists, so create it with `createDataChannelWithCallbacks()`, which sets `onMessage` and `onOpen` before the channel can receive; its `onOpen` runs before the call returns.
 
+A peer closes a channel by resetting its outgoing stream ([RFC 8831 section 6.7](https://datatracker.ietf.org/doc/html/rfc8831#section-6.7)). The SDK then:
+
+* resets its own side of the stream, and the stream id is free again for a new channel;
+* sets the channel's state to `RTC_DATA_CHANNEL_STATE_CLOSED`, and `dataChannelSend()` on it fails with `STATUS_INVALID_OPERATION`;
+* runs the channel's `onClose` callback, set with `dataChannelOnClose()`;
+* keeps the channel allocated until `freePeerConnection()`, as the application may still hold it.
+
 A peer's in-band channel on a stream id that a local negotiated channel already uses is not acknowledged. The SDK cannot reset the stream to close it, so pick negotiated ids that the peer's in-band channels will not use: those get even ids when the peer is the DTLS client, and odd ids when it is the DTLS server.
 
 ### Enable ICE agent stats

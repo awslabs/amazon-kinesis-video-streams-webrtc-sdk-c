@@ -779,6 +779,8 @@ BOOL onSctpSessionDataChannelClose(UINT64 customData, UINT32 channelId)
     PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) customData;
     PKvsDataChannel pKvsDataChannel = NULL;
     UINT64 hashValue = 0;
+    RtcOnClose onClose = NULL;
+    UINT64 onCloseCustomData = 0;
 
     if (pKvsPeerConnection == NULL) {
         return FALSE;
@@ -790,12 +792,22 @@ BOOL onSctpSessionDataChannelClose(UINT64 customData, UINT32 channelId)
         STATUS_SUCCEEDED(hashTableRemove(pKvsPeerConnection->pDataChannels, channelId))) {
         pKvsDataChannel = (PKvsDataChannel) hashValue;
         pKvsDataChannel->rtcDataChannelDiagnostics.state = RTC_DATA_CHANNEL_STATE_CLOSED;
+        pKvsDataChannel->peerClosed = TRUE;
         pKvsDataChannel->pNextClosed = pKvsPeerConnection->pClosedDataChannels;
         pKvsPeerConnection->pClosedDataChannels = pKvsDataChannel;
+        if (pKvsDataChannel->onClose != NULL && !pKvsDataChannel->closeFired) {
+            pKvsDataChannel->closeFired = TRUE;
+            onClose = pKvsDataChannel->onClose;
+            onCloseCustomData = pKvsDataChannel->onCloseCustomData;
+        }
     }
     MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
     if (pKvsDataChannel != NULL) {
         DLOGI("Peer closed data channel on stream %" PRIu32, channelId);
+    }
+    // Without the lock: the application may call back into the peer connection
+    if (onClose != NULL) {
+        onClose(onCloseCustomData, &pKvsDataChannel->dataChannel);
     }
     return pKvsDataChannel != NULL;
 }
