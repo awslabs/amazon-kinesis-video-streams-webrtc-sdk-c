@@ -240,7 +240,6 @@ Functions</h2></td></tr>
 <tr class="memitem:a404897a5797a45ca76444ee244c5b760" id="r_a404897a5797a45ca76444ee244c5b760"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a404897a5797a45ca76444ee244c5b760">iceAgentInitHostCandidate</a> (<a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> pIceAgent)</td></tr>
 <tr class="memitem:a894a673b0d93481073b162618f9b13ab" id="r_a894a673b0d93481073b162618f9b13ab"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a894a673b0d93481073b162618f9b13ab">iceAgentStartAgent</a> (<a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> pIceAgent, PCHAR remoteUsername, PCHAR remotePassword, BOOL isControlling)</td></tr>
 <tr class="memitem:a89dd4cb4f8c55e2d376df8c33f300e80" id="r_a89dd4cb4f8c55e2d376df8c33f300e80"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a89dd4cb4f8c55e2d376df8c33f300e80">iceAgentStartGathering</a> (<a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> pIceAgent)</td></tr>
-<tr class="memitem:a4577fd0769974b64c4244d1ee6320a6d" id="r_a4577fd0769974b64c4244d1ee6320a6d"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4577fd0769974b64c4244d1ee6320a6d">iceAgentGetRoundTripTime</a> (<a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> pIceAgent, PUINT64 pRoundTripTime)</td></tr>
 <tr class="memitem:a23515725a875e5a1b44e90f2b36f2dd2" id="r_a23515725a875e5a1b44e90f2b36f2dd2"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a23515725a875e5a1b44e90f2b36f2dd2">iceAgentSendPacket</a> (<a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> pIceAgent, PBYTE pBuffer, UINT32 bufferLen)</td></tr>
 <tr class="memitem:a6288421972b3666ba5a64fd91441dadb" id="r_a6288421972b3666ba5a64fd91441dadb"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6288421972b3666ba5a64fd91441dadb">iceAgentPopulateSdpMediaDescriptionCandidates</a> (<a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> pIceAgent, <a class="el" href="Sdp_8h.html#a4859ca01537e2ceb28ae0c4be9730e5e">PSdpMediaDescription</a> pSdpMediaDescription, UINT32 attrBufferLen, PUINT32 pIndex)</td></tr>
 <tr class="memitem:a0240b9dcf5654427458c2fdda5a2da29" id="r_a0240b9dcf5654427458c2fdda5a2da29"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0240b9dcf5654427458c2fdda5a2da29">iceAgentShutdown</a> (<a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> pIceAgent)</td></tr>
@@ -2775,36 +2774,6 @@ Here is the caller graph for this function:</div>
 <area shape="poly" title=" " alt="" coords="200,19,170,22,170,17,205,19"/>
 </map>
 </div>
-
-</div>
-</div>
-<a id="a4577fd0769974b64c4244d1ee6320a6d" name="a4577fd0769974b64c4244d1ee6320a6d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4577fd0769974b64c4244d1ee6320a6d">&#9670;&#160;</a></span>iceAgentGetRoundTripTime()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">STATUS iceAgentGetRoundTripTime </td>
-          <td>(</td>
-          <td class="paramtype"><a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a></td>          <td class="paramname"><span class="paramname"><em>pIceAgent</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">PUINT64</td>          <td class="paramname"><span class="paramname"><em>pRoundTripTime</em></span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-<p>The round trip ICE measured: the selected pair's, or before there is one the shortest any successful check saw.</p>
-<dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">-</td><td><a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> - IN - <a class="el" href="IceAgent_8h.html#afbfbde0ef413fddaef347580251b9afe">IceAgent</a> object </td></tr>
-    <tr><td class="paramname">-</td><td>PUINT64 - OUT - round trip time in 100ns units, 0 if nothing was measured yet</td></tr>
-  </table>
-  </dd>
-</dl>
-<dl class="section return"><dt>Returns</dt><dd>- STATUS - status of execution </dd></dl>
 
 </div>
 </div>
