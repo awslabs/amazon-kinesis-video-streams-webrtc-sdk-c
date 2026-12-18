@@ -345,6 +345,7 @@ STATUS freeIceAgent(PIceAgent* ppIceAgent)
     for (i = 0; i < MAX_ICE_SERVERS_COUNT; i++) {
         SAFE_MEMFREE(pIceAgent->pRtcIceServerDiagnostics[i]);
     }
+    SAFE_MEMFREE(pIceAgent->pPendingIceServers);
     MEMFREE(pIceAgent);
 
     *ppIceAgent = NULL;
@@ -476,6 +477,105 @@ CleanUp:
 
     CHK_LOG_ERR(retStatus);
     LEAVES();
+    return retStatus;
+}
+
+STATUS iceAgentSetIceServers(PIceAgent pIceAgent, PRtcIceServer pIceServers, UINT32 iceServersCount)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    PIceServer pParsedIceServers = NULL;
+    UINT32 i, parsedCount = 0;
+    BOOL locked = FALSE;
+
+    CHK(pIceAgent != NULL && (pIceServers != NULL || iceServersCount == 0), STATUS_NULL_ARG);
+    CHK(iceServersCount <= MAX_ICE_SERVERS_COUNT, STATUS_INVALID_ARG);
+    CHK(!ATOMIC_LOAD_BOOL(&pIceAgent->shutdown), STATUS_INVALID_OPERATION);
+
+    // Parsed (which resolves the hostnames) without the agent lock, as at creation
+    CHK(NULL != (pParsedIceServers = (PIceServer) MEMCALLOC(MAX_ICE_SERVERS_COUNT, SIZEOF(IceServer))), STATUS_NOT_ENOUGH_MEMORY);
+    for (i = 0; i < iceServersCount; i++) {
+        if (pIceServers[i].urls[0] == '\0') {
+            continue;
+        }
+        pParsedIceServers[parsedCount].setIpFn = STRSTR(pIceServers[i].urls, "stun") != NULL ? pIceAgent->iceAgentCallbacks.setStunServerIpFn : NULL;
+        if (STATUS_SUCCEEDED(parseIceServer(&pParsedIceServers[parsedCount], (PCHAR) pIceServers[i].urls, (PCHAR) pIceServers[i].username,
+                                            (PCHAR) pIceServers[i].credential))) {
+            parsedCount++;
+        } else {
+            DLOGW("Failed to parse ICE server: %s, skipped", pIceServers[i].urls);
+            MEMSET(&pParsedIceServers[parsedCount], 0x00, SIZEOF(IceServer));
+        }
+    }
+
+    MUTEX_LOCK(pIceAgent->lock);
+    locked = TRUE;
+    // Replaces the servers of an earlier call that hasn't taken effect yet
+    SAFE_MEMFREE(pIceAgent->pPendingIceServers);
+    pIceAgent->pPendingIceServers = pParsedIceServers;
+    pIceAgent->pendingIceServersCount = parsedCount;
+    pParsedIceServers = NULL;
+    DLOGI("%u ICE server(s) set for the next candidate gathering", parsedCount);
+
+CleanUp:
+    if (locked) {
+        MUTEX_UNLOCK(pIceAgent->lock);
+    }
+    SAFE_MEMFREE(pParsedIceServers);
+    CHK_LOG_ERR(retStatus);
+    LEAVES();
+    return retStatus;
+}
+
+/*
+ * Replaces the ICE servers with the ones set by iceAgentSetIceServers(), if any. Called with pIceAgent->lock held when a
+ * candidate gathering starts, so that no candidate of that gathering refers to the previous servers.
+ */
+static STATUS iceAgentApplyPendingIceServers(PIceAgent pIceAgent)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    UINT32 i, previousCount;
+    PRtcIceServerDiagnostics pDiagnostics;
+    BOOL doStatCalcs = TRUE;
+
+    CHK(pIceAgent->pPendingIceServers != NULL, retStatus);
+
+    // As at creation: on by default, and under runtime control with this compiler flag
+#ifdef ENABLE_STATS_CALCULATION_CONTROL
+    doStatCalcs = pIceAgent->kvsRtcConfiguration.enableIceStats;
+#endif
+
+    previousCount = pIceAgent->iceServersCount;
+    MEMSET(pIceAgent->iceServers, 0x00, SIZEOF(pIceAgent->iceServers));
+    MEMCPY(pIceAgent->iceServers, pIceAgent->pPendingIceServers, pIceAgent->pendingIceServersCount * SIZEOF(IceServer));
+    pIceAgent->iceServersCount = pIceAgent->pendingIceServersCount;
+    SAFE_MEMFREE(pIceAgent->pPendingIceServers);
+    pIceAgent->pendingIceServersCount = 0;
+
+    // The server stats are kept by server index, so they start over for the new servers
+    for (i = 0; i < MAX_ICE_SERVERS_COUNT; i++) {
+        if (i >= pIceAgent->iceServersCount || !doStatCalcs) {
+            SAFE_MEMFREE(pIceAgent->pRtcIceServerDiagnostics[i]);
+            continue;
+        }
+        if (pIceAgent->pRtcIceServerDiagnostics[i] == NULL) {
+            CHK(NULL != (pIceAgent->pRtcIceServerDiagnostics[i] = (PRtcIceServerDiagnostics) MEMCALLOC(1, SIZEOF(RtcIceServerDiagnostics))),
+                STATUS_NOT_ENOUGH_MEMORY);
+        }
+        pDiagnostics = pIceAgent->pRtcIceServerDiagnostics[i];
+        MEMSET(pDiagnostics, 0x00, SIZEOF(RtcIceServerDiagnostics));
+        pDiagnostics->port = (INT32) getInt16(pIceAgent->iceServers[i].ipAddresses.ipv4Address.port);
+        if (pIceAgent->iceServers[i].scheme == ICE_SERVER_SCHEME_STUN || pIceAgent->iceServers[i].scheme == ICE_SERVER_SCHEME_STUNS ||
+            pIceAgent->iceServers[i].transport == KVS_SOCKET_PROTOCOL_UDP) {
+            STRCPY(pDiagnostics->protocol, ICE_TRANSPORT_TYPE_UDP);
+        } else if (pIceAgent->iceServers[i].transport == KVS_SOCKET_PROTOCOL_TCP) {
+            STRCPY(pDiagnostics->protocol, ICE_TRANSPORT_TYPE_TCP);
+        }
+        STRNCPY(pDiagnostics->url, pIceAgent->iceServers[i].url, SIZEOF(pDiagnostics->url) - 1);
+    }
+    DLOGI("Gathering candidates with the %u ICE server(s) set for it (was %u)", pIceAgent->iceServersCount, previousCount);
+
+CleanUp:
     return retStatus;
 }
 
@@ -823,6 +923,13 @@ STATUS iceAgentStartGathering(PIceAgent pIceAgent)
     CHK(!ATOMIC_LOAD_BOOL(&pIceAgent->agentStartGathering), retStatus);
 
     ATOMIC_STORE_BOOL(&pIceAgent->agentStartGathering, TRUE);
+
+    // ICE servers set with iceAgentSetIceServers() take effect now, before any candidate of this gathering exists
+    MUTEX_LOCK(pIceAgent->lock);
+    retStatus = iceAgentApplyPendingIceServers(pIceAgent);
+    MUTEX_UNLOCK(pIceAgent->lock);
+    CHK_STATUS(retStatus);
+
     pIceAgent->candidateGatheringStartTime = GETTIME();
     // skip gathering host candidate and srflx candidate if relay only
     if (pIceAgent->iceTransportPolicy != ICE_TRANSPORT_POLICY_RELAY) {

@@ -2420,6 +2420,21 @@ CleanUp:
     return retStatus;
 }
 
+STATUS peerConnectionSetIceServers(PRtcPeerConnection pPeerConnection, PRtcIceServer pIceServers, UINT32 iceServersCount)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pPeerConnection;
+
+    CHK(pKvsPeerConnection != NULL, STATUS_NULL_ARG);
+    CHK_STATUS(iceAgentSetIceServers(pKvsPeerConnection->pIceAgent, pIceServers, iceServersCount));
+
+CleanUp:
+    CHK_LOG_ERR(retStatus);
+    LEAVES();
+    return retStatus;
+}
+
 STATUS peerConnectionGetMetrics(PRtcPeerConnection pPeerConnection, PPeerConnectionMetrics pPeerConnectionMetrics)
 {
     ENTERS();
