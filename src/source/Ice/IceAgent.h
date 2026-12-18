@@ -38,7 +38,8 @@ extern "C" {
 /* Control the calling rate of iceCandidateGatheringTimerTask. Can affect STUN TURN candidate gathering time */
 #define KVS_ICE_GATHER_CANDIDATE_TIMER_POLLING_INTERVAL (50 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
 
-/* ICE should've received at least one keep alive within this period. Since keep alives are send every 15s */
+/* Defaults for KvsRtcConfiguration.iceDisconnectionTimeout and iceDisconnectionRecoveryTimeout. ICE should've received at least one keep
+ * alive within the first, since keep alives are sent every KVS_ICE_SEND_KEEP_ALIVE_INTERVAL (KvsRtcConfiguration.iceKeepAliveInterval) */
 #define KVS_ICE_ENTER_STATE_DISCONNECTION_GRACE_PERIOD (2 * KVS_ICE_SEND_KEEP_ALIVE_INTERVAL)
 #define KVS_ICE_ENTER_STATE_FAILED_GRACE_PERIOD        (15 * HUNDREDS_OF_NANOS_IN_A_SECOND)
 

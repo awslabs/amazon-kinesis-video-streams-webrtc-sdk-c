@@ -1578,6 +1578,20 @@ typedef struct {
                                                                 //!< it fails the handshake with ECDSA P-256 certificates, the SDK's default.
                                                                 //!< As the DTLS server, OpenSSL follows the client's order among these
                                                                 //!< groups, and mbedTLS follows this list's order.
+    UINT32 iceKeepAliveInterval;            //!< How often ICE sends a keep-alive (a STUN binding indication) on the candidate pair in use,
+                                            //!< in 100 ns units. Use default value (KVS_ICE_SEND_KEEP_ALIVE_INTERVAL, 15 s) if 0. Lower it
+                                            //!< when the remote peer is an SDK peer with a short iceDisconnectionTimeout and little else to
+                                            //!< send, for example no media, so that it keeps hearing from this side.
+    UINT32 iceDisconnectionTimeout;         //!< How long ICE can go without receiving any packet (media, RTCP, data channel, consent
+                                            //!< checks, keep-alives) before the peer connection reports DISCONNECTED, in 100 ns units. Use
+                                            //!< default value (KVS_ICE_ENTER_STATE_DISCONNECTION_GRACE_PERIOD, 30 s) if 0. A lower value
+                                            //!< reports a dead path sooner, for example after a cellular network change, so that the
+                                            //!< application can restart ICE. Keep it above the longest gap expected between packets from
+                                            //!< the remote peer, or the connection will flap between DISCONNECTED and CONNECTED.
+    UINT32 iceDisconnectionRecoveryTimeout; //!< How long a DISCONNECTED peer connection waits for packets to arrive again before it reports
+                                            //!< FAILED, in 100 ns units. Use default value (KVS_ICE_ENTER_STATE_FAILED_GRACE_PERIOD, 15 s)
+                                            //!< if 0. To recover with an ICE restart, restart on DISCONNECTED and keep this longer than the
+                                            //!< restart takes: once the peer connection reports FAILED, it reports no further state changes.
 } KvsRtcConfiguration, *PKvsRtcConfiguration;
 
 /**

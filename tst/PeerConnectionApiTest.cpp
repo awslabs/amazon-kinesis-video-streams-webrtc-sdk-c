@@ -650,6 +650,32 @@ TEST_F(PeerConnectionApiTest, onSetStunServerIpCopiesCompleteAddress)
     MUTEX_UNLOCK(pWebRtcClientContext->stunCtxlock);
 }
 
+// The ICE keep-alive and disconnection timers keep their defaults when left at 0, and the values set otherwise
+TEST_F(PeerConnectionApiTest, iceDisconnectionTimersDefaultsAndCustomValues)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection pc = NULL;
+    PIceAgent pIceAgent;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pc));
+    pIceAgent = ((PKvsPeerConnection) pc)->pIceAgent;
+    EXPECT_EQ((UINT32) KVS_ICE_SEND_KEEP_ALIVE_INTERVAL, pIceAgent->kvsRtcConfiguration.iceKeepAliveInterval);
+    EXPECT_EQ((UINT32) KVS_ICE_ENTER_STATE_DISCONNECTION_GRACE_PERIOD, pIceAgent->kvsRtcConfiguration.iceDisconnectionTimeout);
+    EXPECT_EQ((UINT32) KVS_ICE_ENTER_STATE_FAILED_GRACE_PERIOD, pIceAgent->kvsRtcConfiguration.iceDisconnectionRecoveryTimeout);
+    freePeerConnection(&pc);
+
+    configuration.kvsRtcConfiguration.iceKeepAliveInterval = 500 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND;
+    configuration.kvsRtcConfiguration.iceDisconnectionTimeout = 2 * HUNDREDS_OF_NANOS_IN_A_SECOND;
+    configuration.kvsRtcConfiguration.iceDisconnectionRecoveryTimeout = 3 * HUNDREDS_OF_NANOS_IN_A_SECOND;
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pc));
+    pIceAgent = ((PKvsPeerConnection) pc)->pIceAgent;
+    EXPECT_EQ((UINT32) (500 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND), pIceAgent->kvsRtcConfiguration.iceKeepAliveInterval);
+    EXPECT_EQ((UINT32) (2 * HUNDREDS_OF_NANOS_IN_A_SECOND), pIceAgent->kvsRtcConfiguration.iceDisconnectionTimeout);
+    EXPECT_EQ((UINT32) (3 * HUNDREDS_OF_NANOS_IN_A_SECOND), pIceAgent->kvsRtcConfiguration.iceDisconnectionRecoveryTimeout);
+    freePeerConnection(&pc);
+}
+
 } // namespace webrtcclient
 } // namespace video
 } // namespace kinesis
