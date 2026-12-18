@@ -25,6 +25,10 @@ typedef struct __KvsDataChannel {
     UINT64 onOpenCustomData;
     RtcOnOpen onOpen;
     BOOL openFired; // onOpen delivered (it can be due both from allocateSctp and from dataChannelOnOpen)
+    UINT64 onCloseCustomData;
+    RtcOnClose onClose;
+    BOOL peerClosed; // The peer reset the channel's stream
+    BOOL closeFired; // onClose delivered (it can be due both from the peer's close and from dataChannelOnClose)
     // In-band channel whose DATA_CHANNEL_OPEN went out and nothing has come back on its stream yet: its messages
     // go ordered, RFC 8832 section 6
     volatile ATOMIC_BOOL awaitingDcepAck;
