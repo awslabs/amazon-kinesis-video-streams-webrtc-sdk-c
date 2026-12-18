@@ -180,10 +180,10 @@ Collaboration diagram for KvsPeerConnection:</div>
 <area shape="poly" title=" " alt="" coords="3615,1327,3622,1388,3639,1444,3653,1470,3670,1494,3712,1539,3706,1537,3666,1497,3648,1473,3634,1446,3616,1389,3612,1331"/>
 <area shape="rect" href="struct____SrtpSession.html" title=" " alt="" coords="189,1570,359,1664"/>
 <area shape="poly" title=" " alt="" coords="294,1662,316,1700,342,1741,375,1780,413,1812,466,1844,523,1871,641,1915,756,1946,862,1968,856,1969,755,1951,639,1920,520,1876,463,1848,410,1816,371,1783,338,1744,312,1703,294,1667"/>
-<area shape="rect" href="structSctpSession.html" title=" " alt="" coords="383,1514,533,1720"/>
-<area shape="poly" title=" " alt="" coords="483,1717,508,1769,523,1792,541,1812,575,1842,613,1868,696,1910,780,1941,862,1963,857,1964,779,1946,693,1915,610,1872,572,1846,537,1816,518,1795,503,1771,482,1723"/>
+<area shape="rect" href="structSctpSession.html" title=" " alt="" coords="383,1492,533,1743"/>
+<area shape="poly" title=" " alt="" coords="492,1740,514,1779,541,1812,575,1842,613,1868,696,1910,780,1941,862,1963,857,1964,779,1946,693,1915,610,1872,572,1846,537,1816,509,1782,491,1745"/>
 <area shape="rect" href="structSctpSessionCallbacks.html" title=" " alt="" coords="360,1095,557,1234"/>
-<area shape="poly" title=" " alt="" coords="459,1231,461,1498,456,1497,458,1236"/>
+<area shape="poly" title=" " alt="" coords="459,1231,461,1476,456,1475,458,1236"/>
 <area shape="rect" href="structRtcDataChannelInit.html" title="RtcDataChannelInit dictionary used to configure properties of the underlying channel such as data rel..." alt="" coords="390,709,527,826"/>
 <area shape="poly" title=" " alt="" coords="459,823,461,1078,456,1078,458,829"/>
 <area shape="rect" href="structNullableUint16.html" title="Custom data type to allow setting UINT16 data type to NULL since C does not support setting basic dat..." alt="" coords="404,318,512,413"/>
@@ -264,6 +264,11 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ae58e4fd133d417550b932c86767ec3ae" id="r_ae58e4fd133d417550b932c86767ec3ae"><td class="memItemLeft" align="right" valign="top"><a class="el" href="group__PublicEnums.html#ga1a8485527953d22957465fb016c44bec">RTC_PEER_CONNECTION_STATE</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae58e4fd133d417550b932c86767ec3ae">connectionState</a></td></tr>
 <tr class="memitem:a681ff294bb05bb255dfeb117e2fb16ff" id="r_a681ff294bb05bb255dfeb117e2fb16ff"><td class="memItemLeft" align="right" valign="top">UINT16&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a681ff294bb05bb255dfeb117e2fb16ff">MTU</a></td></tr>
 <tr class="memitem:abf3b18d67924d047a1193facd12c1cfe" id="r_abf3b18d67924d047a1193facd12c1cfe"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structNullableBool.html">NullableBool</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abf3b18d67924d047a1193facd12c1cfe">canTrickleIce</a></td></tr>
+<tr class="memitem:a167bb2e06653435bc21802c9855b88f7" id="r_a167bb2e06653435bc21802c9855b88f7"><td class="memItemLeft" align="right" valign="top">BOOL&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a167bb2e06653435bc21802c9855b88f7">snapEnabled</a></td></tr>
+<tr class="memitem:acd975abf6c102100fc41825c2f7ce0de" id="r_acd975abf6c102100fc41825c2f7ce0de"><td class="memItemLeft" align="right" valign="top">CHAR&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acd975abf6c102100fc41825c2f7ce0de">localSctpInit</a> [<a class="el" href="Sdp_8h.html#a3f4e49b0dee0dfffaa1cbf15bc0d1b1f">MAX_SDP_ATTRIBUTE_VALUE_LENGTH</a>+1]</td></tr>
+<tr class="memitem:a0fa9ff6ff9e73739691c2e9ef14e53a1" id="r_a0fa9ff6ff9e73739691c2e9ef14e53a1"><td class="memItemLeft" align="right" valign="top">BYTE&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0fa9ff6ff9e73739691c2e9ef14e53a1">remoteSctpInit</a> [<a class="el" href="Sctp_8h.html#ac0e80d76fb1b8d8f315b0384725cfdc3">SCTP_SNAP_MAX_INIT_SIZE</a>]</td></tr>
+<tr class="memitem:adbb75e375ada96e53a126cb9fb1efb04" id="r_adbb75e375ada96e53a126cb9fb1efb04"><td class="memItemLeft" align="right" valign="top">UINT32&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adbb75e375ada96e53a126cb9fb1efb04">remoteSctpInitLen</a></td></tr>
+<tr class="memitem:a635a9ce2dac955b9f26b230314709b31" id="r_a635a9ce2dac955b9f26b230314709b31"><td class="memItemLeft" align="right" valign="top">volatile ATOMIC_BOOL&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a635a9ce2dac955b9f26b230314709b31">sctpStarted</a></td></tr>
 <tr class="memitem:ae67d5d26809c5cb022ac12c19523b1de" id="r_ae67d5d26809c5cb022ac12c19523b1de"><td class="memItemLeft" align="right" valign="top">UINT16&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae67d5d26809c5cb022ac12c19523b1de">twccExtId</a></td></tr>
 <tr class="memitem:a7a1201375dc9ff1c19c54ee410f46d62" id="r_a7a1201375dc9ff1c19c54ee410f46d62"><td class="memItemLeft" align="right" valign="top">BOOL&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7a1201375dc9ff1c19c54ee410f46d62">remoteTwccOfferedPerMedia</a> [<a class="el" href="Sdp_8h.html#a74dd2de888d1c45cf6398de92feadc3e">MAX_SDP_SESSION_MEDIA_COUNT</a>]</td></tr>
 <tr class="memitem:a88974e9c4a3fde628ee1b203d2a7e0a8" id="r_a88974e9c4a3fde628ee1b203d2a7e0a8"><td class="memItemLeft" align="right" valign="top">MUTEX&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a88974e9c4a3fde628ee1b203d2a7e0a8">twccLock</a></td></tr>
@@ -412,6 +417,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">CHAR KvsPeerConnection::localIceUfrag[4+1]</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="acd975abf6c102100fc41825c2f7ce0de" name="acd975abf6c102100fc41825c2f7ce0de"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acd975abf6c102100fc41825c2f7ce0de">&#9670;&#160;</a></span>localSctpInit</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">CHAR KvsPeerConnection::localSctpInit[<a class="el" href="Sdp_8h.html#a3f4e49b0dee0dfffaa1cbf15bc0d1b1f">MAX_SDP_ATTRIBUTE_VALUE_LENGTH</a>+1]</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -880,6 +899,34 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a0fa9ff6ff9e73739691c2e9ef14e53a1" name="a0fa9ff6ff9e73739691c2e9ef14e53a1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0fa9ff6ff9e73739691c2e9ef14e53a1">&#9670;&#160;</a></span>remoteSctpInit</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">BYTE KvsPeerConnection::remoteSctpInit[<a class="el" href="Sctp_8h.html#ac0e80d76fb1b8d8f315b0384725cfdc3">SCTP_SNAP_MAX_INIT_SIZE</a>]</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="adbb75e375ada96e53a126cb9fb1efb04" name="adbb75e375ada96e53a126cb9fb1efb04"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adbb75e375ada96e53a126cb9fb1efb04">&#9670;&#160;</a></span>remoteSctpInitLen</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">UINT32 KvsPeerConnection::remoteSctpInitLen</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a7a1201375dc9ff1c19c54ee410f46d62" name="a7a1201375dc9ff1c19c54ee410f46d62"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a7a1201375dc9ff1c19c54ee410f46d62">&#9670;&#160;</a></span>remoteTwccOfferedPerMedia</h2>
 
@@ -902,6 +949,34 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">volatile ATOMIC_BOOL KvsPeerConnection::sctpIsEnabled</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a635a9ce2dac955b9f26b230314709b31" name="a635a9ce2dac955b9f26b230314709b31"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a635a9ce2dac955b9f26b230314709b31">&#9670;&#160;</a></span>sctpStarted</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">volatile ATOMIC_BOOL KvsPeerConnection::sctpStarted</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a167bb2e06653435bc21802c9855b88f7" name="a167bb2e06653435bc21802c9855b88f7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a167bb2e06653435bc21802c9855b88f7">&#9670;&#160;</a></span>snapEnabled</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">BOOL KvsPeerConnection::snapEnabled</td>
         </tr>
       </table>
 </div><div class="memdoc">

@@ -75,10 +75,10 @@
 <area shape="poly" id="edge43_Node000003_Node000029" title=" " alt="" coords="3615,1327,3622,1388,3639,1444,3653,1470,3670,1494,3712,1539,3706,1537,3666,1497,3648,1473,3634,1446,3616,1389,3612,1331"/>
 <area shape="rect" id="Node000030" href="$struct____SrtpSession.html" title=" " alt="" coords="189,1570,359,1664"/>
 <area shape="poly" id="edge46_Node000001_Node000030" title=" " alt="" coords="294,1662,316,1700,342,1741,375,1780,413,1812,466,1844,523,1871,641,1915,756,1946,862,1968,856,1969,755,1951,639,1920,520,1876,463,1848,410,1816,371,1783,338,1744,312,1703,294,1667"/>
-<area shape="rect" id="Node000031" href="$structSctpSession.html" title=" " alt="" coords="383,1514,533,1720"/>
-<area shape="poly" id="edge47_Node000001_Node000031" title=" " alt="" coords="483,1717,508,1769,523,1792,541,1812,575,1842,613,1868,696,1910,780,1941,862,1963,857,1964,779,1946,693,1915,610,1872,572,1846,537,1816,518,1795,503,1771,482,1723"/>
+<area shape="rect" id="Node000031" href="$structSctpSession.html" title=" " alt="" coords="383,1492,533,1743"/>
+<area shape="poly" id="edge47_Node000001_Node000031" title=" " alt="" coords="492,1740,514,1779,541,1812,575,1842,613,1868,696,1910,780,1941,862,1963,857,1964,779,1946,693,1915,610,1872,572,1846,537,1816,509,1782,491,1745"/>
 <area shape="rect" id="Node000032" href="$structSctpSessionCallbacks.html" title=" " alt="" coords="360,1095,557,1234"/>
-<area shape="poly" id="edge48_Node000031_Node000032" title=" " alt="" coords="459,1231,461,1498,456,1497,458,1236"/>
+<area shape="poly" id="edge48_Node000031_Node000032" title=" " alt="" coords="459,1231,461,1476,456,1475,458,1236"/>
 <area shape="rect" id="Node000033" href="$structRtcDataChannelInit.html" title="RtcDataChannelInit dictionary used to configure properties of the underlying channel such as data rel..." alt="" coords="390,709,527,826"/>
 <area shape="poly" id="edge49_Node000032_Node000033" title=" " alt="" coords="459,823,461,1078,456,1078,458,829"/>
 <area shape="rect" id="Node000034" href="$structNullableUint16.html" title="Custom data type to allow setting UINT16 data type to NULL since C does not support setting basic dat..." alt="" coords="404,318,512,413"/>
