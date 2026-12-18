@@ -146,7 +146,6 @@ Typedefs</h2></td></tr>
 <tr class="memitem:ga19016a711a2550a8544e6c86c7f45d0f" id="r_ga19016a711a2550a8544e6c86c7f45d0f"><td class="memItemLeft" align="right" valign="top">typedef VOID(*&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga19016a711a2550a8544e6c86c7f45d0f">RtcOnMessage</a>) (UINT64, <a class="el" href="#ga2be6b5f6da1b3a0471ad7b4443b90779">PRtcDataChannel</a>, BOOL, PBYTE, UINT32)</td></tr>
 <tr class="memdesc:ga19016a711a2550a8544e6c86c7f45d0f"><td class="mdescLeft">&#160;</td><td class="mdescRight"><a class="el" href="#ga19016a711a2550a8544e6c86c7f45d0f" title="RtcOnMessage is fired when a message is received for the DataChannel.">RtcOnMessage</a> is fired when a message is received for the DataChannel.  <br /></td></tr>
 <tr class="memitem:ga0c9cbf4449a44e9a3847be0ef53b22a8" id="r_ga0c9cbf4449a44e9a3847be0ef53b22a8"><td class="memItemLeft" align="right" valign="top">typedef VOID(*&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga0c9cbf4449a44e9a3847be0ef53b22a8">RtcOnOpen</a>) (UINT64, <a class="el" href="#ga2be6b5f6da1b3a0471ad7b4443b90779">PRtcDataChannel</a>)</td></tr>
-<tr class="memitem:ga5f228fa80b1e0013ba6cfd93ff37721d" id="r_ga5f228fa80b1e0013ba6cfd93ff37721d"><td class="memItemLeft" align="right" valign="top">typedef VOID(*&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga5f228fa80b1e0013ba6cfd93ff37721d">RtcOnClose</a>) (UINT64, <a class="el" href="#ga2be6b5f6da1b3a0471ad7b4443b90779">PRtcDataChannel</a>)</td></tr>
 <tr class="memitem:ga264cd66b2d9905c3085cab6f3faf650b" id="r_ga264cd66b2d9905c3085cab6f3faf650b"><td class="memItemLeft" align="right" valign="top">typedef VOID(*&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga264cd66b2d9905c3085cab6f3faf650b">RtcOnDataChannel</a>) (UINT64, <a class="el" href="#ga2be6b5f6da1b3a0471ad7b4443b90779">PRtcDataChannel</a>)</td></tr>
 <tr class="memdesc:ga264cd66b2d9905c3085cab6f3faf650b"><td class="mdescLeft">&#160;</td><td class="mdescRight"><a class="el" href="#ga264cd66b2d9905c3085cab6f3faf650b" title="RtcOnDataChannel is fired when the remote PeerConnection creates a new DataChannel.">RtcOnDataChannel</a> is fired when the remote PeerConnection creates a new DataChannel.  <br /></td></tr>
 <tr class="memitem:gabad4874074cecf3de44c82498437355a" id="r_gabad4874074cecf3de44c82498437355a"><td class="memItemLeft" align="right" valign="top">typedef VOID(*&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gabad4874074cecf3de44c82498437355a">RtcOnIceCandidate</a>) (UINT64, PCHAR)</td></tr>
@@ -265,22 +264,6 @@ Typedefs</h2></td></tr>
 
 <p><a class="el" href="#gaf77d88f0ced976d3628f86b79ba0b868" title="RtcOnBandwidthEstimation is fired everytime a bandwidth estimation value is computed....">RtcOnBandwidthEstimation</a> is fired everytime a bandwidth estimation value is computed. This will be fired for receiver side estimation. </p>
 <p>NOTE: <a class="el" href="#gaf77d88f0ced976d3628f86b79ba0b868" title="RtcOnBandwidthEstimation is fired everytime a bandwidth estimation value is computed....">RtcOnBandwidthEstimation</a> is a KVS specific method </p>
-
-</div>
-</div>
-<a id="ga5f228fa80b1e0013ba6cfd93ff37721d" name="ga5f228fa80b1e0013ba6cfd93ff37721d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga5f228fa80b1e0013ba6cfd93ff37721d">&#9670;&#160;</a></span>RtcOnClose</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">typedef VOID(* RtcOnClose) (UINT64, <a class="el" href="#ga2be6b5f6da1b3a0471ad7b4443b90779">PRtcDataChannel</a>)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-<p><a class="el" href="#ga5f228fa80b1e0013ba6cfd93ff37721d">RtcOnClose</a> is fired when the remote peer has closed the DataChannel</p>
-<p>Reference: <a href="https://www.w3.org/TR/webrtc/#dom-rtcdatachannel-onclose">https://www.w3.org/TR/webrtc/#dom-rtcdatachannel-onclose</a> </p>
 
 </div>
 </div>
