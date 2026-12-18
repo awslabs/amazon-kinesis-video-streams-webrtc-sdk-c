@@ -16,6 +16,7 @@ option(USE_MBEDTLS "Use mbedtls as crypto library" OFF)
 option(USE_AWS_LC "Use AWS-LC as crypto library. Provides post-quantum TLS 1.3 key exchange (ML-KEM) and, with USE_AWS_LC_FIPS, FIPS 140-3 validated crypto." OFF)
 option(USE_AWS_LC_FIPS "Build AWS-LC in FIPS mode (-DFIPS=1). Implies USE_AWS_LC. Requires Go and Perl; Linux-only for static builds." OFF)
 set(AWS_LC_GIT_TAG "" CACHE STRING "Override the AWS-LC git tag. Defaults to v5.15.0, or AWS-LC-FIPS-3.1.0 when USE_AWS_LC_FIPS=ON.")
+option(AWS_LC_ALLOW_UNVERIFIED_DEPENDENCIES "With USE_AWS_LC=ON, warn instead of failing when CMake cannot read which libssl and libcrypto a prebuilt libwebsockets or libsrtp links." OFF)
 option(BUILD_STATIC_LIBS "Build all libraries statically. (This includes third-party libraries.)" OFF)
 
 # Per-dependency build control. Each defaults to BUILD_DEPENDENCIES.
@@ -638,6 +639,17 @@ else()
   endif()
 endif()
 
+# A prebuilt libwebsockets or libsrtp must be built against the same AWS-LC.
+# See check_awslc_dependency() in CMake/Utilities.cmake.
+if(USE_AWS_LC AND NOT WIN32)
+  if(NOT BUILD_WEBSOCKETS)
+    check_awslc_dependency(libwebsockets LIBWEBSOCKETS websockets BUILD_WEBSOCKETS ssl)
+  endif()
+  if(NOT BUILD_SRTP)
+    check_awslc_dependency(${SRTP_PKG_NAME} LIBSRTP ${SRTP_LIB_NAME} BUILD_SRTP crypto)
+  endif()
+endif()
+
 # usrsctp dont support pkgconfig yet
 if (BUILD_USRSCTP)
   find_library(
@@ -761,6 +773,9 @@ elseif (USE_MBEDTLS)
 endif()
 
 file(GLOB WEBRTC_SIGNALING_CLIENT_SOURCE_FILES "src/source/Signaling/*.c")
+if (NOT USE_AWS_LC)
+  list(FILTER WEBRTC_SIGNALING_CLIENT_SOURCE_FILES EXCLUDE REGEX ".*_awslc\\.c")
+endif()
 
 
 message(STATUS "OPEN_SRC_INSTALL_PREFIX: ${OPEN_SRC_INSTALL_PREFIX}")
@@ -799,6 +814,11 @@ add_library(kvsWebrtcSignalingClient ${LINKAGE} ${WEBRTC_SIGNALING_CLIENT_SOURCE
 
 if(USE_MBEDTLS)
   target_compile_definitions(kvsWebrtcSignalingClient PRIVATE LWS_WITH_MBEDTLS)
+endif()
+
+if(USE_AWS_LC AND CMAKE_DL_LIBS)
+  # dladdr() and dlopen() for awsLcCheckLwsTlsLibrary()
+  target_link_libraries(kvsWebrtcSignalingClient PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
 target_link_libraries(

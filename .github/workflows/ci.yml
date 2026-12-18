@@ -521,6 +521,65 @@ jobs:
         run: |
           ./tst/webrtc_client_test
 
+      # With -DBUILD_WEBSOCKETS=OFF or -DBUILD_SRTP=OFF, CMake checks that the
+      # prebuilt library is built against the same AWS-LC. Ubuntu's
+      # libwebsockets-dev links the system OpenSSL 3, so CMake must refuse it.
+      # Ubuntu's libsrtp2-dev uses NSS and links no libcrypto, so CMake must warn,
+      # and refuse it in a FIPS build. Each configure uses a copy of the
+      # dependency folder without the library under test, so AWS-LC and the other
+      # dependencies are already built and only CMake runs. Runs after the tests
+      # because it installs the two packages.
+      - name: Check prebuilt libwebsockets and libsrtp against AWS-LC
+        if: ${{ (matrix.build-configuration.name == 'aws-lc' || matrix.build-configuration.name == 'aws-lc-fips-shared') && matrix.container.test == 'ON' && matrix.compiler == 'gcc' }}
+        shell: bash
+        run: |
+          apt-get install -y libwebsockets-dev libsrtp2-dev
+
+          # configure_without <option> <library>: configures with -D<option>=OFF and
+          # a dependency folder without lib<library>. Leaves the output in
+          # /tmp/configure.log and returns the CMake exit code.
+          configure_without() {
+            local option="$1" library="$2"
+            rm -rf /tmp/prefix /tmp/build-check /tmp/configure.log
+            cp -a open-source /tmp/prefix
+            rm -f /tmp/prefix/lib/lib${library}.* /tmp/prefix/lib/pkgconfig/lib${library}*.pc
+            mkdir /tmp/build-check
+            (cd /tmp/build-check && cmake "$GITHUB_WORKSPACE" ${{ matrix.build-configuration.cmake-args }} \
+              "-D${option}=OFF" -DOPEN_SRC_INSTALL_PREFIX=/tmp/prefix > /tmp/configure.log 2>&1)
+          }
+          fail() {
+            cat /tmp/configure.log
+            echo "FAIL: $1"
+            exit 1
+          }
+          # CMake wraps long message lines, so search with the whitespace squeezed.
+          reported() {
+            tr -s '[:space:]' ' ' < /tmp/configure.log | grep -q "$1"
+          }
+          show_check() {
+            grep -A 10 -E "^CMake (Error|Warning) at CMake/Utilities.cmake" /tmp/configure.log || true
+          }
+
+          if configure_without BUILD_WEBSOCKETS websockets; then
+            fail "CMake accepted the system libwebsockets"
+          fi
+          reported "is not built against the AWS-LC this build uses" ||
+            fail "CMake stopped, but not because libwebsockets is not built against AWS-LC"
+          show_check
+
+          if configure_without BUILD_SRTP srtp2; then
+            srtp_configured=true
+          else
+            srtp_configured=false
+          fi
+          reported "links no libcrypto" || fail "CMake did not report that libsrtp2 links no libcrypto"
+          show_check
+          if [[ "${{ matrix.build-configuration.name }}" == "aws-lc-fips-shared" ]]; then
+            [[ $srtp_configured == false ]] || fail "A FIPS build accepted a libsrtp2 that links no libcrypto"
+          else
+            [[ $srtp_configured == true ]] || fail "A non-FIPS build refused a libsrtp2 that links no libcrypto"
+          fi
+
   # mbedTLS 4 built with an external PSA RNG, so MBEDTLS_ENTROPY_C and the entropy module are
   # compiled out (the ESP-IDF v6 configuration). Guards that the SDK takes its randomness from
   # PSA alone on mbedTLS 4 and never references the entropy or CTR-DRBG APIs again.
