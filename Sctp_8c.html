@@ -231,6 +231,9 @@ Functions</h2></td></tr>
 <tr class="memitem:a721b1be57eb95d79b036b2fd93bb3be4" id="r_a721b1be57eb95d79b036b2fd93bb3be4"><td class="memItemLeft" align="right" valign="top">VOID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a721b1be57eb95d79b036b2fd93bb3be4">dcepParseChannelParameters</a> (PBYTE data, <a class="el" href="group__PublicStructures.html#gab970e0095d779c18c106620eac5fbbc6">PRtcDataChannelInit</a> pRtcDataChannelInit)</td></tr>
 <tr class="memitem:a8f12cbc92f7a361cec205992aba52480" id="r_a8f12cbc92f7a361cec205992aba52480"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8f12cbc92f7a361cec205992aba52480">handleDcepPacket</a> (<a class="el" href="Sctp_8h.html#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> pSctpSession, UINT32 streamId, PBYTE data, SIZE_T length)</td></tr>
 <tr class="memitem:ad5df1b7c8937f4d8fd9aad0892cd9481" id="r_ad5df1b7c8937f4d8fd9aad0892cd9481"><td class="memItemLeft" align="right" valign="top">INT32&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad5df1b7c8937f4d8fd9aad0892cd9481">onSctpInboundPacket</a> (struct socket *sock, union sctp_sockstore addr, PVOID data, ULONG length, struct sctp_rcvinfo rcv, INT32 flags, PVOID ulp_info)</td></tr>
+<tr class="memitem:abffe7067efc2dba6f419ddf0f56becf6" id="r_abffe7067efc2dba6f419ddf0f56becf6"><td class="memItemLeft" align="right" valign="top">VOID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abffe7067efc2dba6f419ddf0f56becf6">sctpSessionHandleNotification</a> (<a class="el" href="Sctp_8h.html#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> pSctpSession, union sctp_notification *pNotification, ULONG length)</td></tr>
+<tr class="memitem:a24dae7bd68867207889e43de2e93e24d" id="r_a24dae7bd68867207889e43de2e93e24d"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a24dae7bd68867207889e43de2e93e24d">sctpSessionResetPendingStreams</a> (<a class="el" href="Sctp_8h.html#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> pSctpSession)</td></tr>
+<tr class="memitem:a586f48ddce509fb100180d99dad0d333" id="r_a586f48ddce509fb100180d99dad0d333"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a586f48ddce509fb100180d99dad0d333">sctpSessionResetStreams</a> (<a class="el" href="Sctp_8h.html#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a> pSctpSession, PUINT16 pStreamIds, UINT32 count)</td></tr>
 </table>
 <a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
 <a id="a7207e343606b6631ce2556bf7411b833" name="a7207e343606b6631ce2556bf7411b833"></a>
@@ -442,14 +445,16 @@ Here is the call graph for this function:</div>
 <area shape="poly" title=" " alt="" coords="131,135,205,155,201,158,131,140"/>
 <area shape="rect" href="Sctp_8c.html#a609831e4531315998a7974e995569478" title=" " alt="" coords="202,213,344,241"/>
 <area shape="poly" title=" " alt="" coords="96,135,140,166,195,198,212,207,206,208,192,203,138,171,95,140"/>
-<area shape="rect" href="Sctp_8c.html#a8f12cbc92f7a361cec205992aba52480" title=" " alt="" coords="405,161,545,189"/>
-<area shape="poly" title=" " alt="" coords="353,173,392,175,387,176,354,178"/>
-<area shape="rect" href="Sctp_8c.html#a721b1be57eb95d79b036b2fd93bb3be4" title=" " alt="" coords="597,161,812,189"/>
-<area shape="poly" title=" " alt="" coords="545,173,584,175,579,175,546,178"/>
-<area shape="rect" href="Sctp_8c.html#ac47664e2f4452c552f5c76754b70e5d6" title=" " alt="" coords="401,213,549,241"/>
-<area shape="poly" title=" " alt="" coords="345,225,388,227,383,227,345,230"/>
-<area shape="rect" href="Sctp_8c.html#ab7dfb412bddb5ea9600e3423306c06ca" title=" " alt="" coords="401,265,549,293"/>
-<area shape="poly" title=" " alt="" coords="330,239,406,261,401,261,330,244"/>
+<area shape="rect" href="Sctp_8c.html#a8f12cbc92f7a361cec205992aba52480" title=" " alt="" coords="440,109,581,137"/>
+<area shape="poly" title=" " alt="" coords="339,158,432,140,427,142,341,163"/>
+<area shape="rect" href="Sctp_8c.html#abffe7067efc2dba6f419ddf0f56becf6" title=" " alt="" coords="401,161,620,189"/>
+<area shape="poly" title=" " alt="" coords="353,173,388,175,383,176,354,178"/>
+<area shape="rect" href="Sctp_8c.html#a721b1be57eb95d79b036b2fd93bb3be4" title=" " alt="" coords="668,109,883,137"/>
+<area shape="poly" title=" " alt="" coords="581,121,655,123,650,124,582,126"/>
+<area shape="rect" href="Sctp_8c.html#ac47664e2f4452c552f5c76754b70e5d6" title=" " alt="" coords="436,213,585,241"/>
+<area shape="poly" title=" " alt="" coords="345,225,423,227,418,227,345,230"/>
+<area shape="rect" href="Sctp_8c.html#ab7dfb412bddb5ea9600e3423306c06ca" title=" " alt="" coords="436,265,585,293"/>
+<area shape="poly" title=" " alt="" coords="340,239,432,261,426,261,340,244"/>
 </map>
 </div>
 
@@ -737,11 +742,13 @@ Here is the call graph for this function:</div>
 <div class="dyncontent">
 <div class="center"><img src="Sctp_8c_ad5df1b7c8937f4d8fd9aad0892cd9481_cgraph.png" border="0" usemap="#aSctp_8c_ad5df1b7c8937f4d8fd9aad0892cd9481_cgraph" loading="lazy" alt=""/></div>
 <map name="aSctp_8c_ad5df1b7c8937f4d8fd9aad0892cd9481_cgraph" id="aSctp_8c_ad5df1b7c8937f4d8fd9aad0892cd9481_cgraph">
-<area shape="rect" title=" " alt="" coords="5,5,165,33"/>
-<area shape="rect" href="Sctp_8c.html#a8f12cbc92f7a361cec205992aba52480" title=" " alt="" coords="213,5,353,33"/>
-<area shape="poly" title=" " alt="" coords="165,17,200,19,194,19,165,22"/>
-<area shape="rect" href="Sctp_8c.html#a721b1be57eb95d79b036b2fd93bb3be4" title=" " alt="" coords="401,5,615,33"/>
-<area shape="poly" title=" " alt="" coords="353,17,388,19,383,19,353,22"/>
+<area shape="rect" title=" " alt="" coords="5,32,165,60"/>
+<area shape="rect" href="Sctp_8c.html#a8f12cbc92f7a361cec205992aba52480" title=" " alt="" coords="252,5,392,33"/>
+<area shape="poly" title=" " alt="" coords="165,34,239,28,234,29,166,40"/>
+<area shape="rect" href="Sctp_8c.html#abffe7067efc2dba6f419ddf0f56becf6" title=" " alt="" coords="213,57,432,85"/>
+<area shape="poly" title=" " alt="" coords="165,52,200,58,195,58,165,57"/>
+<area shape="rect" href="Sctp_8c.html#a721b1be57eb95d79b036b2fd93bb3be4" title=" " alt="" coords="480,5,694,33"/>
+<area shape="poly" title=" " alt="" coords="393,17,467,19,462,19,393,22"/>
 </map>
 </div>
 <div class="dynheader">
@@ -829,6 +836,18 @@ Here is the caller graph for this function:</div>
       </table>
 </div><div class="memdoc">
 <div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="Sctp_8c_a9d53411b7863f771c3f8cff564423440_cgraph.png" border="0" usemap="#aSctp_8c_a9d53411b7863f771c3f8cff564423440_cgraph" loading="lazy" alt=""/></div>
+<map name="aSctp_8c_a9d53411b7863f771c3f8cff564423440_cgraph" id="aSctp_8c_a9d53411b7863f771c3f8cff564423440_cgraph">
+<area shape="rect" title=" " alt="" coords="5,5,118,33"/>
+<area shape="rect" href="Sctp_8c.html#a24dae7bd68867207889e43de2e93e24d" title=" " alt="" coords="166,5,407,33"/>
+<area shape="poly" title=" " alt="" coords="118,17,153,19,147,19,118,22"/>
+<area shape="rect" href="Sctp_8c.html#a586f48ddce509fb100180d99dad0d333" title=" " alt="" coords="455,5,644,33"/>
+<area shape="poly" title=" " alt="" coords="407,17,442,19,436,19,407,22"/>
+</map>
+</div>
+<div class="dynheader">
 Here is the caller graph for this function:</div>
 <div class="dyncontent">
 <div class="center"><img src="Sctp_8c_a9d53411b7863f771c3f8cff564423440_icgraph.png" border="0" usemap="#aSctp_8c_a9d53411b7863f771c3f8cff564423440_icgraph" loading="lazy" alt=""/></div>
@@ -879,6 +898,127 @@ Here is the caller graph for this function:</div>
 <area shape="poly" title=" " alt="" coords="177,72,130,74,129,69,182,70"/>
 <area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="185,109,325,137"/>
 <area shape="poly" title=" " alt="" coords="359,123,326,126,326,121,365,123"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="abffe7067efc2dba6f419ddf0f56becf6" name="abffe7067efc2dba6f419ddf0f56becf6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abffe7067efc2dba6f419ddf0f56becf6">&#9670;&#160;</a></span>sctpSessionHandleNotification()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">VOID sctpSessionHandleNotification </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="Sctp_8h.html#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a></td>          <td class="paramname"><span class="paramname"><em>pSctpSession</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">union sctp_notification *</td>          <td class="paramname"><span class="paramname"><em>pNotification</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">ULONG</td>          <td class="paramname"><span class="paramname"><em>length</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="Sctp_8c_abffe7067efc2dba6f419ddf0f56becf6_icgraph.png" border="0" usemap="#aSctp_8c_abffe7067efc2dba6f419ddf0f56becf6_icgraph" loading="lazy" alt=""/></div>
+<map name="aSctp_8c_abffe7067efc2dba6f419ddf0f56becf6_icgraph" id="aSctp_8c_abffe7067efc2dba6f419ddf0f56becf6_icgraph">
+<area shape="rect" title=" " alt="" coords="401,5,620,33"/>
+<area shape="rect" href="Sctp_8c.html#ad5df1b7c8937f4d8fd9aad0892cd9481" title=" " alt="" coords="194,5,353,33"/>
+<area shape="poly" title=" " alt="" coords="383,19,354,22,354,17,388,19"/>
+<area shape="rect" href="Sctp_8c.html#a4f156eee1b76863302f0fb80901c0a9f" title=" " alt="" coords="5,5,146,33"/>
+<area shape="poly" title=" " alt="" coords="175,19,146,22,146,17,181,19"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a24dae7bd68867207889e43de2e93e24d" name="a24dae7bd68867207889e43de2e93e24d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a24dae7bd68867207889e43de2e93e24d">&#9670;&#160;</a></span>sctpSessionResetPendingStreams()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">STATUS sctpSessionResetPendingStreams </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="Sctp_8h.html#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a></td>          <td class="paramname"><span class="paramname"><em>pSctpSession</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<div class="dynheader">
+Here is the call graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="Sctp_8c_a24dae7bd68867207889e43de2e93e24d_cgraph.png" border="0" usemap="#aSctp_8c_a24dae7bd68867207889e43de2e93e24d_cgraph" loading="lazy" alt=""/></div>
+<map name="aSctp_8c_a24dae7bd68867207889e43de2e93e24d_cgraph" id="aSctp_8c_a24dae7bd68867207889e43de2e93e24d_cgraph">
+<area shape="rect" title=" " alt="" coords="5,5,247,33"/>
+<area shape="rect" href="Sctp_8c.html#a586f48ddce509fb100180d99dad0d333" title=" " alt="" coords="295,5,484,33"/>
+<area shape="poly" title=" " alt="" coords="247,17,281,19,276,19,247,22"/>
+</map>
+</div>
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="Sctp_8c_a24dae7bd68867207889e43de2e93e24d_icgraph.png" border="0" usemap="#aSctp_8c_a24dae7bd68867207889e43de2e93e24d_icgraph" loading="lazy" alt=""/></div>
+<map name="aSctp_8c_a24dae7bd68867207889e43de2e93e24d_icgraph" id="aSctp_8c_a24dae7bd68867207889e43de2e93e24d_icgraph">
+<area shape="rect" title=" " alt="" coords="557,5,799,33"/>
+<area shape="rect" href="Sctp_8c.html#a9d53411b7863f771c3f8cff564423440" title=" " alt="" coords="397,5,509,33"/>
+<area shape="poly" title=" " alt="" coords="539,19,510,22,509,17,545,19"/>
+<area shape="rect" href="PeerConnection_8c.html#a76ad72a51a47dae5e9f43873f36aa34a" title=" " alt="" coords="218,5,349,33"/>
+<area shape="poly" title=" " alt="" coords="379,19,349,22,349,17,384,19"/>
+<area shape="rect" href="group__PublicMemberFunctions.html#gada972c66438c7e7c82e1db0cfe2b2640" title="Initialize a RtcPeerConnection with the provided Configuration." alt="" coords="5,5,170,33"/>
+<area shape="poly" title=" " alt="" coords="199,19,170,22,170,17,205,19"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a586f48ddce509fb100180d99dad0d333" name="a586f48ddce509fb100180d99dad0d333"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a586f48ddce509fb100180d99dad0d333">&#9670;&#160;</a></span>sctpSessionResetStreams()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">STATUS sctpSessionResetStreams </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="Sctp_8h.html#a689379bf40cfd461294cb51eb5895b6e">PSctpSession</a></td>          <td class="paramname"><span class="paramname"><em>pSctpSession</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">PUINT16</td>          <td class="paramname"><span class="paramname"><em>pStreamIds</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">UINT32</td>          <td class="paramname"><span class="paramname"><em>count</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="Sctp_8c_a586f48ddce509fb100180d99dad0d333_icgraph.png" border="0" usemap="#aSctp_8c_a586f48ddce509fb100180d99dad0d333_icgraph" loading="lazy" alt=""/></div>
+<map name="aSctp_8c_a586f48ddce509fb100180d99dad0d333_icgraph" id="aSctp_8c_a586f48ddce509fb100180d99dad0d333_icgraph">
+<area shape="rect" title=" " alt="" coords="847,5,1036,33"/>
+<area shape="rect" href="Sctp_8c.html#a24dae7bd68867207889e43de2e93e24d" title=" " alt="" coords="557,5,799,33"/>
+<area shape="poly" title=" " alt="" coords="828,19,799,22,799,17,834,19"/>
+<area shape="rect" href="Sctp_8c.html#a9d53411b7863f771c3f8cff564423440" title=" " alt="" coords="397,5,509,33"/>
+<area shape="poly" title=" " alt="" coords="539,19,510,22,509,17,545,19"/>
+<area shape="rect" href="PeerConnection_8c.html#a76ad72a51a47dae5e9f43873f36aa34a" title=" " alt="" coords="218,5,349,33"/>
+<area shape="poly" title=" " alt="" coords="379,19,349,22,349,17,384,19"/>
+<area shape="rect" href="group__PublicMemberFunctions.html#gada972c66438c7e7c82e1db0cfe2b2640" title="Initialize a RtcPeerConnection with the provided Configuration." alt="" coords="5,5,170,33"/>
+<area shape="poly" title=" " alt="" coords="199,19,170,22,170,17,205,19"/>
 </map>
 </div>
 

@@ -1,0 +1,7 @@
+<map id="putSctpPacket" name="putSctpPacket">
+<area shape="rect" id="Node000001" title=" " alt="" coords="5,5,118,33"/>
+<area shape="rect" id="Node000002" href="$Sctp_8c.html#a24dae7bd68867207889e43de2e93e24d" title=" " alt="" coords="166,5,407,33"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="118,17,153,19,147,19,118,22"/>
+<area shape="rect" id="Node000003" href="$Sctp_8c.html#a586f48ddce509fb100180d99dad0d333" title=" " alt="" coords="455,5,644,33"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="407,17,442,19,436,19,407,22"/>
+</map>
