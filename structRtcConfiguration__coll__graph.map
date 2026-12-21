@@ -1,9 +1,9 @@
 <map id="RtcConfiguration" name="RtcConfiguration">
-<area shape="rect" id="Node000001" title="The Configuration defines a set of parameters to configure how the peer&#45;to&#45;peer communication establi..." alt="" coords="171,464,316,537"/>
-<area shape="rect" id="Node000002" href="$structRtcIceServer.html" title="RtcIceServer is used to describe the STUN and TURN servers that can be used by the ICE Agent to estab..." alt="" coords="5,140,98,257"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="63,254,84,322,113,390,138,424,171,454,165,455,134,428,108,393,79,324,62,259"/>
-<area shape="rect" id="Node000003" href="$structKvsRtcConfiguration.html" title=" " alt="" coords="123,5,365,391"/>
-<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="245,389,246,449,241,446,242,393"/>
-<area shape="rect" id="Node000004" href="$structRtcCertificate.html" title="Specifies the certificate and the private key used by the certificate. The Certificates are in the fo..." alt="" coords="388,129,512,268"/>
-<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="454,265,452,310,444,357,427,402,402,442,370,468,333,485,331,480,367,464,398,439,423,399,438,355,447,310,451,270"/>
+<area shape="rect" id="Node000001" title="The Configuration defines a set of parameters to configure how the peer&#45;to&#45;peer communication establi..." alt="" coords="171,408,316,480"/>
+<area shape="rect" id="Node000002" href="$structRtcIceServer.html" title="RtcIceServer is used to describe the STUN and TURN servers that can be used by the ICE Agent to estab..." alt="" coords="5,112,98,229"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="67,226,88,280,113,334,130,360,153,382,172,398,167,398,150,386,126,363,108,336,83,282,66,231"/>
+<area shape="rect" id="Node000003" href="$structKvsRtcConfiguration.html" title=" " alt="" coords="123,5,365,335"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="245,333,246,392,241,390,242,337"/>
+<area shape="rect" id="Node000004" href="$structRtcCertificate.html" title="Specifies the certificate and the private key used by the certificate. The Certificates are in the fo..." alt="" coords="388,100,512,240"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="452,238,448,277,439,315,424,353,402,386,370,411,333,428,331,423,367,407,398,382,419,350,434,313,443,276,448,242"/>
 </map>
