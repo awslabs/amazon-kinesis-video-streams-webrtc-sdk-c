@@ -110,7 +110,7 @@ set(AWS_LC_BUILD_ARGS
 # AWS-LC refuses the option for static builds and on Apple and Windows. Apple
 # does not need it: its two-level namespace already binds each call to the
 # library it was linked against. AWS-LC-FIPS-3.1.0 has no such option, so FIPS
-# builds are left as they are. Mainline releases before v5.6.0 ignore it.
+# builds are left as they are. Mainline releases before v5.2.0 ignore it.
 if (AWS_LC_SHARED AND UNIX AND NOT APPLE AND NOT USE_AWS_LC_FIPS)
   list(APPEND AWS_LC_BUILD_ARGS -DENABLE_SYMBOL_VERSIONING=ON)
 endif()

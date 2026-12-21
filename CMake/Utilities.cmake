@@ -218,7 +218,8 @@ function(kvs_library_identity file identity_var)
   get_filename_component(identity "${file}" NAME)
   if(APPLE)
     find_program(KVS_OTOOL_EXECUTABLE otool)
-    if(KVS_OTOOL_EXECUTABLE)
+    # otool -D lists the members of a static library, which have no install name.
+    if(KVS_OTOOL_EXECUTABLE AND NOT "${file}" MATCHES "\\.a$")
       execute_process(COMMAND ${KVS_OTOOL_EXECUTABLE} -D "${file}" RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_QUIET)
       # The first line names the file. The second, when present, is the install name.
       string(REPLACE "\n" ";" lines "${out}")
@@ -292,7 +293,8 @@ function(check_awslc_dependency dep_name pkg_prefix lib_name build_option requir
   if(NOT "${unverified_reason}" STREQUAL "")
     string(CONCAT text
            "USE_AWS_LC=ON, but CMake cannot tell which libssl and libcrypto the prebuilt ${dep_name} links: "
-           "${unverified_reason}. ${dep_name} must be built against the same AWS-LC as this build. ${fix_text}")
+           "${unverified_reason}. ${dep_name} must be built against the same AWS-LC as this build. "
+           "Build it from source with -D${build_option}=ON.")
     if(AWS_LC_ALLOW_UNVERIFIED_DEPENDENCIES)
       message(WARNING "${text}\nContinuing because AWS_LC_ALLOW_UNVERIFIED_DEPENDENCIES=ON.")
       return()

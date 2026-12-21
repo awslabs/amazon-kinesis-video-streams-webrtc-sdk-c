@@ -172,7 +172,7 @@ A prebuilt libwebsockets or libsrtp links a different libssl or libcrypto than t
 
 ### `cannot tell which libssl and libcrypto` when you configure
 
-CMake cannot read which libraries the prebuilt library links, for example a static library. Use one of the fixes in the previous section, or pass `-DAWS_LC_ALLOW_UNVERIFIED_DEPENDENCIES=ON` to continue with a warning.
+CMake cannot read which libraries the prebuilt library links, for example a static library. Build it from source with `-DBUILD_WEBSOCKETS=ON` or `-DBUILD_SRTP=ON`, or pass `-DAWS_LC_ALLOW_UNVERIFIED_DEPENDENCIES=ON` to continue with a warning.
 
 ### `links no libcrypto` when you configure
 
