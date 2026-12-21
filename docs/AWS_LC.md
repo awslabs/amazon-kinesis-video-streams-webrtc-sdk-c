@@ -91,6 +91,10 @@ In FIPS mode, the SDK offers only FIPS-approved key exchange groups. `X25519` on
 
 TURN long-term credentials use an MD5 key, as the TURN specification requires ([RFC 8489](https://www.rfc-editor.org/rfc/rfc8489)). MD5 is not a FIPS-approved algorithm. In FIPS mode, AWS-LC still allows MD5, so TURN keeps working. Include this in your compliance review if your application uses TURN.
 
+### RSA certificates
+
+The SDK generates an ECDSA P-256 certificate by default. If you set `generateRSACertificate`, a FIPS build needs `generatedCertificateBits` of 2048 or more, in steps of 128, such as 2048, 3072 or 4096. Set it to 0 to use the default, 2048 bits. Other sizes make `createPeerConnection()` fail with `STATUS_CERTIFICATE_GENERATION_FAILED`.
+
 ### Checking crypto calls in your application
 
 To check whether a crypto call in your own code used a FIPS-approved algorithm, wrap it in `CALL_SERVICE_AND_CHECK_APPROVED`.
