@@ -202,9 +202,6 @@ CleanUp:
         MUTEX_UNLOCK(pSampleConfiguration->sampleConfigurationObjLock);
     }
 
-    if (pSampleConfiguration->enableFileLogging) {
-        freeFileLogger();
-    }
     if (pSampleConfiguration != NULL) {
         retStatus = freeSignalingClient(&pSampleConfiguration->signalingClientHandle);
         if (retStatus != STATUS_SUCCESS) {
