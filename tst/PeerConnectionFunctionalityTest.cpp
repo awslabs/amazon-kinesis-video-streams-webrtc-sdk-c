@@ -878,6 +878,59 @@ TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersThenDisconnectTest)
     freePeerConnection(&answerPc);
 }
 
+// With short ICE disconnection timers, a peer that stops hearing from the other reports DISCONNECTED and then FAILED
+// within those timers, rather than after the 30 s and 15 s defaults. The other peer's short keep-alive interval keeps the
+// connection from going to DISCONNECTED while both are up.
+TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersThenDisconnectWithShortIceTimers)
+{
+    RtcConfiguration offerConfiguration, answerConfiguration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    const UINT64 disconnectionTimeout = 2 * HUNDREDS_OF_NANOS_IN_A_SECOND, recoveryTimeout = 2 * HUNDREDS_OF_NANOS_IN_A_SECOND;
+    // The ICE state machine checks for a disconnection once a second
+    const UINT64 margin = 2 * HUNDREDS_OF_NANOS_IN_A_SECOND;
+    UINT64 start, disconnectedTime = 0, failedTime = 0;
+
+    MEMSET(&offerConfiguration, 0x00, SIZEOF(RtcConfiguration));
+    MEMSET(&answerConfiguration, 0x00, SIZEOF(RtcConfiguration));
+    offerConfiguration.kvsRtcConfiguration.iceKeepAliveInterval = 250 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND;
+    answerConfiguration.kvsRtcConfiguration.iceDisconnectionTimeout = (UINT32) disconnectionTimeout;
+    answerConfiguration.kvsRtcConfiguration.iceDisconnectionRecoveryTimeout = (UINT32) recoveryTimeout;
+
+    EXPECT_EQ(createPeerConnection(&offerConfiguration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&answerConfiguration, &answerPc), STATUS_SUCCESS);
+    ASSERT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+
+    // Both up for three disconnection timeouts: the offerer's keep-alives reach the answerer well within each one
+    THREAD_SLEEP(3 * disconnectionTimeout);
+    EXPECT_EQ(0, ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_DISCONNECTED]));
+
+    // The offerer goes away without notice, so the answerer stops receiving anything
+    start = GETTIME();
+    freePeerConnection(&offerPc);
+    while (GETTIME() - start < disconnectionTimeout + recoveryTimeout + 3 * margin && failedTime == 0) {
+        if (disconnectedTime == 0 && ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_DISCONNECTED]) > 0) {
+            disconnectedTime = GETTIME();
+        }
+        if (ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]) > 0) {
+            failedTime = GETTIME();
+        }
+        THREAD_SLEEP(50 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+
+    ASSERT_NE(0u, disconnectedTime);
+    ASSERT_NE(0u, failedTime);
+    // The keep-alives arrived until the offerer was freed, so DISCONNECTED is not early
+    EXPECT_GE(disconnectedTime - start, disconnectionTimeout - 500 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    EXPECT_LE(disconnectedTime - start, disconnectionTimeout + margin);
+    EXPECT_GE(failedTime - disconnectedTime, recoveryTimeout - 500 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    EXPECT_LE(failedTime - disconnectedTime, recoveryTimeout + margin);
+    MUTEX_LOCK(((PKvsPeerConnection) answerPc)->pIceAgent->lock);
+    EXPECT_EQ(STATUS_ICE_FAILED_TO_RECOVER_FROM_DISCONNECTION, ((PKvsPeerConnection) answerPc)->pIceAgent->iceAgentStatus);
+    MUTEX_UNLOCK(((PKvsPeerConnection) answerPc)->pIceAgent->lock);
+
+    freePeerConnection(&answerPc);
+}
+
 // Assert that PeerConnection will go to failed state when no turn server was given in turn only mode.
 TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersExpectFailureBecauseNoCandidatePair)
 {

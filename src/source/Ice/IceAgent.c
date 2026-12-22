@@ -501,14 +501,32 @@ STATUS iceAgentValidateKvsRtcConfig(PKvsRtcConfiguration pKvsRtcConfiguration)
         pKvsRtcConfiguration->iceConnectionCheckPollingInterval = KVS_ICE_CONNECTION_CHECK_POLLING_INTERVAL;
     }
 
+    if (pKvsRtcConfiguration->iceKeepAliveInterval == 0) {
+        pKvsRtcConfiguration->iceKeepAliveInterval = KVS_ICE_SEND_KEEP_ALIVE_INTERVAL;
+    }
+
+    if (pKvsRtcConfiguration->iceDisconnectionTimeout == 0) {
+        pKvsRtcConfiguration->iceDisconnectionTimeout = KVS_ICE_ENTER_STATE_DISCONNECTION_GRACE_PERIOD;
+    }
+
+    if (pKvsRtcConfiguration->iceDisconnectionRecoveryTimeout == 0) {
+        pKvsRtcConfiguration->iceDisconnectionRecoveryTimeout = KVS_ICE_ENTER_STATE_FAILED_GRACE_PERIOD;
+    }
+
     DLOGI("\n\ticeLocalCandidateGatheringTimeout: %u ms"
           "\n\ticeConnectionCheckTimeout: %u ms"
           "\n\ticeCandidateNominationTimeout: %u ms"
-          "\n\ticeConnectionCheckPollingInterval: %u ms",
+          "\n\ticeConnectionCheckPollingInterval: %u ms"
+          "\n\ticeKeepAliveInterval: %u ms"
+          "\n\ticeDisconnectionTimeout: %u ms"
+          "\n\ticeDisconnectionRecoveryTimeout: %u ms",
           pKvsRtcConfiguration->iceLocalCandidateGatheringTimeout / HUNDREDS_OF_NANOS_IN_A_MILLISECOND,
           pKvsRtcConfiguration->iceConnectionCheckTimeout / HUNDREDS_OF_NANOS_IN_A_MILLISECOND,
           pKvsRtcConfiguration->iceCandidateNominationTimeout / HUNDREDS_OF_NANOS_IN_A_MILLISECOND,
-          pKvsRtcConfiguration->iceConnectionCheckPollingInterval / HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+          pKvsRtcConfiguration->iceConnectionCheckPollingInterval / HUNDREDS_OF_NANOS_IN_A_MILLISECOND,
+          pKvsRtcConfiguration->iceKeepAliveInterval / HUNDREDS_OF_NANOS_IN_A_MILLISECOND,
+          pKvsRtcConfiguration->iceDisconnectionTimeout / HUNDREDS_OF_NANOS_IN_A_MILLISECOND,
+          pKvsRtcConfiguration->iceDisconnectionRecoveryTimeout / HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
 
 CleanUp:
 
@@ -2549,7 +2567,7 @@ STATUS iceAgentConnectedStateSetup(PIceAgent pIceAgent)
     }
 
     // schedule sending keep alive
-    CHK_STATUS(timerQueueAddTimer(pIceAgent->timerQueueHandle, KVS_ICE_DEFAULT_TIMER_START_DELAY, KVS_ICE_SEND_KEEP_ALIVE_INTERVAL,
+    CHK_STATUS(timerQueueAddTimer(pIceAgent->timerQueueHandle, KVS_ICE_DEFAULT_TIMER_START_DELAY, pIceAgent->kvsRtcConfiguration.iceKeepAliveInterval,
                                   iceAgentSendKeepAliveTimerCallback, (UINT64) pIceAgent, &pIceAgent->keepAliveTimerTask));
     if (!pIceAgent->kvsRtcConfiguration.disableIceConsentChecks) {
         pIceAgent->lastConsentTime = GETTIME();
