@@ -103,6 +103,9 @@ typedef struct {
     PDoubleList pTransceivers;
     PDoubleList pFakeTransceivers;
     PDoubleList pAnswerTransceivers;
+    // Guards the pAnswerTransceivers pointer. An offer swaps in a new list under it, and setRemoteDescription() walks the list under it.
+    // No other SDK lock is taken while it is held, so it cannot deadlock.
+    MUTEX answerTransceiversLock;
 
     volatile ATOMIC_BOOL sctpIsEnabled;
 

@@ -2191,6 +2191,53 @@ TEST_F(SdpApiTest, setRemoteDescription_asOfferer_transceiverAddedBeforeAnswer_s
     }
 }
 
+// As offerer, if the application sends the SDP from peerConnectionGetLocalDescription() instead of the one from createOffer(),
+// each answer SSRC reaches the transceiver of its m-line in that SDP. A transceiver added after that call gets none.
+TEST_F(SdpApiTest, setRemoteDescription_asOfferer_answerToLocalDescription_ssrcReachesItsTransceiver)
+{
+    for (BOOL keepTransceiverAddOrder : {FALSE, TRUE}) {
+        SCOPED_TRACE(std::string("keepTransceiverAddOrder=") + (keepTransceiverAddOrder ? "TRUE" : "FALSE"));
+        RtcConfiguration configuration{};
+        PRtcPeerConnection offerPc = nullptr, answerPc = nullptr;
+        RtcSessionDescriptionInit sdp{};
+
+        configuration.kvsRtcConfiguration.keepTransceiverAddOrder = keepTransceiverAddOrder;
+        EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &offerPc));
+        EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &answerPc));
+        for (auto pc : {offerPc, answerPc}) {
+            EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(pc, RTC_CODEC_VP8));
+            EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(pc, RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE));
+            EXPECT_EQ(STATUS_SUCCESS, addSupportedCodec(pc, RTC_CODEC_OPUS));
+        }
+        PRtcRtpTransceiver pOfferVp8 = addTrack(offerPc, MEDIA_STREAM_TRACK_KIND_VIDEO, RTC_CODEC_VP8, "vp8");
+        PRtcRtpTransceiver pAnswerVp8 = addTrack(answerPc, MEDIA_STREAM_TRACK_KIND_VIDEO, RTC_CODEC_VP8, "vp8");
+        PRtcRtpTransceiver pAnswerOpus = addTrack(answerPc, MEDIA_STREAM_TRACK_KIND_AUDIO, RTC_CODEC_OPUS, "opus");
+
+        EXPECT_EQ(STATUS_SUCCESS, createOffer(offerPc, &sdp));
+        EXPECT_EQ(STATUS_SUCCESS, setLocalDescription(offerPc, &sdp));
+        // The application adds Opus, sends the SDP from peerConnectionGetLocalDescription(), then adds H.264 before the answer.
+        PRtcRtpTransceiver pOfferOpus = addTrack(offerPc, MEDIA_STREAM_TRACK_KIND_AUDIO, RTC_CODEC_OPUS, "opus");
+        EXPECT_EQ(STATUS_SUCCESS, peerConnectionGetLocalDescription(offerPc, &sdp));
+        PRtcRtpTransceiver pLate =
+            addTrack(offerPc, MEDIA_STREAM_TRACK_KIND_VIDEO, RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE, "late");
+
+        EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(answerPc, &sdp));
+        EXPECT_EQ(STATUS_SUCCESS, createAnswer(answerPc, &sdp));
+        EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(offerPc, &sdp));
+
+        EXPECT_NE(0u, remoteSsrc(pOfferVp8));
+        EXPECT_EQ(((PKvsRtpTransceiver) pAnswerVp8)->sender.ssrc, remoteSsrc(pOfferVp8));
+        EXPECT_NE(0u, remoteSsrc(pOfferOpus));
+        EXPECT_EQ(((PKvsRtpTransceiver) pAnswerOpus)->sender.ssrc, remoteSsrc(pOfferOpus));
+        EXPECT_EQ(0u, remoteSsrc(pLate));
+
+        closePeerConnection(offerPc);
+        closePeerConnection(answerPc);
+        EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&offerPc));
+        EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&answerPc));
+    }
+}
+
 // rtcPeerConnectionGetMetrics() with a NULL transceiver reads RTP stats from the head of the transceiver list: the last added
 // transceiver by default, the first added with keepTransceiverAddOrder.
 TEST_F(SdpApiTest, rtcPeerConnectionGetMetrics_nullTransceiver_outboundRtpFollowsKeepTransceiverAddOrder)

@@ -1245,6 +1245,7 @@ STATUS createPeerConnection(PRtcConfiguration pConfiguration, PRtcPeerConnection
     pKvsPeerConnection->pSrtpSessionLock = MUTEX_CREATE(TRUE);
     pKvsPeerConnection->peerConnectionObjLock = MUTEX_CREATE(FALSE);
     pKvsPeerConnection->dataChannelsLock = MUTEX_CREATE(TRUE);
+    pKvsPeerConnection->answerTransceiversLock = MUTEX_CREATE(FALSE);
     pKvsPeerConnection->connectionState = RTC_PEER_CONNECTION_STATE_NONE;
     pKvsPeerConnection->MTU = pConfiguration->kvsRtcConfiguration.maximumTransmissionUnit == 0
         ? DEFAULT_MTU_SIZE_BYTES
@@ -1395,6 +1396,9 @@ STATUS freePeerConnection(PRtcPeerConnection* ppPeerConnection)
     }
     if (IS_VALID_MUTEX_VALUE(pKvsPeerConnection->dataChannelsLock)) {
         MUTEX_FREE(pKvsPeerConnection->dataChannelsLock);
+    }
+    if (IS_VALID_MUTEX_VALUE(pKvsPeerConnection->answerTransceiversLock)) {
+        MUTEX_FREE(pKvsPeerConnection->answerTransceiversLock);
     }
 
     if (IS_VALID_TIMER_QUEUE_HANDLE(pKvsPeerConnection->timerQueueHandle)) {
@@ -1833,7 +1837,10 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
     // Give each remote m-line's SSRC to the transceiver bound to that m-line. pAnswerTransceivers holds them in m-line order:
     // as answerer, findTransceiversByRemoteDescription() builds it from the offer. As offerer, the answer mirrors our offer,
     // and populateSessionDescriptionMedia() recorded the offered transceivers when it built that offer.
-    CHK_STATUS(setReceiversSsrc(pSessionDescription, pKvsPeerConnection->pAnswerTransceivers, pKvsPeerConnection->pCodecTable));
+    MUTEX_LOCK(pKvsPeerConnection->answerTransceiversLock);
+    retStatus = setReceiversSsrc(pSessionDescription, pKvsPeerConnection->pAnswerTransceivers, pKvsPeerConnection->pCodecTable);
+    MUTEX_UNLOCK(pKvsPeerConnection->answerTransceiversLock);
+    CHK_STATUS(retStatus);
 
     if (NULL != GETENV(DEBUG_LOG_SDP)) {
         DLOGD("REMOTE_SDP:%s\n", pSessionDescriptionInit->sdp);
