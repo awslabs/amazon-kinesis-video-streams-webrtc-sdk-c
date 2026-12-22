@@ -18,8 +18,17 @@ extern "C" {
 #define SIGNALING_SERVICE_TCP_KEEPALIVE_IN_SECONDS                3
 #define SIGNALING_SERVICE_TCP_KEEPALIVE_PROBE_COUNT               3
 #define SIGNALING_SERVICE_TCP_KEEPALIVE_PROBE_INTERVAL_IN_SECONDS 1
-#define SIGNALING_SERVICE_WSS_PING_PONG_INTERVAL_IN_SECONDS       10
 #define SIGNALING_SERVICE_WSS_HANGUP_IN_SECONDS                   7200
+
+// Ping interval. Set it with cmake -DSIGNALING_SERVICE_WSS_PING_PONG_INTERVAL_IN_SECONDS=N, or define it in the compiler flags
+#ifndef SIGNALING_SERVICE_WSS_PING_PONG_INTERVAL_IN_SECONDS
+#define SIGNALING_SERVICE_WSS_PING_PONG_INTERVAL_IN_SECONDS 10
+#endif
+// libwebsockets ignores 0. The KVS WebRTC service quotas list a 10-minute idle connection timeout for signaling.
+// 600 is also below SIGNALING_SERVICE_WSS_HANGUP_IN_SECONDS, so libwebsockets still pings before it hangs up.
+#if SIGNALING_SERVICE_WSS_PING_PONG_INTERVAL_IN_SECONDS < 1 || SIGNALING_SERVICE_WSS_PING_PONG_INTERVAL_IN_SECONDS >= 600
+#error "SIGNALING_SERVICE_WSS_PING_PONG_INTERVAL_IN_SECONDS must be from 1 to 599"
+#endif
 
 // Protocol indexes
 #define PROTOCOL_INDEX_HTTPS 0
