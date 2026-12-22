@@ -223,8 +223,9 @@ Macros</h2></td></tr>
 <tr class="memitem:a7824c32f51de65ab927385137826b81b" id="r_a7824c32f51de65ab927385137826b81b"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7824c32f51de65ab927385137826b81b">MAX_ICE_PWD_LEN</a>&#160;&#160;&#160;256</td></tr>
 <tr class="memitem:ae8fb11058d6fd60fb6e163b8e4704c01" id="r_ae8fb11058d6fd60fb6e163b8e4704c01"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae8fb11058d6fd60fb6e163b8e4704c01">PEER_FRAME_BUFFER_SIZE_INCREMENT_FACTOR</a>&#160;&#160;&#160;1.5</td></tr>
 <tr class="memitem:a838ee13c5f0ec7bf617662a86003f611" id="r_a838ee13c5f0ec7bf617662a86003f611"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a838ee13c5f0ec7bf617662a86003f611">VALID_CHAR_SET_FOR_JSON</a>&#160;&#160;&#160;&quot;0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/&quot;</td></tr>
-<tr class="memitem:ab69b56aeb4d7e6c1ffc5c45bbfdfd74e" id="r_ab69b56aeb4d7e6c1ffc5c45bbfdfd74e"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab69b56aeb4d7e6c1ffc5c45bbfdfd74e">ICE_CANDIDATE_JSON_TEMPLATE</a>&#160;&#160;&#160;(PCHAR) &quot;{\&quot;candidate\&quot;:\&quot;candidate:%s\&quot;,\&quot;sdpMid\&quot;:\&quot;0\&quot;,\&quot;sdpMLineIndex\&quot;:0}&quot;</td></tr>
-<tr class="memitem:a93436c3775827668aaf86d3137a74ef4" id="r_a93436c3775827668aaf86d3137a74ef4"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a93436c3775827668aaf86d3137a74ef4">MAX_ICE_CANDIDATE_JSON_LEN</a>&#160;&#160;&#160;(<a class="el" href="Sdp_8h.html#a3f4e49b0dee0dfffaa1cbf15bc0d1b1f">MAX_SDP_ATTRIBUTE_VALUE_LENGTH</a> + SIZEOF(<a class="el" href="#ab69b56aeb4d7e6c1ffc5c45bbfdfd74e">ICE_CANDIDATE_JSON_TEMPLATE</a>) + 1)</td></tr>
+<tr class="memitem:ab69b56aeb4d7e6c1ffc5c45bbfdfd74e" id="r_ab69b56aeb4d7e6c1ffc5c45bbfdfd74e"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab69b56aeb4d7e6c1ffc5c45bbfdfd74e">ICE_CANDIDATE_JSON_TEMPLATE</a>&#160;&#160;&#160;(PCHAR) &quot;{\&quot;candidate\&quot;:\&quot;candidate:%s\&quot;,\&quot;sdpMid\&quot;:\&quot;%s\&quot;,\&quot;sdpMLineIndex\&quot;:%&quot; PRIu32 &quot;}&quot;</td></tr>
+<tr class="memitem:a93695bf3412c8a101c06736425fa5b9c" id="r_a93695bf3412c8a101c06736425fa5b9c"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a93695bf3412c8a101c06736425fa5b9c">MAX_ICE_CANDIDATE_MID_LEN</a>&#160;&#160;&#160;32</td></tr>
+<tr class="memitem:a93436c3775827668aaf86d3137a74ef4" id="r_a93436c3775827668aaf86d3137a74ef4"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a93436c3775827668aaf86d3137a74ef4">MAX_ICE_CANDIDATE_JSON_LEN</a>&#160;&#160;&#160;(<a class="el" href="Sdp_8h.html#a3f4e49b0dee0dfffaa1cbf15bc0d1b1f">MAX_SDP_ATTRIBUTE_VALUE_LENGTH</a> + SIZEOF(<a class="el" href="#ab69b56aeb4d7e6c1ffc5c45bbfdfd74e">ICE_CANDIDATE_JSON_TEMPLATE</a>) + <a class="el" href="#a93695bf3412c8a101c06736425fa5b9c">MAX_ICE_CANDIDATE_MID_LEN</a> + 10 + 1)</td></tr>
 <tr class="memitem:a15a20e6b29d7a3ab5af1bee5ba8cc5e2" id="r_a15a20e6b29d7a3ab5af1bee5ba8cc5e2"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a15a20e6b29d7a3ab5af1bee5ba8cc5e2">CODEC_HASH_TABLE_BUCKET_COUNT</a>&#160;&#160;&#160;50</td></tr>
 <tr class="memitem:a2285baf450dcb102c456632b4c004598" id="r_a2285baf450dcb102c456632b4c004598"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2285baf450dcb102c456632b4c004598">CODEC_HASH_TABLE_BUCKET_LENGTH</a>&#160;&#160;&#160;2</td></tr>
 <tr class="memitem:ade11168a50c94b173b23ccc23b5340c0" id="r_ade11168a50c94b173b23ccc23b5340c0"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ade11168a50c94b173b23ccc23b5340c0">RTX_HASH_TABLE_BUCKET_COUNT</a>&#160;&#160;&#160;50</td></tr>
@@ -261,7 +262,6 @@ Functions</h2></td></tr>
 <tr class="memitem:aff02e7ec6c65997d8edfd7cd7d958e85" id="r_aff02e7ec6c65997d8edfd7cd7d958e85"><td class="memItemLeft" align="right" valign="top">VOID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aff02e7ec6c65997d8edfd7cd7d958e85">onSctpSessionDataChannelMessage</a> (UINT64, UINT32, BOOL, PBYTE, UINT32)</td></tr>
 <tr class="memitem:aa34eadac7af9320a1336c5b7610ef1a7" id="r_aa34eadac7af9320a1336c5b7610ef1a7"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa34eadac7af9320a1336c5b7610ef1a7">onSctpSessionDataChannelOpen</a> (UINT64, UINT32, PBYTE, UINT32, <a class="el" href="group__PublicStructures.html#gab970e0095d779c18c106620eac5fbbc6">PRtcDataChannelInit</a>)</td></tr>
 <tr class="memitem:a897a85bffab77e5c0cfefaab652e29c1" id="r_a897a85bffab77e5c0cfefaab652e29c1"><td class="memItemLeft" align="right" valign="top">VOID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a897a85bffab77e5c0cfefaab652e29c1">onSctpSessionDataChannelAck</a> (UINT64, UINT32)</td></tr>
-<tr class="memitem:a0e32920d5c959e3612c28468ddb81588" id="r_a0e32920d5c959e3612c28468ddb81588"><td class="memItemLeft" align="right" valign="top">BOOL&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0e32920d5c959e3612c28468ddb81588">onSctpSessionDataChannelClose</a> (UINT64, UINT32)</td></tr>
 <tr class="memitem:aa5448d76d0c513e03f33a1aca0375101" id="r_aa5448d76d0c513e03f33a1aca0375101"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa5448d76d0c513e03f33a1aca0375101">sendPacketToRtpReceiver</a> (<a class="el" href="#a545e0bebf606e9070020c98b3f9c2864">PKvsPeerConnection</a>, PBYTE, UINT32)</td></tr>
 <tr class="memitem:a9fa2bc034a32d19488f1b433a2348756" id="r_a9fa2bc034a32d19488f1b433a2348756"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9fa2bc034a32d19488f1b433a2348756">changePeerConnectionState</a> (<a class="el" href="#a545e0bebf606e9070020c98b3f9c2864">PKvsPeerConnection</a>, <a class="el" href="group__PublicEnums.html#ga1a8485527953d22957465fb016c44bec">RTC_PEER_CONNECTION_STATE</a>)</td></tr>
 <tr class="memitem:af0ad3d177811599deddecc881ae3714d" id="r_af0ad3d177811599deddecc881ae3714d"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af0ad3d177811599deddecc881ae3714d">twccManagerOnPacketSent</a> (<a class="el" href="#a545e0bebf606e9070020c98b3f9c2864">PKvsPeerConnection</a>, <a class="el" href="RtpPacket_8h.html#a5ccfed90db2c55b24f209f218c92ec39">PRtpPacket</a>)</td></tr>
@@ -354,7 +354,7 @@ Functions</h2></td></tr>
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">#define ICE_CANDIDATE_JSON_TEMPLATE&#160;&#160;&#160;(PCHAR) &quot;{\&quot;candidate\&quot;:\&quot;candidate:%s\&quot;,\&quot;sdpMid\&quot;:\&quot;0\&quot;,\&quot;sdpMLineIndex\&quot;:0}&quot;</td>
+          <td class="memname">#define ICE_CANDIDATE_JSON_TEMPLATE&#160;&#160;&#160;(PCHAR) &quot;{\&quot;candidate\&quot;:\&quot;candidate:%s\&quot;,\&quot;sdpMid\&quot;:\&quot;%s\&quot;,\&quot;sdpMLineIndex\&quot;:%&quot; PRIu32 &quot;}&quot;</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -424,7 +424,21 @@ Functions</h2></td></tr>
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">#define MAX_ICE_CANDIDATE_JSON_LEN&#160;&#160;&#160;(<a class="el" href="Sdp_8h.html#a3f4e49b0dee0dfffaa1cbf15bc0d1b1f">MAX_SDP_ATTRIBUTE_VALUE_LENGTH</a> + SIZEOF(<a class="el" href="#ab69b56aeb4d7e6c1ffc5c45bbfdfd74e">ICE_CANDIDATE_JSON_TEMPLATE</a>) + 1)</td>
+          <td class="memname">#define MAX_ICE_CANDIDATE_JSON_LEN&#160;&#160;&#160;(<a class="el" href="Sdp_8h.html#a3f4e49b0dee0dfffaa1cbf15bc0d1b1f">MAX_SDP_ATTRIBUTE_VALUE_LENGTH</a> + SIZEOF(<a class="el" href="#ab69b56aeb4d7e6c1ffc5c45bbfdfd74e">ICE_CANDIDATE_JSON_TEMPLATE</a>) + <a class="el" href="#a93695bf3412c8a101c06736425fa5b9c">MAX_ICE_CANDIDATE_MID_LEN</a> + 10 + 1)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a93695bf3412c8a101c06736425fa5b9c" name="a93695bf3412c8a101c06736425fa5b9c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a93695bf3412c8a101c06736425fa5b9c">&#9670;&#160;</a></span>MAX_ICE_CANDIDATE_MID_LEN</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define MAX_ICE_CANDIDATE_MID_LEN&#160;&#160;&#160;32</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -1027,27 +1041,6 @@ Here is the caller graph for this function:</div>
       <table class="memname">
         <tr>
           <td class="memname">VOID onSctpSessionDataChannelAck </td>
-          <td>(</td>
-          <td class="paramtype">UINT64</td>          <td class="paramname"><span class="paramname"><em>customData</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">UINT32</td>          <td class="paramname"><span class="paramname"><em>channelId</em></span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a0e32920d5c959e3612c28468ddb81588" name="a0e32920d5c959e3612c28468ddb81588"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0e32920d5c959e3612c28468ddb81588">&#9670;&#160;</a></span>onSctpSessionDataChannelClose()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">BOOL onSctpSessionDataChannelClose </td>
           <td>(</td>
           <td class="paramtype">UINT64</td>          <td class="paramname"><span class="paramname"><em>customData</em></span>, </td>
         </tr>

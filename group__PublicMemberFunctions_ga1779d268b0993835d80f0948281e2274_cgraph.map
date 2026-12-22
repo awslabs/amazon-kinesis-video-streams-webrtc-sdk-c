@@ -1,19 +1,21 @@
 <map id="createOffer" name="createOffer">
-<area shape="rect" id="Node000001" title="Populate the provided answer that contains an RFC 3264 offer with the supported configurations for th..." alt="" coords="5,525,100,553"/>
-<area shape="rect" id="Node000002" href="$SessionDescription_8c.html#a61cd534b376d8c202cc37711aebd3640" title=" " alt="" coords="148,392,350,420"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="73,523,215,426,214,431,76,527"/>
-<area shape="rect" id="Node000033" href="$Serialize_8c.html#a9c41cb60fca74b4572e2fe2bc816b919" title=" " alt="" coords="149,525,349,553"/>
-<area shape="poly" id="edge36_Node000001_Node000033" title=" " alt="" coords="99,537,135,538,131,541,101,542"/>
-<area shape="rect" id="Node000041" href="$SessionDescription_8c.html#affc8f43d98ecc117388ea77bd4ed9844" title=" " alt="" coords="158,577,340,605"/>
-<area shape="poly" id="edge44_Node000001_Node000041" title=" " alt="" coords="99,549,148,562,181,572,177,574,147,567,101,554"/>
+<area shape="rect" id="Node000001" title="Populate the provided answer that contains an RFC 3264 offer with the supported configurations for th..." alt="" coords="5,543,100,570"/>
+<area shape="rect" id="Node000002" href="$SessionDescription_8c.html#a61cd534b376d8c202cc37711aebd3640" title=" " alt="" coords="148,335,350,362"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="65,541,223,371,224,377,69,544"/>
+<area shape="rect" id="Node000034" href="$Serialize_8c.html#a9c41cb60fca74b4572e2fe2bc816b919" title=" " alt="" coords="149,543,349,570"/>
+<area shape="poly" id="edge37_Node000001_Node000034" title=" " alt="" coords="99,554,135,555,131,558,101,559"/>
+<area shape="rect" id="Node000042" href="$SessionDescription_8c.html#affc8f43d98ecc117388ea77bd4ed9844" title=" " alt="" coords="158,595,340,622"/>
+<area shape="poly" id="edge45_Node000001_Node000042" title=" " alt="" coords="100,566,148,579,181,589,177,591,147,584,101,572"/>
 <area shape="rect" id="Node000003" href="$SessionDescription_8c.html#a1f9d1d11409965815589bc2fdccb5168" title=" " alt="" coords="398,326,600,371"/>
-<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="311,389,386,373,382,376,314,394"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="350,346,385,347,380,350,352,351"/>
+<area shape="rect" id="Node000033" href="$SessionDescription_8c.html#acb099e85f12057b9ee891a148414157f" title=" " alt="" coords="416,275,582,302"/>
+<area shape="poly" id="edge36_Node000002_Node000033" title=" " alt="" coords="308,332,426,305,421,308,311,336"/>
 <area shape="rect" id="Node000004" href="$Dtls__openssl_8c.html#a4c2dce34c8d293f6f909ff103da3a0e0" title=" " alt="" coords="648,49,868,94"/>
-<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="520,324,724,106,728,103,523,328"/>
+<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="582,323,599,312,617,291,626,271,633,249,646,222,688,159,728,108,732,104,693,162,651,224,638,251,631,273,621,294,602,316,585,328"/>
 <area shape="rect" id="Node000007" href="$SessionDescription_8c.html#a0cd24200ec6c1dd7be231b915dac66b2" title=" " alt="" coords="661,236,855,280"/>
-<area shape="poly" id="edge6_Node000003_Node000007" title=" " alt="" coords="564,323,680,284,676,287,566,328"/>
+<area shape="poly" id="edge6_Node000003_Node000007" title=" " alt="" coords="565,323,599,311,681,285,676,287,601,316,568,328"/>
 <area shape="rect" id="Node000024" href="$SessionDescription_8c.html#a898075fcd147ac2e41ea84a3bdba0df6" title=" " alt="" coords="686,447,830,474"/>
-<area shape="poly" id="edge25_Node000003_Node000024" title=" " alt="" coords="579,369,602,381,617,394,626,407,635,420,650,432,674,444,668,444,647,436,631,424,622,410,613,398,599,385,579,374"/>
+<area shape="poly" id="edge25_Node000003_Node000024" title=" " alt="" coords="579,369,602,381,617,394,626,407,635,420,650,432,674,444,668,445,647,436,631,424,622,410,613,398,599,385,579,374"/>
 <area shape="rect" id="Node000025" href="$SessionDescription_8c.html#a6d4a7bcbc9ce3f26093010f4b249d2f0" title=" " alt="" coords="657,326,859,371"/>
 <area shape="poly" id="edge26_Node000003_Node000025" title=" " alt="" coords="600,346,644,348,639,349,601,351"/>
 <area shape="rect" id="Node000029" href="$SessionDescription_8c.html#a9fecd42e1442a5af05d3aa5cdb100c75" title=" " alt="" coords="655,395,861,422"/>
@@ -70,18 +72,18 @@
 <area shape="poly" id="edge34_Node000029_Node000031" title=" " alt="" coords="836,420,869,433,884,443,894,453,903,462,917,471,935,481,930,481,914,476,900,466,890,456,880,447,866,438,836,426"/>
 <area shape="rect" id="Node000032" href="$SessionDescription_8c.html#a62c3627a771e5263705575905d54e35e" title=" " alt="" coords="928,539,1115,566"/>
 <area shape="poly" id="edge35_Node000029_Node000032" title=" " alt="" coords="847,420,869,433,888,456,894,480,900,503,917,524,926,532,920,531,914,528,896,505,889,481,883,458,866,437,847,426"/>
-<area shape="rect" id="Node000034" href="$Serialize_8c.html#afa5128b447f8dfb2d9bf224d9d720db4" title=" " alt="" coords="432,551,566,578"/>
-<area shape="poly" id="edge37_Node000033_Node000034" title=" " alt="" coords="349,547,419,555,414,557,350,552"/>
-<area shape="rect" id="Node000035" href="$Serialize_8c.html#a96dd428f998a5119c4c210ddf6e06810" title=" " alt="" coords="404,602,594,647"/>
-<area shape="poly" id="edge38_Node000033_Node000035" title=" " alt="" coords="312,551,351,563,399,587,416,596,411,596,397,592,349,568,312,556"/>
-<area shape="rect" id="Node000036" href="$Serialize_8c.html#ac0699e6126a01fe054413d26b9348343" title=" " alt="" coords="422,671,577,698"/>
-<area shape="poly" id="edge39_Node000033_Node000036" title=" " alt="" coords="330,551,352,564,363,575,370,588,377,612,383,635,389,646,400,657,410,666,405,665,396,661,385,650,378,637,371,613,365,590,359,579,348,568,329,556"/>
-<area shape="rect" id="Node000037" href="$Serialize_8c.html#acd10030eccbfc928aa360fc45f69c47c" title=" " alt="" coords="442,723,557,750"/>
-<area shape="poly" id="edge40_Node000033_Node000037" title=" " alt="" coords="333,551,352,564,366,582,374,601,377,638,379,674,386,691,400,708,429,727,424,726,396,712,382,694,374,675,371,638,369,602,362,585,348,568,332,556"/>
-<area shape="rect" id="Node000038" href="$Serialize_8c.html#a5ba4149920c4aa1834e1eb78987b4320" title=" " alt="" coords="416,395,582,422"/>
-<area shape="poly" id="edge41_Node000033_Node000038" title=" " alt="" coords="265,523,321,479,358,454,397,433,419,426,414,429,399,438,360,459,324,483,268,527"/>
-<area shape="rect" id="Node000039" href="$Serialize_8c.html#a16b10a96a9a84967e5aa8133c65ec33e" title=" " alt="" coords="408,447,591,474"/>
-<area shape="poly" id="edge42_Node000033_Node000039" title=" " alt="" coords="287,522,397,485,428,478,424,480,399,490,289,527"/>
-<area shape="rect" id="Node000040" href="$Serialize_8c.html#a864e3e307a205326f3cd134c7492f35f" title=" " alt="" coords="437,499,561,526"/>
-<area shape="poly" id="edge43_Node000033_Node000040" title=" " alt="" coords="349,526,424,520,420,522,350,531"/>
+<area shape="rect" id="Node000035" href="$Serialize_8c.html#afa5128b447f8dfb2d9bf224d9d720db4" title=" " alt="" coords="432,724,566,752"/>
+<area shape="poly" id="edge38_Node000034_Node000035" title=" " alt="" coords="332,568,352,581,365,597,373,614,377,647,380,679,387,694,400,709,420,725,415,724,396,713,383,697,375,680,371,647,368,615,361,600,348,585,331,574"/>
+<area shape="rect" id="Node000036" href="$Serialize_8c.html#a96dd428f998a5119c4c210ddf6e06810" title=" " alt="" coords="404,396,594,440"/>
+<area shape="poly" id="edge39_Node000034_Node000036" title=" " alt="" coords="265,540,322,497,397,450,413,445,408,448,399,455,325,501,269,544"/>
+<area shape="rect" id="Node000037" href="$Serialize_8c.html#ac0699e6126a01fe054413d26b9348343" title=" " alt="" coords="422,464,577,492"/>
+<area shape="poly" id="edge40_Node000034_Node000037" title=" " alt="" coords="287,540,397,502,428,495,424,497,399,507,289,545"/>
+<area shape="rect" id="Node000038" href="$Serialize_8c.html#acd10030eccbfc928aa360fc45f69c47c" title=" " alt="" coords="442,516,557,544"/>
+<area shape="poly" id="edge41_Node000034_Node000038" title=" " alt="" coords="349,543,428,537,423,539,350,548"/>
+<area shape="rect" id="Node000039" href="$Serialize_8c.html#a5ba4149920c4aa1834e1eb78987b4320" title=" " alt="" coords="416,568,582,596"/>
+<area shape="poly" id="edge42_Node000034_Node000039" title=" " alt="" coords="349,564,403,571,398,573,350,569"/>
+<area shape="rect" id="Node000040" href="$Serialize_8c.html#a16b10a96a9a84967e5aa8133c65ec33e" title=" " alt="" coords="408,620,591,648"/>
+<area shape="poly" id="edge43_Node000034_Node000040" title=" " alt="" coords="312,568,351,581,399,605,424,615,419,615,397,610,349,586,312,574"/>
+<area shape="rect" id="Node000041" href="$Serialize_8c.html#a864e3e307a205326f3cd134c7492f35f" title=" " alt="" coords="437,672,561,700"/>
+<area shape="poly" id="edge44_Node000034_Node000041" title=" " alt="" coords="328,568,352,581,369,600,376,620,384,639,400,657,425,673,420,672,396,661,379,642,372,622,364,603,348,585,327,573"/>
 </map>
