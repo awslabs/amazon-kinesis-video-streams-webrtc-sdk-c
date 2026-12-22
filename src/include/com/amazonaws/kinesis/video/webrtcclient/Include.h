@@ -1751,7 +1751,7 @@ typedef struct {
 
     BOOL retry; //!< Flag determines if a retry of the network calls is to be done on errors up to max retry times
 
-    BOOL reconnect; //!< Attempt reconnection on connection drop. If FALSE, errorReportFn receives STATUS_SIGNALING_WEBSOCKET_CONNECTION_LOST.
+    BOOL reconnect; //!< Flag determines if reconnection should be attempted on connection drop
 
     UINT64 messageTtl; //!< The message TTL. Must be in the range of 5ns and 120ns.
                        //!< Specifying zero will default to 60ns
