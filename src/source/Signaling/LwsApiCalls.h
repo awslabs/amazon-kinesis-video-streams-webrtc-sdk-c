@@ -263,7 +263,7 @@ PVOID lwsListenerHandler(PVOID);
 // Retry thread
 PVOID reconnectHandler(PVOID);
 
-// Starts a detached reconnectHandler() thread and accounts for it in reconnecterTracker.
+// Starts a detached reconnect or close notification thread and accounts for it in reconnecterTracker.
 // Called from the WSS callback with lwsServiceLock held.
 STATUS startReconnectHandler(PSignalingClient);
 
