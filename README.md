@@ -299,7 +299,7 @@ Available per-dependency flags:
 
 ### Building against OpenSSL 3.x
 
-Starting with v1.20.0, the SDK builds and runs against OpenSSL 3.x in addition to the existing 1.1.1t and 1.0.2 paths. OpenSSL 1.1.1 reached End-of-Life in September 2023 and no longer receives security patches, so we recommend moving to 3.x on new deployments. All 3.x code paths sit behind `#if OPENSSL_VERSION_NUMBER >= 0x30000000L` guards and the existing 1.1.1t, 1.0.2 and the mbedTLS path is code paths are unaffected.
+Starting with v1.20.0, the SDK builds and runs against OpenSSL 3.x in addition to the existing 1.1.1t path. OpenSSL 1.1.1 reached End-of-Life in September 2023 and no longer receives security patches, so we recommend moving to 3.x on new deployments. All 3.x code paths sit behind `#if OPENSSL_VERSION_NUMBER >= 0x30000000L` guards and the existing 1.1.1t and mbedTLS code paths are unaffected.
 
 Build OpenSSL 3.x from source alongside the SDK:
 

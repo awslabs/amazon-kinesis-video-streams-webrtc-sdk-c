@@ -1,0 +1,83 @@
+# Targets and build options for .github/workflows/cross-compilation.yml.
+#
+# The workflow runs one job per target. Each job builds every combination of
+# one value from each option list below, then checks that the test binary and
+# the sample match the target's file-expected-output (a fixed string).
+#
+# dependency-options: options that change how the dependencies are built.
+#   Each combination of these builds the dependencies once.
+# library-options: options that change only the library. Their combinations
+#   reuse the dependencies of the dependency-options combination they belong
+#   to, so a library option must not change which dependencies are built or
+#   how.
+#
+# To add a combination, add a value to a list, or add a new list under the
+# group it belongs to. Each value needs a name and cmake_flags (use "" for
+# none). Then check the file and list the combinations with:
+#
+#   scripts/load-cross-compilation-matrix.sh
+#
+# The script fails, before any build, on:
+#   - a missing, empty, unknown or misspelled key, a key written twice, or a
+#     merge key (<<) that is not the first key of its mapping;
+#   - a duplicate name, or 2 values of one list with the same cmake_flags;
+#   - quotes or backslashes in cmake_flags, which cmake would get as part of a value;
+#   - an option set in more than one list, or in a list and in the targets;
+#   - a library option that CMakeLists.txt passes to a dependency build.
+# It finds those options only as -DX=${Y} in the set(BUILD_ARGS ...),
+# list(APPEND BUILD_ARGS ...) and build_dependency(...) blocks of
+# CMakeLists.txt. The build step also compares the expanded arguments of every
+# build_dependency() call with those of the combination that built the
+# dependencies, and fails if they differ. That catches an option that reaches
+# them another way, such as through CMAKE_C_FLAGS.
+#
+# Each combination adds 5 minutes to its target job's time limit.
+
+targets:
+  - name: mips-32
+    runner: public.ecr.aws/ubuntu/ubuntu:22.04_stable
+    install: gcc-mips-linux-gnu g++-mips-linux-gnu
+    cc: mips-linux-gnu-gcc
+    cxx: mips-linux-gnu-g++
+    cmake_flags: -DBUILD_OPENSSL_PLATFORM=linux-mips32 -DBUILD_LIBSRTP_HOST_PLATFORM=x86_64-unknown-linux-gnu -DBUILD_LIBSRTP_DESTINATION_PLATFORM=mips-unknown-linux-gnu
+    file-expected-output: "ELF 32-bit MSB executable, MIPS, MIPS32"
+  - name: arm-32
+    runner: public.ecr.aws/ubuntu/ubuntu:22.04_stable
+    install: gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
+    cc: arm-linux-gnueabihf-gcc
+    cxx: arm-linux-gnueabihf-g++
+    cmake_flags: -DBUILD_OPENSSL_PLATFORM=linux-generic32 -DBUILD_LIBSRTP_HOST_PLATFORM=x86_64-unknown-linux-gnu -DBUILD_LIBSRTP_DESTINATION_PLATFORM=arm-unknown-linux-uclibcgnueabi
+    file-expected-output: "ELF 32-bit LSB pie executable, ARM"
+  - name: arm-64
+    runner: public.ecr.aws/ubuntu/ubuntu:22.04_stable
+    install: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+    cc: aarch64-linux-gnu-gcc
+    cxx: aarch64-linux-gnu-g++
+    cmake_flags: -DBUILD_OPENSSL_PLATFORM=linux-generic64 -DBUILD_LIBSRTP_HOST_PLATFORM=x86_64-unknown-linux-gnu -DBUILD_LIBSRTP_DESTINATION_PLATFORM=arm-unknown-linux-uclibcgnueabi
+    file-expected-output: "ELF 64-bit LSB pie executable, ARM"
+  - name: aarch-64
+    runner: public.ecr.aws/ubuntu/ubuntu:22.04_stable
+    install: gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+    cc: aarch64-linux-gnu-gcc
+    cxx: aarch64-linux-gnu-g++
+    cmake_flags: -DBUILD_OPENSSL_PLATFORM=linux-aarch64 -DBUILD_LIBSRTP_HOST_PLATFORM=x86_64-unknown-linux-gnu -DBUILD_LIBSRTP_DESTINATION_PLATFORM=arm-unknown-linux-uclibcgnueabi
+    file-expected-output: "ELF 64-bit LSB pie executable, ARM"
+
+dependency-options:
+  build-type:
+    - name: Shared
+      cmake_flags: -DBUILD_STATIC_LIBS=OFF
+    - name: Static
+      cmake_flags: -DBUILD_STATIC_LIBS=ON
+  crypto:
+    - name: OpenSSL
+      cmake_flags: -DUSE_OPENSSL=ON -DUSE_MBEDTLS=OFF
+    - name: MbedTLS
+      cmake_flags: -DUSE_OPENSSL=OFF -DUSE_MBEDTLS=ON
+
+library-options:
+  threadpool:
+    - name: Threadpool On
+      cmake_flags: -DENABLE_KVS_THREADPOOL=ON
+    - name: Threadpool Off
+      cmake_flags: -DENABLE_KVS_THREADPOOL=OFF

@@ -49,7 +49,7 @@ make -j$(nproc)
 
 AWS-LC cannot be combined with `-DUSE_MBEDTLS=ON` or `-DUSE_OPENSSL3=ON`. FIPS mode cannot be combined with `-DADDRESS_SANITIZER=ON` or `-DMEMORY_SANITIZER=ON`.
 
-Use a separate dependency folder for each crypto backend. AWS-LC and OpenSSL install libraries with the same names.
+Use a separate dependency folder for each crypto backend. AWS-LC and OpenSSL install libraries with the same names. FIPS and non-FIPS AWS-LC builds also need separate folders.
 
 ```bash
 cmake .. -DUSE_AWS_LC=ON -DOPEN_SRC_INSTALL_PREFIX=$PWD/../open-source-awslc
@@ -87,6 +87,10 @@ In FIPS mode, the SDK offers only FIPS-approved key exchange groups. `X25519` on
 ### TURN uses MD5
 
 TURN long-term credentials use an MD5 key, as the TURN specification requires ([RFC 8489](https://www.rfc-editor.org/rfc/rfc8489)). MD5 is not a FIPS-approved algorithm. In FIPS mode, AWS-LC still allows MD5, so TURN keeps working. Include this in your compliance review if your application uses TURN.
+
+### RSA certificates
+
+The SDK generates an ECDSA P-256 certificate by default. If you set `generateRSACertificate`, a FIPS build needs `generatedCertificateBits` of 2048 or more, in steps of 128, such as 2048, 3072 or 4096. Set it to 0 to use the default, 2048 bits. Other sizes make `createPeerConnection()` fail with `STATUS_CERTIFICATE_GENERATION_FAILED`.
 
 ### Checking crypto calls in your application
 
@@ -147,10 +151,14 @@ cmake .. -DUSE_AWS_LC=ON
 
 Removing the `build` folder alone does not fix this.
 
+### `is a non-FIPS AWS-LC` or `is the AWS-LC FIPS module` when you configure
+
+The dependency folder holds AWS-LC from an earlier build of the other kind, FIPS or non-FIPS. Remove the dependency folder and configure again, or use a separate folder.
+
 ### The two versions in the startup log differ
 
 The application loaded a different libcrypto at runtime, usually a system OpenSSL. Check `LD_LIBRARY_PATH` and `ldd` on Linux, or `DYLD_LIBRARY_PATH` and `otool -L` on macOS.
 
 ### `AWS-LC FIPS MISMATCH` in the startup log
 
-The SDK was built with `-DUSE_AWS_LC_FIPS=ON` but linked a non-FIPS AWS-LC. Remove the dependency folder and configure again.
+The SDK was built with `-DUSE_AWS_LC_FIPS=ON` but loaded a non-FIPS AWS-LC at runtime. `initKvsWebRtc()` and `createSignalingClientSync()` return `STATUS_AWS_LC_FIPS_MODE_MISMATCH`. Check which libcrypto the application loads, as described in the previous section.

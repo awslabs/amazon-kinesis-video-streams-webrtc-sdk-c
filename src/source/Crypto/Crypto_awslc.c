@@ -105,16 +105,11 @@ VOID awsLcLogCryptoBackend(VOID)
     }
 
     /*
-     * A mismatch here is a real build defect, not cosmetic. It means the SDK was
-     * configured with -DUSE_AWS_LC_FIPS=ON but linked against a non-FIPS AWS-LC
-     * (or the reverse) - typically a stale artifact left in OPEN_SRC_INSTALL_PREFIX
-     * from an earlier non-FIPS configure, since build_dependency() skips the
-     * rebuild when it finds an existing libssl.
+     * A FIPS build that loads a non-FIPS AWS-LC is refused by awsLcCheckFipsMode(),
+     * which initKvsWebRtc() calls right after this banner. The reverse only
+     * warns: a non-FIPS build that loads the FIPS module is not less secure.
      */
-    if (fipsExpected && !fipsBuild) {
-        DLOGE("AWS-LC FIPS MISMATCH: built with -DUSE_AWS_LC_FIPS=ON but the linked AWS-LC is NOT a FIPS build. "
-              "This binary is not FIPS-validated. Remove the stale dependency install prefix and reconfigure.");
-    } else if (!fipsExpected && fipsBuild) {
+    if (!fipsExpected && fipsBuild) {
         DLOGW("Linked AWS-LC is a FIPS build although -DUSE_AWS_LC_FIPS was not set.");
     }
 

@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       AWS_KVS_LOG_LEVEL: 2
+    timeout-minutes: 20
 
     strategy:
       matrix:
@@ -78,6 +79,7 @@ jobs:
     env:
       AWS_KVS_LOG_LEVEL: 2
       CHANNEL_NAME: SampleChannel4Video1Audio
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: read
@@ -144,6 +146,7 @@ jobs:
     env:
       AWS_KVS_LOG_LEVEL: 2
       CHANNEL_NAME: SampleChannel4Video0Audio
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: read
@@ -209,6 +212,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       AWS_KVS_LOG_LEVEL: 2
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: read

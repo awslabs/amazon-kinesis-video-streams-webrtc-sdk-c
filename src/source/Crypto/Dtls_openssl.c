@@ -1,6 +1,42 @@
 #define LOG_CLASS "DTLS_openssl"
 #include "../Include_i.h"
 
+// The key exchange groups by IANA id and OpenSSL NID
+static const struct {
+    UINT16 iana;
+    INT32 nid;
+} DTLS_OPENSSL_KEY_EXCHANGE_GROUPS[] = {
+    {DTLS_KEY_EXCHANGE_GROUP_SECP256R1, NID_X9_62_prime256v1},
+    {DTLS_KEY_EXCHANGE_GROUP_SECP384R1, NID_secp384r1},
+    {DTLS_KEY_EXCHANGE_GROUP_SECP521R1, NID_secp521r1},
+#if (OPENSSL_VERSION_NUMBER >= 0x10100000L)
+    {DTLS_KEY_EXCHANGE_GROUP_X25519, NID_X25519},
+#endif
+#if (OPENSSL_VERSION_NUMBER >= 0x10101000L)
+    {DTLS_KEY_EXCHANGE_GROUP_X448, NID_X448},
+#endif
+};
+
+// Maps the key exchange groups (IANA ids, ending at the first 0) to OpenSSL NIDs; a group this OpenSSL lacks fails with
+// STATUS_INVALID_ARG
+static STATUS dtlsKeyExchangeGroupNids(PUINT16 pGroups, PINT32 pNids, PUINT32 pCount)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    UINT32 i, j;
+
+    for (i = 0; i < MAX_DTLS_KEY_EXCHANGE_GROUPS && pGroups[i] != 0; i++) {
+        for (j = 0; j < ARRAY_SIZE(DTLS_OPENSSL_KEY_EXCHANGE_GROUPS) && DTLS_OPENSSL_KEY_EXCHANGE_GROUPS[j].iana != pGroups[i]; j++) {
+        }
+        CHK_ERR(j < ARRAY_SIZE(DTLS_OPENSSL_KEY_EXCHANGE_GROUPS), STATUS_INVALID_ARG, "DTLS key exchange group %u is not in this OpenSSL",
+                pGroups[i]);
+        pNids[i] = DTLS_OPENSSL_KEY_EXCHANGE_GROUPS[j].nid;
+    }
+    *pCount = i;
+
+CleanUp:
+    return retStatus;
+}
+
 INT32 dtlsCertificateVerifyCallback(INT32 preverify_ok, X509_STORE_CTX* ctx)
 {
     SSL* pSsl = NULL;
@@ -201,6 +237,49 @@ CleanUp:
     return retStatus;
 }
 
+#ifdef KVS_USE_AWS_LC
+/*
+ * In an AWS-LC FIPS build, EVP_PKEY_keygen generates the key with the
+ * FIPS-approved EC_KEY_generate_key_fips or RSA_generate_key_fips. The FIPS
+ * security policy lists EC_KEY_generate_key and RSA_generate_key_ex as not
+ * approved. RSA_generate_key_fips accepts only RSA sizes of 2048 bits or more
+ * that are a multiple of 128. In a non-FIPS build, EVP_PKEY_keygen calls
+ * EC_KEY_generate_key or RSA_generate_key_ex.
+ */
+STATUS awsLcGenerateCertificateKey(INT32 certificateBits, BOOL generateRSACertificate, EVP_PKEY** ppPkey)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    EVP_PKEY_CTX* pKeyCtx = NULL;
+    EVP_PKEY* pPkey = NULL;
+
+    CHK(ppPkey != NULL, STATUS_NULL_ARG);
+    CHK((pKeyCtx = EVP_PKEY_CTX_new_id(generateRSACertificate ? EVP_PKEY_RSA : EVP_PKEY_EC, NULL)) != NULL, STATUS_CERTIFICATE_GENERATION_FAILED);
+    CHK(EVP_PKEY_keygen_init(pKeyCtx) == 1, STATUS_CERTIFICATE_GENERATION_FAILED);
+    if (generateRSACertificate) {
+        CHK(EVP_PKEY_CTX_set_rsa_keygen_bits(pKeyCtx, certificateBits) == 1, STATUS_CERTIFICATE_GENERATION_FAILED);
+    } else {
+        CHK(EVP_PKEY_CTX_set_ec_paramgen_curve_nid(pKeyCtx, NID_X9_62_prime256v1) == 1, STATUS_CERTIFICATE_GENERATION_FAILED);
+    }
+    CHK_ERR(EVP_PKEY_keygen(pKeyCtx, &pPkey) == 1, STATUS_CERTIFICATE_GENERATION_FAILED, "Certificate key generation failed (RSA: %d, bits: %d)",
+            generateRSACertificate, certificateBits);
+
+    *ppPkey = pPkey;
+    pPkey = NULL;
+
+CleanUp:
+    if (pPkey != NULL) {
+        EVP_PKEY_free(pPkey);
+    }
+    if (pKeyCtx != NULL) {
+        EVP_PKEY_CTX_free(pKeyCtx);
+    }
+
+    LEAVES();
+    return retStatus;
+}
+#endif
+
 STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificate, X509** ppCert, EVP_PKEY** ppPkey)
 {
     ENTERS();
@@ -211,7 +290,9 @@ STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificat
     CHK(ppCert != NULL && ppPkey != NULL, STATUS_NULL_ARG);
     CHK_STATUS(dtlsFillPseudoRandomBits((PBYTE) &certSn, SIZEOF(UINT64)));
 
-#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+#if defined(KVS_USE_AWS_LC)
+    CHK_STATUS(awsLcGenerateCertificateKey(certificateBits, generateRSACertificate, ppPkey));
+#elif OPENSSL_VERSION_NUMBER >= 0x30000000L
     /* OpenSSL 3.x: use EVP_PKEY_Q_keygen for key generation */
     if (generateRSACertificate) {
         *ppPkey = EVP_PKEY_Q_keygen(NULL, NULL, "RSA", (size_t) certificateBits);
@@ -239,14 +320,7 @@ STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificat
         } else {
             CHK((eccGroup = OBJ_txt2nid("prime256v1")) != NID_undef, STATUS_CERTIFICATE_GENERATION_FAILED);
             CHK((eccKey = EC_KEY_new_by_curve_name(eccGroup)) != NULL, STATUS_CERTIFICATE_GENERATION_FAILED);
-#ifndef KVS_USE_AWS_LC
-            /* AWS-LC declares EC_KEY_set_asn1_flag OPENSSL_DEPRECATED and
-             * documents it as a no-op, because AWS-LC only ever supports
-             * OPENSSL_EC_NAMED_CURVE - which is exactly what this call requests.
-             * Skipping it keeps the encoding identical while allowing AWS-LC
-             * builds to compile under -DCOMPILER_WARNINGS=ON (-Wall -Werror). */
             EC_KEY_set_asn1_flag(eccKey, OPENSSL_EC_NAMED_CURVE);
-#endif
             CHK(EC_KEY_generate_key(eccKey) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
             CHK(EVP_PKEY_assign_EC_KEY(*ppPkey, eccKey) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
         }
@@ -272,7 +346,9 @@ STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificat
     X509_NAME_add_entry_by_txt(pX509Name, "CN", MBSTRING_ASC, (PUINT8) GENERATED_CERTIFICATE_NAME, -1, -1, 0);
 
     CHK(X509_set_issuer_name(*ppCert, pX509Name) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
-    CHK(X509_sign(*ppCert, *ppPkey, EVP_sha1()) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
+    /* FIPS does not approve SHA-1 signatures. Peers identify this certificate by
+     * its SDP fingerprint, not by this signature. */
+    CHK(X509_sign(*ppCert, *ppPkey, EVP_sha256()) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
 
 CleanUp:
     if (STATUS_FAILED(retStatus)) {
@@ -422,10 +498,16 @@ STATUS createDtlsSessionWithOptions(PDtlsSessionCallbacks pDtlsSessionCallbacks,
     UINT64 startTimeInMacro = 0;
     BOOL acquired = FALSE;
     DtlsSessionCertificateInfo certInfos[MAX_RTCCONFIGURATION_CERTIFICATES];
+    INT32 groupNids[MAX_DTLS_KEY_EXCHANGE_GROUPS];
+    UINT32 groupCount = 0;
     MEMSET(certInfos, 0x00, SIZEOF(certInfos));
 
     CHK(ppDtlsSession != NULL, STATUS_NULL_ARG);
     CHK_STATUS(dtlsValidateRtcCertificates(pRtcCertificates, &certCount));
+    // Checked before anything is allocated, so a list this OpenSSL cannot use fails at once
+    if (pDtlsSessionOptions != NULL) {
+        CHK_STATUS(dtlsKeyExchangeGroupNids(pDtlsSessionOptions->keyExchangeGroups, groupNids, &groupCount));
+    }
 
     pDtlsSession = MEMCALLOC(SIZEOF(DtlsSession), 1);
     acquireDtlsSession(pDtlsSession);
@@ -466,6 +548,9 @@ STATUS createDtlsSessionWithOptions(PDtlsSessionCallbacks pDtlsSessionCallbacks,
     PROFILE_CALL(CHK_STATUS(createSslCtx(certInfos, pDtlsSession->certificateCount, &pDtlsSession->pSslCtx)), "Create SSL Context");
     PROFILE_CALL(CHK_STATUS(createSsl(pDtlsSession->pSslCtx, &pDtlsSession->pSsl)), "Create SSL session");
     SSL_set_app_data(pDtlsSession->pSsl, pDtlsSession);
+    if (groupCount > 0) {
+        CHK_ERR(SSL_set1_groups(pDtlsSession->pSsl, groupNids, groupCount) == 1, STATUS_INVALID_ARG, "OpenSSL rejected the DTLS key exchange groups");
+    }
     CHK_STATUS(dtlsSessionConfigureRemoteCertificateValidation(pDtlsSession));
 
     // Generate and store the certificate fingerprints

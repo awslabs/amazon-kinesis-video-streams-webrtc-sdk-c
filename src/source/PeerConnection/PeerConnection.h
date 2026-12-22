@@ -123,6 +123,10 @@ typedef struct {
     // (TRUE = viewer mode, FALSE = master mode)
     BOOL isOffer;
 
+    // Copied from KvsRtcConfiguration.keepTransceiverAddOrder: append new transceivers to pTransceivers (add order)
+    // instead of prepending them (legacy reverse add order).
+    BOOL keepTransceiverAddOrder;
+
     TIMER_QUEUE_HANDLE timerQueueHandle;
 
     // Codecs that we support and their payloadTypes
