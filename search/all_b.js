@@ -57,7 +57,7 @@ var searchData=
   ['kvs_5fsocket_5fprotocol_5fnone_54',['KVS_SOCKET_PROTOCOL_NONE',['../Network_8h.html#a71e445b5cf0a42fa969c34745998d158ad67daca52de625a7fe3390971bf9c75a',1,'Network.h']]],
   ['kvs_5fsocket_5fprotocol_5ftcp_55',['KVS_SOCKET_PROTOCOL_TCP',['../Network_8h.html#a71e445b5cf0a42fa969c34745998d158a7cee7f82632a15660073b43bf439db2e',1,'Network.h']]],
   ['kvs_5fsocket_5fprotocol_5fudp_56',['KVS_SOCKET_PROTOCOL_UDP',['../Network_8h.html#a71e445b5cf0a42fa969c34745998d158ae84933f5738b43b65e495c017f089b8d',1,'Network.h']]],
-  ['kvsdatachannel_57',['KvsDataChannel',['../structKvsDataChannel.html',1,'']]],
+  ['kvsdatachannel_57',['KvsDataChannel',['../DataChannel_8h.html#a1ff68ae602c5c368bb8dbe7d6d6d841d',1,'DataChannel.h']]],
   ['kvsiceagentmetrics_58',['KvsIceAgentMetrics',['../structKvsIceAgentMetrics.html',1,'']]],
   ['kvsiceagentstats_59',['KvsIceAgentStats',['../structKvsIceAgentStats.html',1,'']]],
   ['kvsiceagentstats_60',['kvsIceAgentStats',['../group__StatusCodes.html#ga4f2c08754c0b4aae91b78d1692f13725',1,'KvsIceAgentMetrics']]],

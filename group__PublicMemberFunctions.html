@@ -188,6 +188,8 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga92ed55e9b079e7b9a12812d7530b2595"><td class="mdescLeft">&#160;</td><td class="mdescRight">Set a callback for data channel message.  <br /></td></tr>
 <tr class="memitem:ga324f46d98cbdeaf9385590a4be190551" id="r_ga324f46d98cbdeaf9385590a4be190551"><td class="memItemLeft" align="right" valign="top">PUBLIC_API STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga324f46d98cbdeaf9385590a4be190551">dataChannelOnOpen</a> (<a class="el" href="group__Callbacks.html#ga2be6b5f6da1b3a0471ad7b4443b90779">PRtcDataChannel</a>, UINT64, <a class="el" href="group__Callbacks.html#ga0c9cbf4449a44e9a3847be0ef53b22a8">RtcOnOpen</a>)</td></tr>
 <tr class="memdesc:ga324f46d98cbdeaf9385590a4be190551"><td class="mdescLeft">&#160;</td><td class="mdescRight">Set a callback for data channel open.  <br /></td></tr>
+<tr class="memitem:ga7bfb5f97b07e2855dcf71a75fb60543a" id="r_ga7bfb5f97b07e2855dcf71a75fb60543a"><td class="memItemLeft" align="right" valign="top">PUBLIC_API STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga7bfb5f97b07e2855dcf71a75fb60543a">dataChannelOnClose</a> (<a class="el" href="group__Callbacks.html#ga2be6b5f6da1b3a0471ad7b4443b90779">PRtcDataChannel</a>, UINT64, <a class="el" href="group__Callbacks.html#ga5f228fa80b1e0013ba6cfd93ff37721d">RtcOnClose</a>)</td></tr>
+<tr class="memdesc:ga7bfb5f97b07e2855dcf71a75fb60543a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Set a callback for data channel close.  <br /></td></tr>
 <tr class="memitem:ga12ab55171a0f53ec8e248e2d193d6bd0" id="r_ga12ab55171a0f53ec8e248e2d193d6bd0"><td class="memItemLeft" align="right" valign="top">PUBLIC_API STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga12ab55171a0f53ec8e248e2d193d6bd0">dataChannelSend</a> (<a class="el" href="group__Callbacks.html#ga2be6b5f6da1b3a0471ad7b4443b90779">PRtcDataChannel</a>, BOOL, PBYTE, UINT32)</td></tr>
 <tr class="memdesc:ga12ab55171a0f53ec8e248e2d193d6bd0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Send data via the <a class="el" href="group__Callbacks.html#ga2be6b5f6da1b3a0471ad7b4443b90779">PRtcDataChannel</a>.  <br /></td></tr>
 <tr class="memitem:ga6c4139787f87c307c2033b51d65284ce" id="r_ga6c4139787f87c307c2033b51d65284ce"><td class="memItemLeft" align="right" valign="top">PUBLIC_API STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga6c4139787f87c307c2033b51d65284ce">discoverNatBehavior</a> (PCHAR, <a class="el" href="group__PublicEnums.html#gad42c829d5095ba5e3ab0b6fff6ff8678">NAT_BEHAVIOR</a> *, <a class="el" href="group__PublicEnums.html#gad42c829d5095ba5e3ab0b6fff6ff8678">NAT_BEHAVIOR</a> *, <a class="el" href="group__Callbacks.html#gac5ca9698d23bb785c59e148b1f438244">IceSetInterfaceFilterFunc</a>, UINT64)</td></tr>
@@ -1354,6 +1356,45 @@ Here is the call graph for this function:</div>
 
 </div>
 </div>
+<a id="ga7bfb5f97b07e2855dcf71a75fb60543a" name="ga7bfb5f97b07e2855dcf71a75fb60543a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga7bfb5f97b07e2855dcf71a75fb60543a">&#9670;&#160;</a></span>dataChannelOnClose()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">PUBLIC_API STATUS dataChannelOnClose </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="group__Callbacks.html#ga2be6b5f6da1b3a0471ad7b4443b90779">PRtcDataChannel</a></td>          <td class="paramname"><span class="paramname"><em>pRtcDataChannel</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">UINT64</td>          <td class="paramname"><span class="paramname"><em>customData</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="group__Callbacks.html#ga5f228fa80b1e0013ba6cfd93ff37721d">RtcOnClose</a></td>          <td class="paramname"><span class="paramname"><em>rtcOnClose</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Set a callback for data channel close. </p>
+<p>It runs once, when the remote peer closes the channel by resetting its stream. From then on, <a class="el" href="#ga12ab55171a0f53ec8e248e2d193d6bd0" title="Send data via the PRtcDataChannel.">dataChannelSend()</a> on the channel fails with STATUS_INVALID_OPERATION. The channel stays allocated until the peer connection is freed. For a channel the peer has already closed, the callback runs before this function returns.</p>
+<p>The callback runs when the peer's reset arrives, before the SDK's own reset of the stream completes. Until then, a channel created on the same stream id cannot use the stream: its first messages go out on the closing stream, and then <a class="el" href="#ga12ab55171a0f53ec8e248e2d193d6bd0" title="Send data via the PRtcDataChannel.">dataChannelSend()</a> fails with STATUS_SCTP_SENDV_FAILED.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname"><a class="el" href="group__Callbacks.html#ga2be6b5f6da1b3a0471ad7b4443b90779">PRtcDataChannel</a></td><td>Data channel struct created by <a class="el" href="#ga70b9d70f77fae56f1a2f223cb3054416" title="createDataChannel creates a new RtcDataChannel object with the given label.">createDataChannel()</a> </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">UINT64</td><td>User customData that will be passed along when <a class="el" href="group__Callbacks.html#ga5f228fa80b1e0013ba6cfd93ff37721d">RtcOnClose</a> is called </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname"><a class="el" href="group__Callbacks.html#ga5f228fa80b1e0013ba6cfd93ff37721d">RtcOnClose</a></td><td>User <a class="el" href="group__Callbacks.html#ga5f228fa80b1e0013ba6cfd93ff37721d">RtcOnClose</a> callback</td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>STATUS code of the execution. STATUS_SUCCESS on success </dd></dl>
+
+</div>
+</div>
 <a id="ga92ed55e9b079e7b9a12812d7530b2595" name="ga92ed55e9b079e7b9a12812d7530b2595"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga92ed55e9b079e7b9a12812d7530b2595">&#9670;&#160;</a></span>dataChannelOnMessage()</h2>
 
@@ -1471,7 +1512,7 @@ Here is the call graph for this function:</div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>STATUS code of the execution. STATUS_SUCCESS on success. STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE if the message is larger than MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES; nothing is sent. </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>STATUS code of the execution. STATUS_SUCCESS on success. STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE if the message is larger than MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES; nothing is sent. STATUS_INVALID_OPERATION if the peer closed the channel, or an in-band channel failed to open. </dd></dl>
 <div class="dynheader">
 Here is the call graph for this function:</div>
 <div class="dyncontent">
