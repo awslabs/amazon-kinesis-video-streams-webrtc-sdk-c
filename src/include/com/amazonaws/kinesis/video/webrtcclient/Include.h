@@ -411,6 +411,8 @@ extern "C" {
 #define STATUS_TURN_CONNECTION_CREDENTIALS_REJECTED                        STATUS_ICE_BASE + 0x0000002e
 #define STATUS_ICE_SERVERS_FINAL                                           STATUS_ICE_BASE + 0x0000002f
 #define STATUS_ICE_CONSENT_EXPIRED                                         STATUS_ICE_BASE + 0x00000030
+#define STATUS_ICE_RESTART_ALREADY_RUNNING                                 STATUS_ICE_BASE + 0x00000031
+#define STATUS_ICE_RESTART_STALE_ANSWER                                    STATUS_ICE_BASE + 0x00000032
 
 /*!@} */
 
@@ -2235,7 +2237,12 @@ PUBLIC_API STATUS setLocalDescription(PRtcPeerConnection, PRtcSessionDescription
  * @param[in] PRtcPeerConnection Initialized RtcPeerConnection
  * @param[in,out] PRtcSessionDescriptionInit IN/RtcSessionDescriptionInit that becomes our new remote description
  *
- * @return STATUS code of the execution. STATUS_SUCCESS on success
+ * @return STATUS code of the execution. STATUS_SUCCESS on success.
+ * STATUS_ICE_RESTART_STALE_ANSWER if the description is an answer to an offer created before the last restartIce() returned.
+ * Nothing is applied. Drop it, and apply the answer to the next offer.
+ * STATUS_ICE_RESTART_ALREADY_RUNNING if another thread is restarting ICE on this RtcPeerConnection, and the description's ICE
+ * credentials were not applied. Once that restart returns, call setRemoteDescription() again only if this is still the latest
+ * description from the remote peer.
  */
 PUBLIC_API STATUS setRemoteDescription(PRtcPeerConnection, PRtcSessionDescriptionInit);
 
@@ -2243,11 +2250,19 @@ PUBLIC_API STATUS setRemoteDescription(PRtcPeerConnection, PRtcSessionDescriptio
  * @brief Instructs the RtcPeerConnection that ICE should be restarted. Subsequent calls to createOffer will create
  * descriptions to restart ICE.
  *
+ * An answer to an offer created before restartIce() returns cannot connect. From the call until createOffer() creates an
+ * offer after it returns, setRemoteDescription() refuses answers with STATUS_ICE_RESTART_STALE_ANSWER. This does not apply
+ * if restartIce() fails.
+ *
  * Reference: https://www.w3.org/TR/webrtc/#dom-rtcpeerconnection-restartice
  *
  * @param[in] PRtcPeerConnection Initialized RtcPeerConnection
  *
- * @return - STATUS code of the execution. STATUS_SUCCESS on success
+ * @return - STATUS code of the execution. STATUS_SUCCESS on success. STATUS_ICE_RESTART_ALREADY_RUNNING if
+ * another thread is restarting ICE on this RtcPeerConnection. The ICE credentials are then unchanged. That restart already
+ * gives new ICE credentials, so do not call restartIce() again for the same event. While a restart called from
+ * onConnectionStateChange() on DISCONNECTED runs, restartIce() waits for it, then restarts again. If that DISCONNECTED
+ * comes from expired ICE consent, restartIce() returns STATUS_ICE_RESTART_ALREADY_RUNNING instead.
  */
 PUBLIC_API STATUS restartIce(PRtcPeerConnection);
 

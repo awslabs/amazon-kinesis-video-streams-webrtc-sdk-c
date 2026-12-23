@@ -126,6 +126,10 @@ typedef struct {
     // (TRUE = viewer mode, FALSE = master mode)
     BOOL isOffer;
 
+    // TRUE from restartIce() until createOffer() creates the next offer. An answer received meanwhile answers an offer
+    // created before the restart, so setRemoteDescription() refuses it with STATUS_ICE_RESTART_STALE_ANSWER.
+    volatile ATOMIC_BOOL awaitingOfferAfterIceRestart;
+
     // Copied from KvsRtcConfiguration.keepTransceiverAddOrder: append new transceivers to pTransceivers (add order)
     // instead of prepending them (legacy reverse add order).
     BOOL keepTransceiverAddOrder;
