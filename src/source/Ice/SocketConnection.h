@@ -19,6 +19,15 @@ extern "C" {
         ATOMIC_STORE_BOOL(&(ps)->connectionClosed, TRUE);                                                                                            \
     }
 
+// Send errors about one datagram or its route: no route to the host, no answer to ARP or neighbor discovery, a source
+// address that is gone for now, or a datagram that is too large. A UDP socket sends to other peers too, so it stays open.
+#ifdef EHOSTDOWN
+#define IS_DATAGRAM_SEND_ERROR(e) ((e) == EHOSTUNREACH || (e) == EHOSTDOWN || (e) == EADDRNOTAVAIL || (e) == EMSGSIZE)
+#else
+// The Windows C runtime has no EHOSTDOWN
+#define IS_DATAGRAM_SEND_ERROR(e) ((e) == EHOSTUNREACH || (e) == EADDRNOTAVAIL || (e) == EMSGSIZE)
+#endif
+
 typedef STATUS (*ConnectionDataAvailableFunc)(UINT64, struct __SocketConnection*, PBYTE, UINT32, PKvsIpAddress, PKvsIpAddress);
 
 typedef struct __SocketConnection SocketConnection;

@@ -624,7 +624,7 @@ STATUS socketSendDataWithRetry(PSocketConnection pSocketConnection, PBYTE buf, U
         *pBytesWritten = bytesWritten;
     }
 
-    if (result < 0) {
+    if (result < 0 && !(pSocketConnection->protocol == KVS_SOCKET_PROTOCOL_UDP && IS_DATAGRAM_SEND_ERROR(errorNum))) {
         CLOSE_SOCKET_IF_CANT_RETRY(errorNum, pSocketConnection);
     }
 

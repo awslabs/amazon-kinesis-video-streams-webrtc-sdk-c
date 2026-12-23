@@ -1639,6 +1639,11 @@ STATUS iceAgentSendStunPacket(PStunPacket pStunPacket, PBYTE password, UINT32 pa
             iceAgentInvalidateCandidatePair(pIceAgent);
         }
 
+        // A send that fails on a socket that stays open loses only this packet, like a drop in the network. The pair keeps
+        // its state. If its sends keep failing, ICE fails at the connectivity check or nomination timeout, or at consent
+        // expiry when consent checks are on.
+        CHK(retStatus != STATUS_SEND_DATA_FAILED || socketConnectionIsClosed(pLocalCandidate->pSocketConnection), STATUS_SUCCESS);
+
         retStatus = STATUS_SUCCESS;
 
         /* Update iceCandidatePair state to failed.

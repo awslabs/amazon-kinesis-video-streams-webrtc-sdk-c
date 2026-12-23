@@ -8,6 +8,8 @@ extern "C" {
     STATUS onSetStunServerIp(UINT64, PCHAR, PDualKvsIpAddresses);
 }
 
+#include "SendtoFailureInjection.h"
+
 namespace com {
 namespace amazonaws {
 namespace kinesis {
@@ -45,6 +47,38 @@ TEST_F(PeerConnectionFunctionalityTest, connectTwoPeers)
     EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
 
     EXPECT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+
+// The first connectivity check on each candidate pair fails to send, with the EPERM that a netfilter drop gives. Each pair
+// is checked again, as after a lost packet, and the peers connect.
+TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersWhenFirstCheckFailsToSend)
+{
+    if (!SendtoFailureInjection::isSupported()) {
+        GTEST_SKIP() << "sendto() failures are injected on Linux only";
+    }
+
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+
+    {
+        SendtoFailureInjection injection(EPERM);
+        // Two peers on this host connect in well under a second
+        connectTimeoutSeconds = 10;
+        EXPECT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+        // At least one pair on each side
+        EXPECT_LE(2, injection.failedSends());
+    }
 
     closePeerConnection(offerPc);
     closePeerConnection(answerPc);
