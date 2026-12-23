@@ -2118,7 +2118,9 @@ PUBLIC_API STATUS peerConnectionOnDataChannel(PRtcPeerConnection, UINT64, RtcOnD
 PUBLIC_API STATUS peerConnectionOnConnectionStateChange(PRtcPeerConnection, UINT64, RtcOnConnectionStateChange);
 
 /**
- * Load the sdp field of PRtcSessionDescriptionInit with pending or current local session description
+ * Load the sdp field of PRtcSessionDescriptionInit with pending or current local session description.
+ * As offerer, this builds a new offer, and the SSRCs of the next answer go to the transceivers of its m-lines.
+ * For the same peer connection, run createOffer(), setRemoteDescription() and this call one at a time, never on two threads at once.
  *
  * @param[in] PRtcPeerConnection Initialized RtcPeerConnection
  * @param[in,out] PRtcSessionDescriptionInit IN/PRtcSessionDescriptionInit whose sdp field will be modified.
@@ -2140,6 +2142,8 @@ PUBLIC_API STATUS peerConnectionGetCurrentLocalDescription(PRtcPeerConnection, P
 /**
  * @brief Populate the provided answer that contains an RFC 3264 offer
  * with the supported configurations for the session.
+ * For the same peer connection, run peerConnectionGetLocalDescription(), setRemoteDescription() and this call one at a time, never on two
+ * threads at once.
  *
  * Reference: https://www.w3.org/TR/webrtc/#dom-rtcpeerconnection-createoffer
  *
