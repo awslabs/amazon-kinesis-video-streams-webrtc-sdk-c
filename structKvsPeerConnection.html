@@ -240,6 +240,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a25ec4bff8aa8bdcaa2f14da5288b86c0" id="r_a25ec4bff8aa8bdcaa2f14da5288b86c0"><td class="memItemLeft" align="right" valign="top">PDoubleList&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a25ec4bff8aa8bdcaa2f14da5288b86c0">pTransceivers</a></td></tr>
 <tr class="memitem:af5d76db99062f8c66887c05059cdb0e5" id="r_af5d76db99062f8c66887c05059cdb0e5"><td class="memItemLeft" align="right" valign="top">PDoubleList&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af5d76db99062f8c66887c05059cdb0e5">pFakeTransceivers</a></td></tr>
 <tr class="memitem:a84c820af68c61841a4d353e9f20c6776" id="r_a84c820af68c61841a4d353e9f20c6776"><td class="memItemLeft" align="right" valign="top">PDoubleList&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a84c820af68c61841a4d353e9f20c6776">pAnswerTransceivers</a></td></tr>
+<tr class="memitem:a4076e958a1869fe3702a12599a07e7b3" id="r_a4076e958a1869fe3702a12599a07e7b3"><td class="memItemLeft" align="right" valign="top">MUTEX&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4076e958a1869fe3702a12599a07e7b3">answerTransceiversLock</a></td></tr>
 <tr class="memitem:ad3d29ba44ab6b10c3bc102722313d139" id="r_ad3d29ba44ab6b10c3bc102722313d139"><td class="memItemLeft" align="right" valign="top">volatile ATOMIC_BOOL&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad3d29ba44ab6b10c3bc102722313d139">sctpIsEnabled</a></td></tr>
 <tr class="memitem:aaa24ce73077ed35f2a8b05c03ee3730e" id="r_aaa24ce73077ed35f2a8b05c03ee3730e"><td class="memItemLeft" align="right" valign="top">CHAR&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaa24ce73077ed35f2a8b05c03ee3730e">localIceUfrag</a> [4+1]</td></tr>
 <tr class="memitem:aedb1dc9daec5aec7609340601fd38a69" id="r_aedb1dc9daec5aec7609340601fd38a69"><td class="memItemLeft" align="right" valign="top">CHAR&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aedb1dc9daec5aec7609340601fd38a69">localIcePwd</a> [24+1]</td></tr>
@@ -278,6 +279,20 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:abc90df24dcf00896696d4e9db43da858" id="r_abc90df24dcf00896696d4e9db43da858"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structKvsPeerConnectionDiagnostics.html">KvsPeerConnectionDiagnostics</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abc90df24dcf00896696d4e9db43da858">peerConnectionDiagnostics</a></td></tr>
 </table>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
+<a id="a4076e958a1869fe3702a12599a07e7b3" name="a4076e958a1869fe3702a12599a07e7b3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4076e958a1869fe3702a12599a07e7b3">&#9670;&#160;</a></span>answerTransceiversLock</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">MUTEX KvsPeerConnection::answerTransceiversLock</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="abf3b18d67924d047a1193facd12c1cfe" name="abf3b18d67924d047a1193facd12c1cfe"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#abf3b18d67924d047a1193facd12c1cfe">&#9670;&#160;</a></span>canTrickleIce</h2>
 
