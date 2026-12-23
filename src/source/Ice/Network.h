@@ -127,6 +127,21 @@ STATUS socketWrite(INT32, const void*, SIZE_T);
 STATUS getIpWithHostName(PCHAR, PDualKvsIpAddresses);
 
 /**
+ * Same as getIpWithHostName(), with the dual-stack mode passed in instead of read from USE_DUAL_STACK_ENDPOINTS_ENV_VAR.
+ * getIpWithHostName() reads the environment variable and calls this. parseIceServerForMode() calls it too. Tests call it
+ * directly to check dual-stack mode without changing the environment, which is not thread safe while SDK threads run.
+ *
+ * @param - PCHAR - IN - hostname to resolve
+ *
+ * @param - PDualKvsIpAddresses - OUT - resolved IP addresses
+ *
+ * @param - BOOL - IN - TRUE to resolve as in dual-stack mode
+ *
+ * @return - STATUS status of execution
+ */
+STATUS getIpWithHostNameForMode(PCHAR, PDualKvsIpAddresses, BOOL);
+
+/**
  * @param - PCHAR - IN - IP address string to verify if it is IPv4 or IPv6 format
  *
  * @param - UINT16 - IN - Length of string

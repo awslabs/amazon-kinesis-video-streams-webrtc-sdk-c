@@ -250,6 +250,11 @@ CleanUp:
 
 STATUS parseIceServer(PIceServer pIceServer, PCHAR url, PCHAR username, PCHAR credential)
 {
+    return parseIceServerForMode(pIceServer, url, username, credential, isEnvVarEnabled(USE_DUAL_STACK_ENDPOINTS_ENV_VAR));
+}
+
+STATUS parseIceServerForMode(PIceServer pIceServer, PCHAR url, PCHAR username, PCHAR credential, BOOL useDualStackMode)
+{
     ENTERS();
     STATUS retStatus = STATUS_SUCCESS;
     PCHAR urlNoPrefix = NULL, paramStart = NULL, portSeparator = NULL;
@@ -358,9 +363,9 @@ STATUS parseIceServer(PIceServer pIceServer, PCHAR url, PCHAR username, PCHAR cr
     // Also cover the case where hostname is not resolved because the request was made too soon
     if (retStatus == STATUS_NULL_ARG || retStatus == STATUS_PEERCONNECTION_EARLY_DNS_RESOLUTION_FAILED || pIceServer->setIpFn == NULL) {
         // Reset the retStatus to ensure the appropriate status code is returned from
-        // getIpWithHostName
+        // getIpWithHostNameForMode
         retStatus = STATUS_SUCCESS;
-        CHK_STATUS(getIpWithHostName(pIceServer->url, &pIceServer->ipAddresses));
+        CHK_STATUS(getIpWithHostNameForMode(pIceServer->url, &pIceServer->ipAddresses, useDualStackMode));
     }
 
     if (pIceServer->ipAddresses.ipv4Address.family != KVS_IP_FAMILY_TYPE_NOT_SET) {

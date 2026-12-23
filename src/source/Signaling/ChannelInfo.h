@@ -46,6 +46,15 @@ extern "C" {
 STATUS createValidateChannelInfo(PChannelInfo, PChannelInfo*);
 
 /**
+ * Same as createValidateChannelInfo(), with the dual-stack mode passed in instead of read from
+ * USE_DUAL_STACK_ENDPOINTS_ENV_VAR. createValidateChannelInfo() reads the environment variable and calls this. Tests call it
+ * directly to check dual-stack mode without changing the environment, which is not thread safe while SDK threads run.
+ *
+ * @return - STATUS code of the execution
+ */
+STATUS createValidateChannelInfoForMode(PChannelInfo, PChannelInfo*, BOOL);
+
+/**
  * Frees the channel info object.
  *
  * @param - PChannelInfo* - IN - Channel info object to free

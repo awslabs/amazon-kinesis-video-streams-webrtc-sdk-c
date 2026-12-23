@@ -74,6 +74,12 @@ typedef struct {
 
 STATUS parseIceServer(PIceServer, PCHAR, PCHAR, PCHAR);
 
+// Same as parseIceServer(), with the dual-stack mode passed in instead of read from USE_DUAL_STACK_ENDPOINTS_ENV_VAR.
+// parseIceServer() reads the environment variable and calls this. Tests call it directly to check dual-stack mode without
+// changing the environment, which is not thread safe while SDK threads run. A setIpFn callback, if set, can still read
+// the variable.
+STATUS parseIceServerForMode(PIceServer, PCHAR, PCHAR, PCHAR, BOOL);
+
 #ifdef __cplusplus
 }
 #endif
