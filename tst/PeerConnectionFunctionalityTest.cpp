@@ -1104,6 +1104,409 @@ TEST_F(PeerConnectionFunctionalityTest, exchangeMedia)
     EXPECT_EQ(ATOMIC_LOAD(&seenVideo), 1);
 }
 
+// Both peers stream video simultaneously from separate threads while each also
+// receives the other's stream. iceAgentSendPacket releases pIceAgent->lock around
+// the actual packet send (so TX is not serialized behind RX/connectivity-check work
+// that holds the same coarse lock); this test exercises that send path concurrently
+// with RX on each agent. Asserts every send succeeds and both directions deliver
+// frames. Run under ThreadSanitizer to verify the lock-release window is race-free.
+TEST_F(PeerConnectionFunctionalityTest, bidirectionalConcurrentMediaSend)
+{
+    auto const frameBufferSize = 200000;
+    auto const iterations = 300;
+
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    RtcMediaStreamTrack offerVideoTrack, answerVideoTrack;
+    PRtcRtpTransceiver offerVideoTransceiver, answerVideoTransceiver;
+    SIZE_T seenVideoAtAnswer = 0, seenVideoAtOffer = 0;
+    SIZE_T offerSendFailed = 0, answerSendFailed = 0;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+
+    // Video track on both peers -> sendrecv both directions.
+    addTrackToPeerConnection(offerPc, &offerVideoTrack, &offerVideoTransceiver, RTC_CODEC_VP8, MEDIA_STREAM_TRACK_KIND_VIDEO);
+    addTrackToPeerConnection(answerPc, &answerVideoTrack, &answerVideoTransceiver, RTC_CODEC_VP8, MEDIA_STREAM_TRACK_KIND_VIDEO);
+
+    auto onFrameHandler = [](UINT64 customData, PFrame pFrame) -> void {
+        UNUSED_PARAM(pFrame);
+        ATOMIC_STORE((PSIZE_T) customData, 1);
+    };
+    EXPECT_EQ(transceiverOnFrame(answerVideoTransceiver, (UINT64) &seenVideoAtAnswer, onFrameHandler), STATUS_SUCCESS);
+    EXPECT_EQ(transceiverOnFrame(offerVideoTransceiver, (UINT64) &seenVideoAtOffer, onFrameHandler), STATUS_SUCCESS);
+
+    EXPECT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+
+    auto sender = [frameBufferSize, iterations](PRtcRtpTransceiver transceiver, PSIZE_T pFailed) {
+        Frame videoFrame;
+        MEMSET(&videoFrame, 0x00, SIZEOF(Frame));
+        videoFrame.frameData = (PBYTE) MEMALLOC(frameBufferSize);
+        videoFrame.size = TEST_VIDEO_FRAME_SIZE;
+        MEMSET(videoFrame.frameData, 0x11, videoFrame.size);
+        for (auto i = 0; i < iterations; i++) {
+            if (writeFrame(transceiver, &videoFrame) != STATUS_SUCCESS) {
+                ATOMIC_STORE(pFailed, 1);
+            }
+            videoFrame.presentationTs += (HUNDREDS_OF_NANOS_IN_A_SECOND / 25);
+            THREAD_SLEEP(HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+        }
+        MEMFREE(videoFrame.frameData);
+    };
+
+    std::thread offerSender(sender, offerVideoTransceiver, &offerSendFailed);
+    std::thread answerSender(sender, answerVideoTransceiver, &answerSendFailed);
+    offerSender.join();
+    answerSender.join();
+
+    EXPECT_EQ(ATOMIC_LOAD(&offerSendFailed), 0);
+    EXPECT_EQ(ATOMIC_LOAD(&answerSendFailed), 0);
+    EXPECT_EQ(ATOMIC_LOAD(&seenVideoAtAnswer), 1);
+    EXPECT_EQ(ATOMIC_LOAD(&seenVideoAtOffer), 1);
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+
+// Both peers keep sending while the offerer restarts ICE. Each restart frees the old pair's socket
+// while sends that picked that pair may still be running outside the agent lock; run it under a
+// sanitizer to catch a send on the freed socket.
+TEST_F(PeerConnectionFunctionalityTest, iceRestartWhileSendingMedia)
+{
+    auto const frameBufferSize = 200000;
+    auto const restarts = 3;
+
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    RtcMediaStreamTrack offerVideoTrack, answerVideoTrack;
+    PRtcRtpTransceiver offerVideoTransceiver, answerVideoTransceiver;
+    ATOMIC_BOOL stopSending = FALSE;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+
+    addTrackToPeerConnection(offerPc, &offerVideoTrack, &offerVideoTransceiver, RTC_CODEC_VP8, MEDIA_STREAM_TRACK_KIND_VIDEO);
+    addTrackToPeerConnection(answerPc, &answerVideoTrack, &answerVideoTransceiver, RTC_CODEC_VP8, MEDIA_STREAM_TRACK_KIND_VIDEO);
+
+    ASSERT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+
+    auto sender = [frameBufferSize, &stopSending](PRtcRtpTransceiver transceiver) {
+        Frame videoFrame;
+        MEMSET(&videoFrame, 0x00, SIZEOF(Frame));
+        videoFrame.frameData = (PBYTE) MEMALLOC(frameBufferSize);
+        videoFrame.size = TEST_VIDEO_FRAME_SIZE;
+        MEMSET(videoFrame.frameData, 0x11, videoFrame.size);
+        while (!ATOMIC_LOAD_BOOL(&stopSending)) {
+            // Sends fail or are dropped while the pair is being replaced
+            writeFrame(transceiver, &videoFrame);
+            videoFrame.presentationTs += (HUNDREDS_OF_NANOS_IN_A_SECOND / 25);
+            THREAD_SLEEP(HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+        }
+        MEMFREE(videoFrame.frameData);
+    };
+
+    std::thread offerSender(sender, offerVideoTransceiver);
+    std::thread answerSender(sender, answerVideoTransceiver);
+
+    for (auto i = 0; i < restarts; i++) {
+        EXPECT_EQ(restartIce(offerPc), STATUS_SUCCESS);
+        MEMSET(&stateChangeCount, 0x00, SIZEOF(stateChangeCount));
+        EXPECT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+    }
+
+    ATOMIC_STORE_BOOL(&stopSending, TRUE);
+    offerSender.join();
+    answerSender.join();
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+
+// A host data sending pair on a UDP socket bound to localhost, which sends to itself
+typedef struct {
+    PSocketConnection pSocket;
+    PIceCandidate pLocal;
+    PIceCandidate pRemote;
+    PIceCandidatePair pPair;
+} LoopbackSendingPair;
+
+static BOOL setLoopbackSendingPair(PIceAgent pIceAgent, LoopbackSendingPair* pSendingPair)
+{
+    KvsIpAddress localhost;
+
+    MEMSET(pSendingPair, 0x00, SIZEOF(LoopbackSendingPair));
+    MEMSET(&localhost, 0x00, SIZEOF(KvsIpAddress));
+    localhost.family = KVS_IP_FAMILY_TYPE_IPV4;
+    localhost.address[0] = 127;
+    localhost.address[3] = 1;
+
+    if (STATUS_FAILED(
+            createSocketConnection(KVS_IP_FAMILY_TYPE_IPV4, KVS_SOCKET_PROTOCOL_UDP, &localhost, NULL, 0, NULL, 0, &pSendingPair->pSocket))) {
+        return FALSE;
+    }
+    pSendingPair->pLocal = (PIceCandidate) MEMCALLOC(1, SIZEOF(IceCandidate));
+    pSendingPair->pRemote = (PIceCandidate) MEMCALLOC(1, SIZEOF(IceCandidate));
+    pSendingPair->pPair = (PIceCandidatePair) MEMCALLOC(1, SIZEOF(IceCandidatePair));
+    if (pSendingPair->pLocal == NULL || pSendingPair->pRemote == NULL || pSendingPair->pPair == NULL ||
+        STATUS_FAILED(createTransactionIdStore(DEFAULT_MAX_STORED_TRANSACTION_ID_COUNT, &pSendingPair->pPair->pTransactionIdStore)) ||
+        STATUS_FAILED(hashTableCreateWithParams(ICE_HASH_TABLE_BUCKET_COUNT, ICE_HASH_TABLE_BUCKET_LENGTH, &pSendingPair->pPair->requestSentTime))) {
+        return FALSE;
+    }
+
+    pSendingPair->pLocal->iceCandidateType = ICE_CANDIDATE_TYPE_HOST;
+    pSendingPair->pLocal->pSocketConnection = pSendingPair->pSocket;
+    pSendingPair->pLocal->pIceAgent = pIceAgent;
+    pSendingPair->pRemote->isRemote = TRUE;
+    pSendingPair->pRemote->ipAddress = pSendingPair->pSocket->hostIpAddr;
+    pSendingPair->pPair->local = pSendingPair->pLocal;
+    pSendingPair->pPair->remote = pSendingPair->pRemote;
+    pSendingPair->pPair->state = ICE_CANDIDATE_PAIR_STATE_SUCCEEDED;
+
+    MUTEX_LOCK(pIceAgent->lock);
+    pIceAgent->pDataSendingIceCandidatePair = pSendingPair->pPair;
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    return TRUE;
+}
+
+// Polls the condition for up to 5 s. FALSE means it did not become true in that time.
+template <typename Condition> static BOOL waitUntil(Condition condition)
+{
+    UINT32 i;
+
+    for (i = 0; i < 500 && !condition(); i++) {
+        THREAD_SLEEP(10 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+
+    return condition();
+}
+
+// The tests below hook the mutex lock to park iceAgentSendPacket() inside iceUtilsSendData(), with the socket lock
+// held. So the test thread itself holds no lock. Hook it before the peer connection starts its threads, and restore it
+// after the peer connection is freed.
+static lockMutex gOriginalLockMutex = NULL;
+// MUTEX is 64-bit, and a 64-bit std::atomic needs libatomic on 32-bit targets.
+// A MUTEX holds a pointer, so a UINT_PTR is enough.
+static std::atomic<UINT_PTR> gParkedSocketLock(0);
+static std::atomic<bool> gSendParked(false), gResumeSend(false);
+
+// The first lock of gParkedSocketLock waits, with the lock held, until the test sets gResumeSend
+static VOID parkingLockMutex(MUTEX mutex)
+{
+    gOriginalLockMutex(mutex);
+    if ((UINT_PTR) mutex == gParkedSocketLock.load() && !gSendParked.exchange(true)) {
+        waitUntil([]() { return gResumeSend.load(); });
+    }
+}
+
+// For iceRestartWaitsForSendOnOldPair: the setup runs on the timer thread with the agent lock held, as
+// stepIceAgentStateMachine() runs it. A sleep there while a send is still counted is its wait for that send.
+static threadSleep gOriginalThreadSleep = NULL;
+static thread_local PIceAgent tIceAgentInSetup = NULL;
+static std::atomic<bool> gSetupWaitingForSend(false);
+
+static VOID setupProbeThreadSleep(UINT64 time)
+{
+    if (tIceAgentInSetup != NULL && ATOMIC_LOAD(&tIceAgentInSetup->sendsInFlight) > 0) {
+        gSetupWaitingForSend = true;
+    }
+    gOriginalThreadSleep(time);
+}
+
+struct ConnectedStateSetupProbe {
+    PIceAgent pIceAgent;
+    STATUS status;
+    std::atomic<bool> done;
+};
+
+static STATUS connectedStateSetupProbeCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData)
+{
+    ConnectedStateSetupProbe* pProbe = (ConnectedStateSetupProbe*) customData;
+
+    UNUSED_PARAM(timerId);
+    UNUSED_PARAM(currentTime);
+    MUTEX_LOCK(pProbe->pIceAgent->lock);
+    tIceAgentInSetup = pProbe->pIceAgent;
+    pProbe->status = iceAgentConnectedStateSetup(pProbe->pIceAgent);
+    tIceAgentInSetup = NULL;
+    MUTEX_UNLOCK(pProbe->pIceAgent->lock);
+    pProbe->done = true;
+
+    return STATUS_SUCCESS;
+}
+
+// Installs the hooks, and restores them when the test returns, also after a failed ASSERT
+struct SendHooks {
+    explicit SendHooks(BOOL hookSleep)
+    {
+        gOriginalLockMutex = globalLockMutex;
+        globalLockMutex = parkingLockMutex;
+        gOriginalThreadSleep = globalThreadSleep;
+        if (hookSleep) {
+            globalThreadSleep = setupProbeThreadSleep;
+        }
+    }
+    ~SendHooks()
+    {
+        globalThreadSleep = gOriginalThreadSleep;
+        globalLockMutex = gOriginalLockMutex;
+    }
+};
+
+// 1 if the socket is in the listener's list, 0 if not, -1 if the listener lock is busy
+static INT32 listenerHasSocket(PConnectionListener pConnectionListener, PSocketConnection pSocketConnection)
+{
+    BOOL found = FALSE;
+    UINT32 i;
+
+    if (!MUTEX_TRYLOCK(pConnectionListener->lock)) {
+        return -1;
+    }
+    for (i = 0; i < CONNECTION_LISTENER_DEFAULT_MAX_LISTENING_CONNECTION; i++) {
+        found = found || pConnectionListener->sockets[i] == pSocketConnection;
+    }
+    MUTEX_UNLOCK(pConnectionListener->lock);
+
+    return found ? 1 : 0;
+}
+
+// iceAgentSendPacket() sends without the agent lock, and counts the send in sendsInFlight until it returns.
+TEST_F(PeerConnectionFunctionalityTest, iceAgentSendPacketReleasesAgentLockDuringSend)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection pc = NULL;
+    PIceAgent pIceAgent;
+    LoopbackSendingPair sendingPair;
+    BYTE packet[64];
+    STATUS sendStatus = STATUS_INTERNAL_ERROR;
+    BOOL sendParked, sendCounted, agentLockFree, countDropped;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    MEMSET(packet, 0x11, SIZEOF(packet));
+    gParkedSocketLock = 0;
+    gSendParked = false;
+    gResumeSend = false;
+    SendHooks hooks(FALSE);
+
+    // Gathering is not started, so no listener thread takes the socket lock
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pc));
+    pIceAgent = ((PKvsPeerConnection) pc)->pIceAgent;
+    ASSERT_TRUE(setLoopbackSendingPair(pIceAgent, &sendingPair));
+
+    gParkedSocketLock = (UINT_PTR) sendingPair.pSocket->lock;
+    std::thread sender([&]() { sendStatus = iceAgentSendPacket(pIceAgent, packet, SIZEOF(packet)); });
+    sendParked = waitUntil([]() { return gSendParked.load(); });
+    sendCounted = ATOMIC_LOAD(&pIceAgent->sendsInFlight) == 1;
+    agentLockFree = MUTEX_TRYLOCK(pIceAgent->lock);
+    // The restart path waits for the count with the agent lock held, so the send must drop the count before it locks
+    // again. The test holds the agent lock here, if it got it.
+    gResumeSend = true;
+    countDropped = waitUntil([&]() { return ATOMIC_LOAD(&pIceAgent->sendsInFlight) == 0; });
+    if (agentLockFree) {
+        MUTEX_UNLOCK(pIceAgent->lock);
+    }
+    sender.join();
+
+    EXPECT_TRUE(sendParked);
+    EXPECT_TRUE(sendCounted);
+    EXPECT_TRUE(agentLockFree);
+    EXPECT_TRUE(countDropped);
+    EXPECT_EQ(STATUS_SUCCESS, sendStatus);
+    EXPECT_EQ(0, ATOMIC_LOAD(&pIceAgent->sendsInFlight));
+
+    MUTEX_LOCK(pIceAgent->lock);
+    pIceAgent->pDataSendingIceCandidatePair = NULL;
+    MUTEX_UNLOCK(pIceAgent->lock);
+    EXPECT_EQ(STATUS_SUCCESS, freeSocketConnection(&sendingPair.pSocket));
+    MEMFREE(sendingPair.pLocal);
+    MEMFREE(sendingPair.pRemote);
+    EXPECT_EQ(STATUS_SUCCESS, freeIceCandidatePair(&sendingPair.pPair));
+
+    EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(pc));
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pc));
+}
+
+// When the new session connects after an ICE restart, iceAgentConnectedStateSetup() frees the old data sending
+// pair's socket. It must first wait for a send still running on that socket.
+TEST_F(PeerConnectionFunctionalityTest, iceRestartWaitsForSendOnOldPair)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection pc = NULL;
+    PIceAgent pIceAgent;
+    LoopbackSendingPair sendingPair;
+    ConnectedStateSetupProbe probe;
+    BYTE packet[64];
+    STATUS sendStatus = STATUS_INTERNAL_ERROR;
+    UINT32 timerId = 0;
+    BOOL sendParked, sendCounted, setupWaited, socketKept, setupDone;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    MEMSET(packet, 0x11, SIZEOF(packet));
+    configuration.kvsRtcConfiguration.disableIceConsentChecks = TRUE;
+    probe.status = STATUS_INTERNAL_ERROR;
+    probe.done = false;
+    gParkedSocketLock = 0;
+    gSendParked = false;
+    gResumeSend = false;
+    gSetupWaitingForSend = false;
+    SendHooks hooks(TRUE);
+
+    // Gathering is not started, so no listener thread takes the socket lock
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pc));
+    pIceAgent = ((PKvsPeerConnection) pc)->pIceAgent;
+    probe.pIceAgent = pIceAgent;
+    ASSERT_TRUE(setLoopbackSendingPair(pIceAgent, &sendingPair));
+    ASSERT_EQ(STATUS_SUCCESS, connectionListenerAddConnection(pIceAgent->pConnectionListener, sendingPair.pSocket));
+    // The state after iceAgentRestart(): the old data sending pair is kept until the new session connects
+    ATOMIC_STORE_BOOL(&pIceAgent->restart, TRUE);
+
+    gParkedSocketLock = (UINT_PTR) sendingPair.pSocket->lock;
+    std::thread sender([&]() { sendStatus = iceAgentSendPacket(pIceAgent, packet, SIZEOF(packet)); });
+    sendParked = waitUntil([]() { return gSendParked.load(); });
+    sendCounted = ATOMIC_LOAD(&pIceAgent->sendsInFlight) == 1;
+
+    // The new session connected: the state machine runs the setup on the timer thread
+    EXPECT_EQ(STATUS_SUCCESS,
+              timerQueueAddTimer(pIceAgent->timerQueueHandle, 0, TIMER_QUEUE_SINGLE_INVOCATION_PERIOD, connectedStateSetupProbeCallback,
+                                 (UINT64) &probe, &timerId));
+    // The setup sleeps with the send still counted: it waits for the send before it frees the old pair's socket
+    setupWaited = waitUntil([]() { return gSetupWaitingForSend.load(); });
+    socketKept = listenerHasSocket(pIceAgent->pConnectionListener, sendingPair.pSocket) == 1;
+
+    gResumeSend = true;
+    setupDone = waitUntil([&]() { return probe.done.load(); });
+    if (!setupDone) {
+        // The send and the setup wait for each other. Drop the count so that both finish and the test fails instead of hanging.
+        ATOMIC_DECREMENT(&pIceAgent->sendsInFlight);
+        waitUntil([&]() { return probe.done.load(); });
+    }
+    sender.join();
+
+    EXPECT_TRUE(sendParked);
+    EXPECT_TRUE(sendCounted);
+    EXPECT_TRUE(setupWaited);
+    EXPECT_TRUE(socketKept);
+    EXPECT_TRUE(setupDone);
+    EXPECT_EQ(STATUS_SUCCESS, sendStatus);
+    EXPECT_EQ(STATUS_SUCCESS, probe.status);
+    // The old pair, its local candidate and its socket are freed
+    EXPECT_EQ(0, listenerHasSocket(pIceAgent->pConnectionListener, sendingPair.pSocket));
+    MEMFREE(sendingPair.pRemote);
+
+    EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(pc));
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pc));
+}
+
 // Same test as exchangeMedia, but assert that if one side is RSA DTLS and Key Extraction works
 TEST_F(PeerConnectionFunctionalityTest, exchangeMediaRSA)
 {
