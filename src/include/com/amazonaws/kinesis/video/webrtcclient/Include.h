@@ -1561,9 +1561,9 @@ typedef struct {
                                                 //!< FALSE, which keeps gathering open for TURN servers added later. When TRUE,
                                                 //!< peerConnectionUpdateIceServers returns STATUS_ICE_SERVERS_FINAL.
     BOOL disableIceConsentChecks;               //!< ICE consent freshness checks (RFC 7675) are on by default: binding requests on the pair in
-                                                //!< use every few seconds. If the remote peer stops answering them for KVS_ICE_CONSENT_EXPIRY, the
-                                                //!< peer connection goes to FAILED with STATUS_ICE_CONSENT_EXPIRED. Set to TRUE to turn the checks
-                                                //!< off. Defaults to FALSE.
+                                                //!< use every few seconds. If the remote peer stops answering them for KVS_ICE_CONSENT_EXPIRY, ICE
+                                                //!< fails with STATUS_ICE_CONSENT_EXPIRED and the peer connection reports DISCONNECTED, then FAILED.
+                                                //!< Set to TRUE to turn the checks off. Defaults to FALSE.
     BOOL keepTransceiverAddOrder;               //!< Set to TRUE to bind m-lines to transceivers in the order they were added with addTransceiver(),
                                                 //!< as browsers do (JSEP, RFC 8829 sections 5.2.1 and 5.10): the offer has one m-line per
                                                 //!< transceiver in add order, and each offered m-line binds to the first unbound matching
@@ -2120,7 +2120,9 @@ PUBLIC_API STATUS peerConnectionOnDataChannel(PRtcPeerConnection, UINT64, RtcOnD
 PUBLIC_API STATUS peerConnectionOnConnectionStateChange(PRtcPeerConnection, UINT64, RtcOnConnectionStateChange);
 
 /**
- * Load the sdp field of PRtcSessionDescriptionInit with pending or current local session description
+ * Load the sdp field of PRtcSessionDescriptionInit with pending or current local session description.
+ * As offerer, this builds a new offer, and the SSRCs of the next answer go to the transceivers of its m-lines.
+ * For the same peer connection, run createOffer(), setRemoteDescription() and this call one at a time, never on two threads at once.
  *
  * @param[in] PRtcPeerConnection Initialized RtcPeerConnection
  * @param[in,out] PRtcSessionDescriptionInit IN/PRtcSessionDescriptionInit whose sdp field will be modified.
@@ -2142,6 +2144,8 @@ PUBLIC_API STATUS peerConnectionGetCurrentLocalDescription(PRtcPeerConnection, P
 /**
  * @brief Populate the provided answer that contains an RFC 3264 offer
  * with the supported configurations for the session.
+ * For the same peer connection, run peerConnectionGetLocalDescription(), setRemoteDescription() and this call one at a time, never on two
+ * threads at once.
  *
  * Reference: https://www.w3.org/TR/webrtc/#dom-rtcpeerconnection-createoffer
  *
@@ -2257,7 +2261,8 @@ PUBLIC_API STATUS setRemoteDescription(PRtcPeerConnection, PRtcSessionDescriptio
  * @return - STATUS code of the execution. STATUS_SUCCESS on success. STATUS_ICE_RESTART_ALREADY_RUNNING if
  * another thread is restarting ICE on this RtcPeerConnection. The ICE credentials are then unchanged. That restart already
  * gives new ICE credentials, so do not call restartIce() again for the same event. While a restart called from
- * onConnectionStateChange() on DISCONNECTED runs, restartIce() waits for it, then restarts again.
+ * onConnectionStateChange() on DISCONNECTED runs, restartIce() waits for it, then restarts again. If that DISCONNECTED
+ * comes from expired ICE consent, restartIce() returns STATUS_ICE_RESTART_ALREADY_RUNNING instead.
  */
 PUBLIC_API STATUS restartIce(PRtcPeerConnection);
 

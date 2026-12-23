@@ -140,6 +140,10 @@ These would be applicable if the SDK is being linked with system dependencies in
 | **3.6.x** | **Yes** | (default) | |
 | 4.x | — | `-DUSE_MBEDTLS4=ON` | Implies `-DUSE_LIBSRTP3=ON` |
 
+> **mbedTLS 3.x and 4.x note — threading:** the bundled mbedTLS 3.6 and 4.x are built with
+> `MBEDTLS_THREADING_C` and `MBEDTLS_THREADING_PTHREAD` (except on Windows). If you build mbedTLS
+> 3.6 or 4.x yourself, enable both.
+
 > **mbedTLS 4 note — build prerequisites:** the mbedTLS 4 line builds
 > TF-PSA-Crypto from source, whose code generation needs Python 3 (3.8+)
 > with the `jinja2` and `jsonschema` modules available at configure time:
@@ -903,7 +907,7 @@ Let us look into when each of these could be changed:
 
 Set `iceServersFinal` when every STUN/TURN server is passed at creation and `peerConnectionUpdateIceServers` is never called. Gathering then ends as soon as every candidate resolves instead of waiting for `iceLocalCandidateGatheringTimeout`, which helps non-trickle offers and answers. With the flag set, `peerConnectionUpdateIceServers` returns `STATUS_ICE_SERVERS_FINAL`.
 
-ICE consent freshness checks ([RFC 7675](https://www.rfc-editor.org/rfc/rfc7675)) are on by default. Once ICE connects, a binding request goes out on the selected candidate pair every few seconds. If the remote peer stops answering them for the consent timeout, the peer connection goes to `FAILED` with `STATUS_ICE_CONSENT_EXPIRED`. To turn the checks off, set `disableIceConsentChecks` to `TRUE`.
+ICE consent freshness checks ([RFC 7675](https://www.rfc-editor.org/rfc/rfc7675)) are on by default. Once ICE connects, a binding request goes out on the selected candidate pair every few seconds. If the remote peer stops answering them for the consent timeout, the peer connection logs that consent freshness expired and reports `DISCONNECTED`, then `FAILED`. To turn the checks off, set `disableIceConsentChecks` to `TRUE`.
 
 ### Data channels
 

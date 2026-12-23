@@ -40,9 +40,9 @@ if (USE_MBEDTLS4)
   list(APPEND MBEDTLS_EXTRA_CMAKE_ARGS -DCMAKE_POSITION_INDEPENDENT_CODE=ON)
 endif()
 
-# The SDK calls PSA from several threads (each peer's DTLS and SRTP), so the PSA key store needs
-# MBEDTLS_THREADING_C, which TF-PSA-Crypto leaves off by default. Patched into the source so the
-# installed headers carry it too.
+# The SDK calls PSA from several threads: on mbedTLS 4 each peer's DTLS and SRTP, and on mbedTLS 3.6 the TLS 1.3 key
+# share of every TLS client handshake. So the PSA key store needs MBEDTLS_THREADING_C, which mbedTLS 3.6 and
+# TF-PSA-Crypto leave off by default. Patched into the source so the installed headers carry it too.
 set(_psa_config_cmds "")
 if (USE_MBEDTLS4)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -56,6 +56,9 @@ if (USE_MBEDTLS4)
     list(APPEND _psa_config_cmds COMMAND ${_psa_config} set MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG
                                  COMMAND ${_psa_config} unset MBEDTLS_PSA_BUILTIN_GET_ENTROPY)
   endif()
+elseif (NOT BUILD_OLD_MBEDTLS_VERSION AND NOT WIN32)
+  list(APPEND _psa_config_cmds COMMAND ${CMAKE_COMMAND} -DMBEDTLS_CONFIG_H=<SOURCE_DIR>/include/mbedtls/mbedtls_config.h
+                               -P ${CMAKE_CURRENT_LIST_DIR}/libmbedtls-enable-threading.cmake)
 endif()
 set(MBEDTLS_PATCH_COMMAND "")
 if (_psa_config_cmds)

@@ -476,6 +476,51 @@ CleanUp:
     return retStatus;
 }
 
+STATUS failPeerConnectionOnConsentExpiry(PKvsPeerConnection pKvsPeerConnection)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    BOOL locked = FALSE, reportDisconnected = FALSE;
+    RtcOnConnectionStateChange onConnectionStateChange = NULL;
+    UINT64 customData = 0;
+    CHK(pKvsPeerConnection != NULL, STATUS_NULL_ARG);
+
+    MUTEX_LOCK(pKvsPeerConnection->peerConnectionObjLock);
+    locked = TRUE;
+
+    // failed and closed states are terminal
+    CHK(pKvsPeerConnection->connectionState != RTC_PEER_CONNECTION_STATE_FAILED &&
+            pKvsPeerConnection->connectionState != RTC_PEER_CONNECTION_STATE_CLOSED,
+        retStatus);
+
+    // Lost consent is reported like any other loss of connectivity: DISCONNECTED, then FAILED. FAILED is set before
+    // either callback runs, so an inbound DTLS record cannot report CONNECTED in between.
+    reportDisconnected = pKvsPeerConnection->connectionState == RTC_PEER_CONNECTION_STATE_CONNECTED;
+    pKvsPeerConnection->connectionState = RTC_PEER_CONNECTION_STATE_FAILED;
+    onConnectionStateChange = pKvsPeerConnection->onConnectionStateChange;
+    customData = pKvsPeerConnection->onConnectionStateChangeCustomData;
+    MUTEX_UNLOCK(pKvsPeerConnection->peerConnectionObjLock);
+    locked = FALSE;
+
+    DLOGW("ICE consent freshness expired (RFC 7675): the remote peer stopped answering consent checks. Reporting %s.",
+          reportDisconnected ? "DISCONNECTED, then FAILED" : "FAILED");
+    if (onConnectionStateChange != NULL) {
+        if (reportDisconnected) {
+            onConnectionStateChange(customData, RTC_PEER_CONNECTION_STATE_DISCONNECTED);
+        }
+        onConnectionStateChange(customData, RTC_PEER_CONNECTION_STATE_FAILED);
+    }
+
+CleanUp:
+    if (locked) {
+        MUTEX_UNLOCK(pKvsPeerConnection->peerConnectionObjLock);
+    }
+    CHK_LOG_ERR(retStatus);
+
+    LEAVES();
+    return retStatus;
+}
+
 STATUS onFrameReadyFunc(UINT64 customData, UINT16 startIndex, UINT16 endIndex, UINT32 frameSize)
 {
     ENTERS();
@@ -592,7 +637,8 @@ VOID onIceConnectionStateChange(UINT64 customData, UINT64 connectionState)
     STATUS retStatus = STATUS_SUCCESS;
     PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) customData;
     RTC_PEER_CONNECTION_STATE newConnectionState = RTC_PEER_CONNECTION_STATE_NEW;
-    BOOL startDtlsSession = FALSE, dtlsConnected;
+    BOOL startDtlsSession = FALSE, dtlsConnected, consentExpired = FALSE;
+    STATUS iceAgentStatus = STATUS_SUCCESS;
 
     CHK(pKvsPeerConnection != NULL, STATUS_NULL_ARG);
 
@@ -623,6 +669,8 @@ VOID onIceConnectionStateChange(UINT64 customData, UINT64 connectionState)
 
         case ICE_AGENT_STATE_FAILED:
             newConnectionState = RTC_PEER_CONNECTION_STATE_FAILED;
+            CHK_STATUS(iceAgentGetStatus(pKvsPeerConnection->pIceAgent, &iceAgentStatus));
+            consentExpired = iceAgentStatus == STATUS_ICE_CONSENT_EXPIRED;
             break;
 
         default:
@@ -649,7 +697,11 @@ VOID onIceConnectionStateChange(UINT64 customData, UINT64 connectionState)
         }
     }
 
-    CHK_STATUS(changePeerConnectionState(pKvsPeerConnection, newConnectionState));
+    if (consentExpired) {
+        CHK_STATUS(failPeerConnectionOnConsentExpiry(pKvsPeerConnection));
+    } else {
+        CHK_STATUS(changePeerConnectionState(pKvsPeerConnection, newConnectionState));
+    }
 
 CleanUp:
     CHK_LOG_ERR(retStatus);
@@ -1245,6 +1297,7 @@ STATUS createPeerConnection(PRtcConfiguration pConfiguration, PRtcPeerConnection
     pKvsPeerConnection->pSrtpSessionLock = MUTEX_CREATE(TRUE);
     pKvsPeerConnection->peerConnectionObjLock = MUTEX_CREATE(FALSE);
     pKvsPeerConnection->dataChannelsLock = MUTEX_CREATE(TRUE);
+    pKvsPeerConnection->answerTransceiversLock = MUTEX_CREATE(FALSE);
     pKvsPeerConnection->connectionState = RTC_PEER_CONNECTION_STATE_NONE;
     pKvsPeerConnection->MTU = pConfiguration->kvsRtcConfiguration.maximumTransmissionUnit == 0
         ? DEFAULT_MTU_SIZE_BYTES
@@ -1395,6 +1448,9 @@ STATUS freePeerConnection(PRtcPeerConnection* ppPeerConnection)
     }
     if (IS_VALID_MUTEX_VALUE(pKvsPeerConnection->dataChannelsLock)) {
         MUTEX_FREE(pKvsPeerConnection->dataChannelsLock);
+    }
+    if (IS_VALID_MUTEX_VALUE(pKvsPeerConnection->answerTransceiversLock)) {
+        MUTEX_FREE(pKvsPeerConnection->answerTransceiversLock);
     }
 
     if (IS_VALID_TIMER_QUEUE_HANDLE(pKvsPeerConnection->timerQueueHandle)) {
@@ -1840,11 +1896,13 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
         CHK_STATUS(retStatus);
     }
 
-    // Give each remote m-line's SSRC to the transceiver bound to that m-line. As answerer, that is pAnswerTransceivers.
-    // As offerer, the answer mirrors our offer, which has one m-line per entry of pTransceivers.
-    CHK_STATUS(setReceiversSsrc(pSessionDescription,
-                                pKvsPeerConnection->isOffer ? pKvsPeerConnection->pTransceivers : pKvsPeerConnection->pAnswerTransceivers,
-                                pKvsPeerConnection->pCodecTable));
+    // Give each remote m-line's SSRC to the transceiver bound to that m-line. pAnswerTransceivers holds them in m-line order:
+    // as answerer, findTransceiversByRemoteDescription() builds it from the offer. As offerer, the answer mirrors our offer,
+    // and populateSessionDescriptionMedia() recorded the offered transceivers when it built that offer.
+    MUTEX_LOCK(pKvsPeerConnection->answerTransceiversLock);
+    retStatus = setReceiversSsrc(pSessionDescription, pKvsPeerConnection->pAnswerTransceivers, pKvsPeerConnection->pCodecTable);
+    MUTEX_UNLOCK(pKvsPeerConnection->answerTransceiversLock);
+    CHK_STATUS(retStatus);
 
     if (NULL != GETENV(DEBUG_LOG_SDP)) {
         DLOGD("REMOTE_SDP:%s\n", pSessionDescriptionInit->sdp);

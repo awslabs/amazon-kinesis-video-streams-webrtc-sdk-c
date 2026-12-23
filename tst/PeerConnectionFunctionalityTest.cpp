@@ -179,12 +179,15 @@ TEST_F(PeerConnectionFunctionalityTest, consentChecksDisabled)
     freePeerConnection(&answerPc);
 }
 
-// Consent lost: no authenticated answer on the pair in use for KVS_ICE_CONSENT_EXPIRY fails ICE at the next check
+// Consent lost: no authenticated answer on the pair in use for KVS_ICE_CONSENT_EXPIRY fails ICE at the next check. The
+// peer connection reports it like any other loss of connectivity, even though data was received recently
 TEST_F(PeerConnectionFunctionalityTest, consentExpiryFailsIce)
 {
     RtcConfiguration configuration;
     PRtcPeerConnection offerPc = NULL, answerPc = NULL;
     PIceAgent pIceAgent;
+    std::vector<RTC_PEER_CONNECTION_STATE> expectedSequence = {RTC_PEER_CONNECTION_STATE_CONNECTING, RTC_PEER_CONNECTION_STATE_CONNECTED,
+                                                               RTC_PEER_CONNECTION_STATE_DISCONNECTED, RTC_PEER_CONNECTION_STATE_FAILED};
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
 
@@ -198,13 +201,8 @@ TEST_F(PeerConnectionFunctionalityTest, consentExpiryFailsIce)
     pIceAgent->lastConsentTime = GETTIME() - KVS_ICE_CONSENT_EXPIRY;
     MUTEX_UNLOCK(pIceAgent->lock);
 
-    for (auto i = 0; i <= 100 && ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]) == 0; i++) {
-        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
-    }
-
-    // Fails like a closed socket, without a disconnection first
-    EXPECT_TRUE(ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_DISCONNECTED]) == 0);
-    EXPECT_TRUE(ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]) == 1);
+    // The next consent check finds consent expired
+    EXPECT_EQ(expectedSequence, waitForState(mOfferStates, RTC_PEER_CONNECTION_STATE_FAILED, 2 * KVS_ICE_CONSENT_CHECK_INTERVAL));
     MUTEX_LOCK(pIceAgent->lock);
     EXPECT_EQ(STATUS_ICE_CONSENT_EXPIRED, pIceAgent->iceAgentStatus);
     EXPECT_EQ(ICE_AGENT_STATE_FAILED, pIceAgent->iceAgentState);
@@ -230,6 +228,8 @@ TEST_F(PeerConnectionFunctionalityTest, consentExpiryWithInboundDataChannelMessa
     PRtcDataChannel pDataChannel = NULL;
     PIceAgent pIceAgent;
     BYTE message[16];
+    std::vector<RTC_PEER_CONNECTION_STATE> expectedAnswerSequence = {RTC_PEER_CONNECTION_STATE_CONNECTING, RTC_PEER_CONNECTION_STATE_CONNECTED,
+                                                                     RTC_PEER_CONNECTION_STATE_DISCONNECTED, RTC_PEER_CONNECTION_STATE_FAILED};
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
     MEMSET(message, 'a', SIZEOF(message));
@@ -241,10 +241,6 @@ TEST_F(PeerConnectionFunctionalityTest, consentExpiryWithInboundDataChannelMessa
     ASSERT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
     THREAD_SLEEP(2 * HUNDREDS_OF_NANOS_IN_A_SECOND);
 
-    // Count only the answerer's state changes from here on
-    EXPECT_EQ(peerConnectionOnConnectionStateChange(offerPc, 0, [](UINT64, RTC_PEER_CONNECTION_STATE) {}), STATUS_SUCCESS);
-    MEMSET(&stateChangeCount, 0x00, SIZEOF(stateChangeCount));
-
     pIceAgent = ((PKvsPeerConnection) answerPc)->pIceAgent;
     MUTEX_LOCK(pIceAgent->lock);
     pIceAgent->lastConsentTime = GETTIME() - KVS_ICE_CONSENT_EXPIRY;
@@ -255,8 +251,8 @@ TEST_F(PeerConnectionFunctionalityTest, consentExpiryWithInboundDataChannelMessa
         THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
     }
 
-    EXPECT_EQ(1, ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_FAILED]));
-    EXPECT_EQ(0, ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_CONNECTED]));
+    // The answerer never reports CONNECTED again once consent is lost
+    EXPECT_EQ(expectedAnswerSequence, waitForState(mAnswerStates, RTC_PEER_CONNECTION_STATE_FAILED, 0));
 
     closePeerConnection(offerPc);
     closePeerConnection(answerPc);
@@ -868,7 +864,8 @@ TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersThenDisconnectTest)
     ASSERT_EQ(TRUE, mAccessKeyIdSet);
     RtcConfiguration configuration;
     PRtcPeerConnection offerPc = NULL, answerPc = NULL;
-    UINT32 i;
+    std::vector<RTC_PEER_CONNECTION_STATE> expectedAnswerSequence = {RTC_PEER_CONNECTION_STATE_CONNECTING, RTC_PEER_CONNECTION_STATE_CONNECTED,
+                                                                     RTC_PEER_CONNECTION_STATE_DISCONNECTED};
 
     MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
 
@@ -880,17 +877,11 @@ TEST_F(PeerConnectionFunctionalityTest, connectTwoPeersThenDisconnectTest)
     // free offerPc so it wont send anymore keep alives and answerPc will detect disconnection
     freePeerConnection(&offerPc);
 
-    THREAD_SLEEP(KVS_ICE_ENTER_STATE_DISCONNECTION_GRACE_PERIOD);
-
-    for (i = 0; i < 10; ++i) {
-        if (ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_DISCONNECTED]) > 0) {
-            break;
-        }
-
-        THREAD_SLEEP(HUNDREDS_OF_NANOS_IN_A_SECOND);
-    }
-
-    EXPECT_TRUE(ATOMIC_LOAD(&stateChangeCount[RTC_PEER_CONNECTION_STATE_DISCONNECTED]) > 0);
+    // Whether the disconnection check or consent expiry comes first, the answerer reports DISCONNECTED. FAILED follows
+    // later, or at once on consent expiry, so the sequence is compared up to DISCONNECTED.
+    EXPECT_EQ(expectedAnswerSequence,
+              waitForState(mAnswerStates, RTC_PEER_CONNECTION_STATE_DISCONNECTED,
+                           KVS_ICE_ENTER_STATE_DISCONNECTION_GRACE_PERIOD + 10 * HUNDREDS_OF_NANOS_IN_A_SECOND));
 
     freePeerConnection(&answerPc);
 }
@@ -1995,6 +1986,128 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartFromDisconnectedCallbackThenCo
     EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(answerPc));
     EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&offerPc));
     EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&answerPc));
+}
+
+namespace {
+struct ConnectedStateSetupCall {
+    PIceAgent pIceAgent;
+    STATUS status;
+    std::atomic<bool> done;
+};
+
+// Runs iceAgentConnectedStateSetup() on the timer thread, as the ICE agent's state timer does. Called on the test
+// thread, it would take the agent lock before the timer queue lock, the opposite of the SDK's order.
+STATUS connectedStateSetupCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData)
+{
+    ConnectedStateSetupCall* pCall = (ConnectedStateSetupCall*) customData;
+    UNUSED_PARAM(timerId);
+    UNUSED_PARAM(currentTime);
+    pCall->status = iceAgentConnectedStateSetup(pCall->pIceAgent);
+    pCall->done = true;
+    return STATUS_SUCCESS;
+}
+} // namespace
+
+// An ICE restart while no pair is selected, for example after a first session that failed to connect, keeps no pair.
+// The next session must complete that restart when it reaches CONNECTED. Otherwise, freeIceAgent() frees the pair that
+// session selects with the candidate lists, and then again as the pair kept by the restart. A later restart is also
+// skipped.
+TEST_F(PeerConnectionFunctionalityTest, iceRestartBeforeAnyPairSelectedFreesSelectedPairOnce)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection pc = NULL;
+    PIceAgent pIceAgent;
+    PSocketConnection pSocketConnection = NULL;
+    PIceCandidate pLocal = NULL;
+    PIceCandidatePair pPair = NULL;
+    PDoubleListNode pNode = NULL;
+    KvsIpAddress localhost;
+    CHAR remoteCandidate[MAX_ICE_CANDIDATE_INIT_CANDIDATE_LEN + 1];
+    ConnectedStateSetupCall call;
+    UINT32 timerId = 0, i;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    MEMSET(&localhost, 0x00, SIZEOF(KvsIpAddress));
+
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pc));
+    pIceAgent = ((PKvsPeerConnection) pc)->pIceAgent;
+    call.pIceAgent = pIceAgent;
+    call.status = STATUS_SUCCESS;
+    call.done = false;
+
+    // A first session takes the controlling role and selects no pair, as a session that fails to connect does.
+    ASSERT_EQ(STATUS_SUCCESS, iceAgentStartAgent(pIceAgent, (PCHAR) "wxyz", (PCHAR) "wxyzabcdefghijklmnopqrst", TRUE));
+    ASSERT_EQ(STATUS_SUCCESS, timerQueueCancelTimer(pIceAgent->timerQueueHandle, pIceAgent->iceAgentStateTimerTask, (UINT64) pIceAgent));
+    ASSERT_TRUE(pIceAgent->isControlling);
+
+    ASSERT_EQ(STATUS_SUCCESS, restartIce(pc));
+    ASSERT_EQ(ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED, getRestartState(pc));
+    ASSERT_TRUE(pIceAgent->pDataSendingIceCandidatePair == NULL);
+
+    // The next session starts as setRemoteDescription() starts it, but asks for the other role. Cancel its state timer,
+    // so that this test runs the CONNECTED state setup.
+    ASSERT_EQ(STATUS_SUCCESS, iceAgentStartAgent(pIceAgent, (PCHAR) "abcd", (PCHAR) "abcdefghijklmnopqrstuvwx", FALSE));
+    ASSERT_EQ(STATUS_SUCCESS, timerQueueCancelTimer(pIceAgent->timerQueueHandle, pIceAgent->iceAgentStateTimerTask, (UINT64) pIceAgent));
+
+    // The restart waits for CONNECTED, and the role did not change.
+    EXPECT_EQ(ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED, getRestartState(pc));
+    EXPECT_TRUE(pIceAgent->isControlling);
+
+    // Add a host candidate on 127.0.0.1. Adding a remote host candidate then creates their pair.
+    localhost.family = KVS_IP_FAMILY_TYPE_IPV4;
+    localhost.address[0] = 127;
+    localhost.address[3] = 1;
+    ASSERT_EQ(STATUS_SUCCESS,
+              createSocketConnection(KVS_IP_FAMILY_TYPE_IPV4, KVS_SOCKET_PROTOCOL_UDP, &localhost, NULL, 0, NULL, 0, &pSocketConnection));
+    pLocal = (PIceCandidate) MEMCALLOC(1, SIZEOF(IceCandidate));
+    ASSERT_TRUE(pLocal != NULL);
+    pLocal->iceCandidateType = ICE_CANDIDATE_TYPE_HOST;
+    pLocal->state = ICE_CANDIDATE_STATE_VALID;
+    pLocal->ipAddress = pSocketConnection->hostIpAddr;
+    pLocal->pSocketConnection = pSocketConnection;
+    ASSERT_EQ(STATUS_SUCCESS, doubleListInsertItemHead(pIceAgent->localCandidates, (UINT64) pLocal));
+
+    SNPRINTF(remoteCandidate, ARRAY_SIZE(remoteCandidate), "candidate:1 1 udp 2130706431 127.0.0.1 %u typ host generation 0",
+             (UINT16) getInt16(pLocal->ipAddress.port));
+    ASSERT_EQ(STATUS_SUCCESS, iceAgentAddRemoteCandidate(pIceAgent, remoteCandidate));
+    ASSERT_EQ(STATUS_SUCCESS, doubleListGetHeadNode(pIceAgent->iceCandidatePairs, &pNode));
+    ASSERT_TRUE(pNode != NULL && pNode->pNext == NULL);
+    pPair = (PIceCandidatePair) pNode->data;
+    ASSERT_TRUE(pPair->local == pLocal);
+
+    // The pair succeeds and is nominated. The CONNECTED state setup, on the timer thread, completes the restart and
+    // selects the pair.
+    MUTEX_LOCK(pIceAgent->lock);
+    pPair->state = ICE_CANDIDATE_PAIR_STATE_SUCCEEDED;
+    pPair->nominated = TRUE;
+    MUTEX_UNLOCK(pIceAgent->lock);
+    ASSERT_EQ(STATUS_SUCCESS,
+              timerQueueAddTimer(pIceAgent->timerQueueHandle, HUNDREDS_OF_NANOS_IN_A_MILLISECOND, TIMER_QUEUE_SINGLE_INVOCATION_PERIOD,
+                                 connectedStateSetupCallback, (UINT64) &call, &timerId));
+    for (i = 0; i < 500 && !call.done.load(); i++) {
+        THREAD_SLEEP(10 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+    if (!call.done.load()) {
+        timerQueueCancelTimer(pIceAgent->timerQueueHandle, timerId, (UINT64) &call);
+    }
+    ASSERT_TRUE(call.done.load());
+    ASSERT_EQ(STATUS_SUCCESS, call.status);
+    EXPECT_EQ(ICE_AGENT_RESTART_STATE_NONE, getRestartState(pc));
+    EXPECT_TRUE(pIceAgent->pDataSendingIceCandidatePair == pPair);
+
+    // A later restart takes effect and keeps the selected pair outside the candidate lists. It stays pending when the
+    // next session starts, so that freeIceAgent() frees the kept pair, its local candidate and its socket.
+    ASSERT_EQ(STATUS_SUCCESS, restartIce(pc));
+    ASSERT_EQ(STATUS_SUCCESS, doubleListGetHeadNode(pIceAgent->iceCandidatePairs, &pNode));
+    EXPECT_TRUE(pNode == NULL);
+    EXPECT_TRUE(pIceAgent->pDataSendingIceCandidatePair == pPair);
+    ASSERT_EQ(STATUS_SUCCESS, iceAgentStartAgent(pIceAgent, (PCHAR) "efgh", (PCHAR) "efghijklmnopqrstuvwxyzab", FALSE));
+    ASSERT_EQ(STATUS_SUCCESS, timerQueueCancelTimer(pIceAgent->timerQueueHandle, pIceAgent->iceAgentStateTimerTask, (UINT64) pIceAgent));
+    EXPECT_EQ(ICE_AGENT_RESTART_STATE_AWAITING_CONNECTED, getRestartState(pc));
+    EXPECT_TRUE(pIceAgent->isControlling);
+
+    EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(pc));
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pc));
 }
 
 TEST_F(PeerConnectionFunctionalityTest, iceRestartTestForcedTurn)

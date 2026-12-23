@@ -1139,10 +1139,16 @@ STATUS populateSessionDescriptionMedia(PKvsPeerConnection pKvsPeerConnection, PS
     UINT32 unknownCodecHashTableKey = 0;
     UINT32 unknownHashTableBucketCount = 0;
     UINT32 remoteIdx = 0;
+    PDoubleList pOfferedTransceivers = NULL, pOldAnswerTransceivers = NULL;
 
     CHK_STATUS(dtlsSessionGetLocalCertificateFingerprint(pKvsPeerConnection->pDtlsSession, certificateFingerprint, CERTIFICATE_FINGERPRINT_LENGTH));
     if (pKvsPeerConnection->isOffer) {
         pDtlsRole = DTLS_ROLE_ACTPASS;
+        // Record the transceiver of each offered m-line, in m-line order. The answer mirrors this offer, so setRemoteDescription()
+        // walks this list, not pTransceivers, which changes if the application adds a transceiver before the answer arrives.
+        // peerConnectionGetLocalDescription() also runs this, so the list follows the last offer the SDK built.
+        // Build the new list privately. It replaces pAnswerTransceivers only once the whole offer is built, at the end.
+        CHK_STATUS(doubleListCreate(&pOfferedTransceivers));
         CHK_STATUS(doubleListGetHeadNode(pKvsPeerConnection->pTransceivers, &pCurNode));
         while (pCurNode != NULL) {
             CHK_STATUS(doubleListGetNodeData(pCurNode, &data));
@@ -1158,6 +1164,7 @@ STATUS populateSessionDescriptionMedia(PKvsPeerConnection pKvsPeerConnection, PS
                     pKvsPeerConnection, pKvsRtpTransceiver, &(pLocalSessionDescription->mediaDescriptions[pLocalSessionDescription->mediaCount]),
                     pRemoteSessionDescription, certificateFingerprint, pLocalSessionDescription->mediaCount, pDtlsRole, NULL, NULL, 0));
                 pLocalSessionDescription->mediaCount++;
+                CHK_STATUS(doubleListInsertItemTail(pOfferedTransceivers, (UINT64) pKvsRtpTransceiver));
             }
         }
     } else {
@@ -1259,7 +1266,20 @@ STATUS populateSessionDescriptionMedia(PKvsPeerConnection pKvsPeerConnection, PS
         pLocalSessionDescription->mediaCount++;
     }
 
+    if (pOfferedTransceivers != NULL) {
+        // Swap the whole list in, so setRemoteDescription() walks either the old list or the new one, never a partial one.
+        MUTEX_LOCK(pKvsPeerConnection->answerTransceiversLock);
+        pOldAnswerTransceivers = pKvsPeerConnection->pAnswerTransceivers;
+        pKvsPeerConnection->pAnswerTransceivers = pOfferedTransceivers;
+        MUTEX_UNLOCK(pKvsPeerConnection->answerTransceiversLock);
+        pOfferedTransceivers = NULL;
+    }
+
 CleanUp:
+
+    // Neither list owns its transceivers. pOfferedTransceivers is left only if the offer failed, and the earlier list stays.
+    CHK_LOG_ERR(doubleListFree(pOfferedTransceivers));
+    CHK_LOG_ERR(doubleListFree(pOldAnswerTransceivers));
 
     if (pUnknownCodecPayloadTypesTable != NULL) {
         CHK_STATUS(hashTableFree(pUnknownCodecPayloadTypesTable));
