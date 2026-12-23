@@ -61,6 +61,15 @@ TEST_F(CryptoBackendTest, fipsModeMatchesBuild)
     EXPECT_EQ(STATUS_SUCCESS, awsLcCheckFipsMode());
 }
 
+// The SDK passes the libwebsockets SSL_CTX to AWS-LC, so libwebsockets must
+// use the SDK's libssl. createSignalingClientSync() fails with
+// STATUS_AWS_LC_TLS_LIBRARY_MISMATCH otherwise. The libwebsockets that this
+// build links and loads must pass the check.
+TEST_F(CryptoBackendTest, libwebsocketsUsesSdkTlsLibrary)
+{
+    EXPECT_EQ(STATUS_SUCCESS, awsLcCheckLwsTlsLibrary());
+}
+
 static STATUS captureTlsOutput(UINT64 customData, PBYTE pBuffer, UINT32 bufferLen)
 {
     std::vector<BYTE>* pOut = (std::vector<BYTE>*) customData;

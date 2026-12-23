@@ -100,6 +100,21 @@ set(AWS_LC_BUILD_ARGS
     -DENABLE_DIST_PKG=OFF
 )
 
+# Version the exported symbols (AWS_LC_<major>.<minor>) in shared Linux builds.
+# AWS-LC exports OpenSSL's function names. Without versions, the Linux loader
+# lets an unversioned AWS-LC definition satisfy a reference that another
+# library linked against the system OpenSSL (for example the AWS SDK for C++
+# through libcurl or s2n), so that library ends up calling into AWS-LC and
+# crashes. With versions, each call binds to the library it was linked against.
+#
+# AWS-LC refuses the option for static builds and on Apple and Windows. Apple
+# does not need it: its two-level namespace already binds each call to the
+# library it was linked against. AWS-LC-FIPS-3.1.0 has no such option, so FIPS
+# builds are left as they are. Mainline releases before v5.2.0 ignore it.
+if (AWS_LC_SHARED AND UNIX AND NOT APPLE AND NOT USE_AWS_LC_FIPS)
+  list(APPEND AWS_LC_BUILD_ARGS -DENABLE_SYMBOL_VERSIONING=ON)
+endif()
+
 # The security policy builds the FIPS module with -DFIPS=1 and no extra compiler
 # flags. So a FIPS build does not pass the SDK's CMAKE_C_FLAGS into AWS-LC. The
 # build type is still passed: AWS-LC's own FIPS build supports Release and

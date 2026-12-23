@@ -210,6 +210,7 @@ You can pass the following options to `cmake ..`:
 * `-DUSE_AWS_LC` -- Build and link against [AWS-LC](https://github.com/aws/aws-lc) instead of OpenSSL or mbedTLS. OFF by default. Supersedes `-DUSE_OPENSSL` (you do not need to pass `-DUSE_OPENSSL=OFF`). Adds post-quantum TLS 1.3 key exchange via the `X25519MLKEM768` hybrid group. See [docs/AWS_LC.md](docs/AWS_LC.md).
 * `-DUSE_AWS_LC_FIPS` -- Build AWS-LC in FIPS 140-3 mode. OFF by default. Implies `-DUSE_AWS_LC=ON`. Requires Go >= 1.20 and Perl; static builds are Linux-only. See [docs/AWS_LC.md](docs/AWS_LC.md).
 * `-DAWS_LC_GIT_TAG` -- Override the AWS-LC git tag. Defaults to `v5.15.0`, or `AWS-LC-FIPS-3.1.0` when `-DUSE_AWS_LC_FIPS=ON`.
+* `-DAWS_LC_ALLOW_UNVERIFIED_DEPENDENCIES` -- With `-DUSE_AWS_LC=ON`, warn instead of failing when CMake cannot read which libssl and libcrypto a prebuilt libwebsockets or libsrtp links, for example a static library. OFF by default. See [docs/AWS_LC.md](docs/AWS_LC.md).
 * `-DBUILD_USRSCTP` -- Build libusrsctp from source. Defaults to value of BUILD_DEPENDENCIES.
 * `-DBUILD_OPENSSL_PLATFORM` -- If building OpenSSL what is the target platform
 * `-DBUILD_LIBSRTP_HOST_PLATFORM` -- If building LibSRTP what is the current platform

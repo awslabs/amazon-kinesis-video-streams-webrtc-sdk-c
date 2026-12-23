@@ -302,6 +302,16 @@ STATUS wakeLwsServiceEventLoop(PSignalingClient, UINT32);
 STATUS terminateConnectionWithStatus(PSignalingClient, SERVICE_CALL_RESULT);
 STATUS configureLwsLogging(UINT32 kvsLogLevel);
 
+#ifdef KVS_USE_AWS_LC
+/*
+ * Returns STATUS_AWS_LC_TLS_LIBRARY_MISMATCH when the loaded libwebsockets
+ * creates its SSL_CTX with a different libssl than the SDK's AWS-LC. Passes
+ * when libwebsockets is linked into the same file as the SDK, and on platforms
+ * other than Linux and macOS. In LwsApiCalls_awslc.c.
+ */
+STATUS awsLcCheckLwsTlsLibrary(VOID);
+#endif
+
 /**
  * Parses ICE configuration from a JSON response string.
  * If there are more ICE configurations in the string than maxIceConfigs, we will only
