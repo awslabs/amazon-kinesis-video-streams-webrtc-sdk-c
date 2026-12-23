@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       AWS_KVS_LOG_LEVEL: 2
+      CHANNEL_NAME: SampleChannel-${{ matrix.endpoint-type }}-${{ github.run_id }}
     timeout-minutes: 20
 
     strategy:
@@ -50,6 +51,7 @@ jobs:
           cmake-version: '4.x'
 
       - name: Configure AWS Credentials
+        id: aws-credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
@@ -70,15 +72,24 @@ jobs:
           cmake .. -DPARALLEL_BUILD=ON
           make -j
 
+      - name: Prepare signaling channel
+        run: |
+          ./scripts/prepare-channel.sh "$CHANNEL_NAME"
+
       - name: Sample check
         run: |
-          ./scripts/check-sample.sh
+          ./scripts/check-sample.sh "$CHANNEL_NAME"
+
+      - name: Delete signaling channel
+        if: always() && steps.aws-credentials.outcome == 'success'
+        run: |
+          ./scripts/delete-channel.sh "$CHANNEL_NAME"
 
   sample-check-4video1audio:
     runs-on: ubuntu-latest
     env:
       AWS_KVS_LOG_LEVEL: 2
-      CHANNEL_NAME: SampleChannel4Video1Audio
+      CHANNEL_NAME: SampleChannel4Video1Audio-${{ github.run_id }}
     timeout-minutes: 20
     permissions:
       id-token: write
@@ -91,6 +102,7 @@ jobs:
         with:
           cmake-version: '4.x'
       - name: Configure AWS Credentials
+        id: aws-credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
@@ -140,12 +152,16 @@ jobs:
             fi
           done
           echo "SUCCESS: 4Video1Audio sample - 4 transceivers added, PeerConnection established, frames sent on all 4 video tracks"
+      - name: Delete signaling channel
+        if: always() && steps.aws-credentials.outcome == 'success'
+        run: |
+          ./scripts/delete-channel.sh "$CHANNEL_NAME"
 
   sample-check-4video0audio:
     runs-on: ubuntu-latest
     env:
       AWS_KVS_LOG_LEVEL: 2
-      CHANNEL_NAME: SampleChannel4Video0Audio
+      CHANNEL_NAME: SampleChannel4Video0Audio-${{ github.run_id }}
     timeout-minutes: 20
     permissions:
       id-token: write
@@ -158,6 +174,7 @@ jobs:
         with:
           cmake-version: '4.x'
       - name: Configure AWS Credentials
+        id: aws-credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
@@ -207,11 +224,16 @@ jobs:
             fi
           done
           echo "SUCCESS: 4Video0Audio sample - 4 transceivers added, PeerConnection established, frames sent on all 4 video tracks"
+      - name: Delete signaling channel
+        if: always() && steps.aws-credentials.outcome == 'success'
+        run: |
+          ./scripts/delete-channel.sh "$CHANNEL_NAME"
 
   sample-check-no-data-channel:
     runs-on: ubuntu-latest
     env:
       AWS_KVS_LOG_LEVEL: 2
+      CHANNEL_NAME: SampleChannelNoDataChannel-${{ github.run_id }}
     timeout-minutes: 20
     permissions:
       id-token: write
@@ -224,6 +246,7 @@ jobs:
         with:
           cmake-version: '4.x'
       - name: Configure AWS Credentials
+        id: aws-credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
@@ -234,15 +257,23 @@ jobs:
           mkdir build && cd build
           cmake .. -DENABLE_DATA_CHANNEL=OFF -DPARALLEL_BUILD=ON
           make
+      - name: Prepare signaling channel
+        run: |
+          ./scripts/prepare-channel.sh "$CHANNEL_NAME"
       - name: Sample check without data channel
         run: |
-          ./scripts/check-sample.sh
+          ./scripts/check-sample.sh "$CHANNEL_NAME"
+      - name: Delete signaling channel
+        if: always() && steps.aws-credentials.outcome == 'success'
+        run: |
+          ./scripts/delete-channel.sh "$CHANNEL_NAME"
 
   sample-check-force-turn:
     runs-on: ubuntu-latest
     env:
       AWS_KVS_LOG_LEVEL: 3
       KVS_ICE_TRANSPORT_POLICY: relay
+      CHANNEL_NAME: SampleChannelForceTurn-${{ github.run_id }}
     timeout-minutes: 30
     permissions:
       id-token: write
@@ -255,6 +286,7 @@ jobs:
         with:
           cmake-version: '4.x'
       - name: Configure AWS Credentials
+        id: aws-credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
@@ -264,13 +296,16 @@ jobs:
           mkdir build && cd build
           cmake .. -DPARALLEL_BUILD=ON
           make
+      - name: Prepare signaling channel
+        run: |
+          ./scripts/prepare-channel.sh "$CHANNEL_NAME"
       - name: Sample check with force TURN
         run: |
           cd build/samples
-          ./kvsWebrtcClientMaster SampleChannelForceTurn > master.log 2>&1 &
+          ./kvsWebrtcClientMaster "$CHANNEL_NAME" > master.log 2>&1 &
           MASTER_PID=$!
           sleep 15
-          ./kvsWebrtcClientViewer SampleChannelForceTurn > viewer.log 2>&1 &
+          ./kvsWebrtcClientViewer "$CHANNEL_NAME" > viewer.log 2>&1 &
           VIEWER_PID=$!
           sleep 15
 
@@ -298,6 +333,10 @@ jobs:
             cat viewer.log
             exit 1
           fi
+      - name: Delete signaling channel
+        if: always() && steps.aws-credentials.outcome == 'success'
+        run: |
+          ./scripts/delete-channel.sh "$CHANNEL_NAME"
 
   # Regression check for #2408: with ENABLE_KVS_THREADPOOL=ON the STUN server address comes from the cache filled by
   # the pre-resolution task instead of a synchronous DNS lookup. A broken copy out of that cache left the address
@@ -308,6 +347,7 @@ jobs:
     env:
       # INFO level: "Initializing an IPv4 STUN srflx candidate" is logged at INFO
       AWS_KVS_LOG_LEVEL: 3
+      CHANNEL_NAME: SampleChannelThreadpoolSrflx-${{ github.run_id }}
     timeout-minutes: 30
     permissions:
       id-token: write
@@ -320,6 +360,7 @@ jobs:
         with:
           cmake-version: '4.x'
       - name: Configure AWS Credentials
+        id: aws-credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
@@ -329,15 +370,18 @@ jobs:
           mkdir build && cd build
           cmake .. -DENABLE_KVS_THREADPOOL=ON -DPARALLEL_BUILD=ON
           make -j
+      - name: Prepare signaling channel
+        run: |
+          ./scripts/prepare-channel.sh "$CHANNEL_NAME"
       - name: Sample check for srflx gathering with pre-resolved STUN address
         run: |
           cd build/samples
-          ./kvsWebrtcClientMaster SampleChannelThreadpoolSrflx > master.log 2>&1 &
+          ./kvsWebrtcClientMaster "$CHANNEL_NAME" > master.log 2>&1 &
           MASTER_PID=$!
           # Long enough for the master's STUN pre-resolution task to finish before the viewer's offer arrives;
           # an offer that arrives earlier takes the synchronous-resolution fallback and would not exercise the cache path.
           sleep 15
-          ./kvsWebrtcClientViewer SampleChannelThreadpoolSrflx > viewer.log 2>&1 &
+          ./kvsWebrtcClientViewer "$CHANNEL_NAME" > viewer.log 2>&1 &
           VIEWER_PID=$!
           sleep 15
 
@@ -402,6 +446,10 @@ jobs:
             exit 1
           fi
           echo "SUCCESS: srflx candidates gathered with ENABLE_KVS_THREADPOOL=ON via pre-resolved STUN address"
+      - name: Delete signaling channel
+        if: always() && steps.aws-credentials.outcome == 'success'
+        run: |
+          ./scripts/delete-channel.sh "$CHANNEL_NAME"
 
   valgrind-check:
     runs-on: ubuntu-latest
@@ -409,6 +457,7 @@ jobs:
 
     env:
       AWS_KVS_LOG_LEVEL: 7
+      CHANNEL_NAME: demo-channel-gh-actions-${{ github.run_id }}
 
     permissions:
       id-token: write
@@ -418,6 +467,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Configure AWS Credentials
+        id: aws-credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
@@ -439,12 +489,16 @@ jobs:
           cmake .. -DUSE_OPENSSL=OFF -DUSE_MBEDTLS=ON -DPARALLEL_BUILD=ON -DPREFER_DYNAMIC_ALLOCS=ON
           make -j
 
+      - name: Prepare signaling channel
+        run: |
+          ./scripts/prepare-channel.sh "$CHANNEL_NAME"
+
       - name: Run tests
         run: |
           cd build
-          valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes --verbose --log-file=valgrind-master.txt ./samples/kvsWebrtcClientMaster demo-channel-gh-actions &
+          valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes --verbose --log-file=valgrind-master.txt ./samples/kvsWebrtcClientMaster "$CHANNEL_NAME" &
           PID_MASTER=$!
-          valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes --verbose --log-file=valgrind-viewer.txt ./samples/kvsWebrtcClientViewer demo-channel-gh-actions &
+          valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes --verbose --log-file=valgrind-viewer.txt ./samples/kvsWebrtcClientViewer "$CHANNEL_NAME" &
           PID_VIEWER=$!
 
           # Wait for processes to run initially
@@ -495,6 +549,11 @@ jobs:
           fi
           echo "✅ No definite or indirect memory leaks detected."
 
+      - name: Delete signaling channel
+        if: always() && steps.aws-credentials.outcome == 'success'
+        run: |
+          ./scripts/delete-channel.sh "$CHANNEL_NAME"
+
   ubuntu-docker-sample-checks:
     name: docker-${{ matrix.runner.id }} - Samples (build_deps=${{ matrix.build-dependencies }})
     needs: ecr-login
@@ -508,6 +567,10 @@ jobs:
       AWS_KVS_LOG_LEVEL: 1
       KVS_ICE_TRANSPORT_POLICY: relay
       DEBIAN_FRONTEND: noninteractive
+      STATIC_ALL_CHANNEL: ScaryTestChannel-docker-static-${{ matrix.runner.id }}-${{ matrix.build-dependencies }}-all-${{ github.run_id }}
+      STATIC_RELAY_CHANNEL: ScaryTestChannel-docker-static-${{ matrix.runner.id }}-${{ matrix.build-dependencies }}-relay-${{ github.run_id }}
+      GST_ALL_CHANNEL: ScaryTestChannel-docker-gst-${{ matrix.runner.id }}-${{ matrix.build-dependencies }}-all-${{ github.run_id }}
+      GST_RELAY_CHANNEL: ScaryTestChannel-docker-gst-${{ matrix.runner.id }}-${{ matrix.build-dependencies }}-relay-${{ github.run_id }}
     strategy:
       matrix:
         runner:
@@ -543,6 +606,7 @@ jobs:
           make -j
 
       - name: Configure AWS Credentials
+        id: aws-credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
@@ -559,15 +623,13 @@ jobs:
         env:
           KVS_ICE_TRANSPORT_POLICY: all
         run: |
-          CHANNEL="ScaryTestChannel-docker-static-${{ matrix.runner.id }}-${{ matrix.build-dependencies }}-all"
-          ./scripts/prepare-channel.sh "$CHANNEL"
-          ./scripts/run-static-sample.sh "$CHANNEL"
+          ./scripts/prepare-channel.sh "$STATIC_ALL_CHANNEL"
+          ./scripts/run-static-sample.sh "$STATIC_ALL_CHANNEL"
 
       - name: Run static frames sample (policy=relay)
         run: |
-          CHANNEL="ScaryTestChannel-docker-static-${{ matrix.runner.id }}-${{ matrix.build-dependencies }}-relay"
-          ./scripts/prepare-channel.sh "$CHANNEL"
-          ./scripts/run-static-sample.sh "$CHANNEL"
+          ./scripts/prepare-channel.sh "$STATIC_RELAY_CHANNEL"
+          ./scripts/run-static-sample.sh "$STATIC_RELAY_CHANNEL"
 
       - name: Install GStreamer dependencies
         run: |
@@ -591,15 +653,18 @@ jobs:
         env:
           KVS_ICE_TRANSPORT_POLICY: all
         run: |
-          CHANNEL="ScaryTestChannel-docker-gst-${{ matrix.runner.id }}-${{ matrix.build-dependencies }}-all"
-          ./scripts/prepare-channel.sh "$CHANNEL"
-          ./scripts/run-gst-sample.sh "$CHANNEL"
+          ./scripts/prepare-channel.sh "$GST_ALL_CHANNEL"
+          ./scripts/run-gst-sample.sh "$GST_ALL_CHANNEL"
 
       - name: Run GStreamer testsrc sample (policy=relay)
         run: |
-          CHANNEL="ScaryTestChannel-docker-gst-${{ matrix.runner.id }}-${{ matrix.build-dependencies }}-relay"
-          ./scripts/prepare-channel.sh "$CHANNEL"
-          ./scripts/run-gst-sample.sh "$CHANNEL"
+          ./scripts/prepare-channel.sh "$GST_RELAY_CHANNEL"
+          ./scripts/run-gst-sample.sh "$GST_RELAY_CHANNEL"
+
+      - name: Delete signaling channels
+        if: always() && steps.aws-credentials.outcome == 'success'
+        run: |
+          ./scripts/delete-channel.sh "$STATIC_ALL_CHANNEL" "$STATIC_RELAY_CHANNEL" "$GST_ALL_CHANNEL" "$GST_RELAY_CHANNEL"
 
   gst-idle-pipeline-check:
     name: GStreamer idle pipeline check (${{ matrix.media-mode }})
@@ -616,6 +681,7 @@ jobs:
       KVS_ICE_TRANSPORT_POLICY: all
       KVS_GST_MEDIA_MODE: ${{ matrix.media-mode }}
       DEBIAN_FRONTEND: noninteractive
+      CHANNEL_NAME: ScaryTestChannel-gst-idle-${{ matrix.media-mode }}-ubuntu-latest-${{ github.run_id }}
 
     # audio-video is a separate run because whether the viewer's first delivered frame is audio or
     # video is a coin toss per connection, and only the video path can replace a dropped key frame
@@ -652,6 +718,7 @@ jobs:
           make -j
 
       - name: Configure AWS Credentials
+        id: aws-credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
@@ -668,6 +735,10 @@ jobs:
       # restart for the next viewer (twice), keep running while a viewer remains, clean SIGINT exit.
       - name: Run GStreamer idle pipeline sample
         run: |
-          CHANNEL="ScaryTestChannel-gst-idle-${{ matrix.media-mode }}-ubuntu-latest"
-          ./scripts/prepare-channel.sh "$CHANNEL"
-          ./scripts/run-gst-idle-sample.sh "$CHANNEL"
+          ./scripts/prepare-channel.sh "$CHANNEL_NAME"
+          ./scripts/run-gst-idle-sample.sh "$CHANNEL_NAME"
+
+      - name: Delete signaling channel
+        if: always() && steps.aws-credentials.outcome == 'success'
+        run: |
+          ./scripts/delete-channel.sh "$CHANNEL_NAME"

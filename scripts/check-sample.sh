@@ -1,4 +1,8 @@
 #!/bin/bash
+#
+# Usage: ./check-sample.sh [channel-name]
+
+CHANNEL_NAME="${1:-SampleChannel}"
 
 if [[ -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" || -z "$AWS_SESSION_TOKEN" ]]
 then
@@ -15,11 +19,11 @@ ls -l
 
 pids=""
 cd build/samples
-./kvsWebrtcClientMaster SampleChannel &
+./kvsWebrtcClientMaster "$CHANNEL_NAME" &
 pids+=" $!"
 
 sleep 2
-./kvsWebrtcClientViewer SampleChannel &
+./kvsWebrtcClientViewer "$CHANNEL_NAME" &
 pids+=" $!"
 
 bash -c "sleep 10 && kill -s INT $(jobs -p)" &
