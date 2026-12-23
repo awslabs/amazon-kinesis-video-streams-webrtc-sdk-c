@@ -55,6 +55,7 @@ VOID onConnectionStateChange(UINT64 customData, RTC_PEER_CONNECTION_STATE newSta
 
     switch (newState) {
         case RTC_PEER_CONNECTION_STATE_CONNECTED:
+            ATOMIC_STORE_BOOL(&pSampleStreamingSession->disconnected, FALSE);
             ATOMIC_STORE_BOOL(&pSampleConfiguration->connected, TRUE);
             CVAR_BROADCAST(pSampleConfiguration->cvar);
 
@@ -68,14 +69,19 @@ VOID onConnectionStateChange(UINT64 customData, RTC_PEER_CONNECTION_STATE newSta
             }
             logIceCandidateSummary(pSampleStreamingSession);
             break;
+        case RTC_PEER_CONNECTION_STATE_DISCONNECTED:
+            // The peer connection reports CONNECTED if it recovers, or FAILED if it does not. Keep the session until then.
+            DLOGI("p2p connection disconnected, waiting for it to recover or fail");
+            ATOMIC_STORE_BOOL(&pSampleStreamingSession->disconnected, TRUE);
+            ATOMIC_STORE_BOOL(&pSampleConfiguration->connected, FALSE);
+            CVAR_BROADCAST(pSampleConfiguration->cvar);
+            break;
         case RTC_PEER_CONNECTION_STATE_FAILED:
             DLOGW("p2p connection failed");
             logIceCandidateSummary(pSampleStreamingSession);
             // explicit fallthrough
         case RTC_PEER_CONNECTION_STATE_CLOSED:
-            // explicit fallthrough
-        case RTC_PEER_CONNECTION_STATE_DISCONNECTED:
-            DLOGD("p2p connection disconnected");
+            DLOGD("p2p connection ended");
             ATOMIC_STORE_BOOL(&pSampleStreamingSession->terminateFlag, TRUE);
             CVAR_BROADCAST(pSampleConfiguration->cvar);
             // explicit fallthrough
@@ -610,6 +616,7 @@ STATUS createSampleStreamingSession(PSampleConfiguration pSampleConfiguration, P
     pSampleStreamingSession->remoteCanTrickleIce = !isMaster && pSampleConfiguration->trickleIce;
 
     ATOMIC_STORE_BOOL(&pSampleStreamingSession->terminateFlag, FALSE);
+    ATOMIC_STORE_BOOL(&pSampleStreamingSession->disconnected, FALSE);
     ATOMIC_STORE_BOOL(&pSampleStreamingSession->candidateGatheringDone, FALSE);
     pSampleStreamingSession->peerConnectionMetrics.peerConnectionStats.peerConnectionStartTime = GETTIME() / HUNDREDS_OF_NANOS_IN_A_MILLISECOND;
 
@@ -1772,14 +1779,15 @@ STATUS signalingMessageReceived(UINT64 customData, PReceivedSignalingMessage pRe
                 /*
                  * Re-offer / re-negotiation handling: a second offer arrived from the same client_id.
                  * Decide between true re-negotiation (reuse existing PeerConnection) and session
-                 * replacement (tear down old, create new) based on the session's terminate flag.
+                 * replacement (tear down old, create new) based on the session's terminate and disconnected flags.
                  *
                  * Note: WebRTC ingestion (media-storage) mode does not support re-negotiation today —
                  * a second offer there is the JoinStorageSession retry-with-new-ICE path, which expects
                  * a fresh PeerConnection. Gate re-negotiation on p2p mode (!useMediaStorage) and let the
                  * ingestion case fall through to session replacement below.
                  */
-                if (!ATOMIC_LOAD_BOOL(&pSampleStreamingSession->terminateFlag) && !pSampleConfiguration->channelInfo.useMediaStorage) {
+                if (!ATOMIC_LOAD_BOOL(&pSampleStreamingSession->terminateFlag) && !ATOMIC_LOAD_BOOL(&pSampleStreamingSession->disconnected) &&
+                    !pSampleConfiguration->channelInfo.useMediaStorage) {
                     /* True re-negotiation: connection is still active. Re-use existing PeerConnection
                      * and process the new offer on it. DTLS/SRTP stay alive, ICE restarts only if
                      * the remote ICE credentials changed. */

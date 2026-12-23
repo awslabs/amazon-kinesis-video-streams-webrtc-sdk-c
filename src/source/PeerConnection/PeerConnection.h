@@ -215,6 +215,7 @@ VOID onSctpSessionDataChannelAck(UINT64, UINT32);
 
 STATUS sendPacketToRtpReceiver(PKvsPeerConnection, PBYTE, UINT32);
 STATUS changePeerConnectionState(PKvsPeerConnection, RTC_PEER_CONNECTION_STATE);
+STATUS failPeerConnectionOnConsentExpiry(PKvsPeerConnection);
 STATUS twccManagerOnPacketSent(PKvsPeerConnection, PRtpPacket);
 UINT32 parseExtId(PCHAR);
 

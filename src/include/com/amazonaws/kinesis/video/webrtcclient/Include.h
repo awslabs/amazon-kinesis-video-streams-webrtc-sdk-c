@@ -1559,9 +1559,9 @@ typedef struct {
                                                 //!< FALSE, which keeps gathering open for TURN servers added later. When TRUE,
                                                 //!< peerConnectionUpdateIceServers returns STATUS_ICE_SERVERS_FINAL.
     BOOL disableIceConsentChecks;               //!< ICE consent freshness checks (RFC 7675) are on by default: binding requests on the pair in
-                                                //!< use every few seconds. If the remote peer stops answering them for KVS_ICE_CONSENT_EXPIRY, the
-                                                //!< peer connection goes to FAILED with STATUS_ICE_CONSENT_EXPIRED. Set to TRUE to turn the checks
-                                                //!< off. Defaults to FALSE.
+                                                //!< use every few seconds. If the remote peer stops answering them for KVS_ICE_CONSENT_EXPIRY, ICE
+                                                //!< fails with STATUS_ICE_CONSENT_EXPIRED and the peer connection reports DISCONNECTED, then FAILED.
+                                                //!< Set to TRUE to turn the checks off. Defaults to FALSE.
     BOOL keepTransceiverAddOrder;               //!< Set to TRUE to bind m-lines to transceivers in the order they were added with addTransceiver(),
                                                 //!< as browsers do (JSEP, RFC 8829 sections 5.2.1 and 5.10): the offer has one m-line per
                                                 //!< transceiver in add order, and each offered m-line binds to the first unbound matching

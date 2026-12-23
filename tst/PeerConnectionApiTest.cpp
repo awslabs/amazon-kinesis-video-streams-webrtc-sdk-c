@@ -1,4 +1,6 @@
 #include "WebRTCClientTestFixture.h"
+#include <functional>
+#include <utility>
 
 namespace com {
 namespace amazonaws {
@@ -204,6 +206,122 @@ TEST_F(PeerConnectionApiTest, connectionState)
     EXPECT_EQ(RTC_PEER_CONNECTION_STATE_DISCONNECTED, fromIceAgentState(pc, ICE_AGENT_STATE_DISCONNECTED));
     EXPECT_EQ(RTC_PEER_CONNECTION_STATE_FAILED, fromIceAgentState(pc, ICE_AGENT_STATE_FAILED));
 
+    closePeerConnection(pc);
+    freePeerConnection(&pc);
+}
+
+// Records every state the peer connection reports, in order
+std::vector<RTC_PEER_CONNECTION_STATE> recordStateChanges(PRtcPeerConnection pRtcPeerConnection, RTC_PEER_CONNECTION_STATE startState,
+                                                          std::function<VOID()> change)
+{
+    std::vector<RTC_PEER_CONNECTION_STATE> states;
+    ((PKvsPeerConnection) pRtcPeerConnection)->connectionState = startState;
+    peerConnectionOnConnectionStateChange(pRtcPeerConnection, (UINT64) &states, [](UINT64 states64, RTC_PEER_CONNECTION_STATE newState) {
+        ((std::vector<RTC_PEER_CONNECTION_STATE>*) states64)->push_back(newState);
+    });
+    change();
+    // states goes out of scope on return. With mbedTLS, closePeerConnection() reports CLOSED even before DTLS starts
+    peerConnectionOnConnectionStateChange(pRtcPeerConnection, 0, [](UINT64, RTC_PEER_CONNECTION_STATE) {});
+    return states;
+}
+
+// Lost consent from each state: a CONNECTED peer connection reports DISCONNECTED, then FAILED. Any other state goes to
+// FAILED directly, and FAILED and CLOSED do not change
+TEST_F(PeerConnectionApiTest, failPeerConnectionOnConsentExpiryFromEveryState)
+{
+    PRtcPeerConnection pc = nullptr;
+    RtcConfiguration config{};
+    std::vector<RTC_PEER_CONNECTION_STATE> expectedSequence;
+    RTC_PEER_CONNECTION_STATE expectedFinalState;
+    UINT32 startState;
+
+    EXPECT_EQ(STATUS_NULL_ARG, failPeerConnectionOnConsentExpiry(NULL));
+    EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&config, &pc));
+
+    for (startState = RTC_PEER_CONNECTION_STATE_NONE; startState < RTC_PEER_CONNECTION_TOTAL_STATE_COUNT; startState++) {
+        switch (startState) {
+            case RTC_PEER_CONNECTION_STATE_CONNECTED:
+                expectedSequence = {RTC_PEER_CONNECTION_STATE_DISCONNECTED, RTC_PEER_CONNECTION_STATE_FAILED};
+                expectedFinalState = RTC_PEER_CONNECTION_STATE_FAILED;
+                break;
+            case RTC_PEER_CONNECTION_STATE_FAILED:
+            case RTC_PEER_CONNECTION_STATE_CLOSED:
+                expectedSequence = {};
+                expectedFinalState = (RTC_PEER_CONNECTION_STATE) startState;
+                break;
+            default:
+                expectedSequence = {RTC_PEER_CONNECTION_STATE_FAILED};
+                expectedFinalState = RTC_PEER_CONNECTION_STATE_FAILED;
+                break;
+        }
+
+        EXPECT_EQ(expectedSequence,
+                  recordStateChanges(pc, (RTC_PEER_CONNECTION_STATE) startState,
+                                     [&]() { EXPECT_EQ(STATUS_SUCCESS, failPeerConnectionOnConsentExpiry((PKvsPeerConnection) pc)); }))
+            << "start state " << startState;
+        EXPECT_EQ(expectedFinalState, ((PKvsPeerConnection) pc)->connectionState) << "start state " << startState;
+    }
+
+    ((PKvsPeerConnection) pc)->connectionState = RTC_PEER_CONNECTION_STATE_NONE;
+    closePeerConnection(pc);
+    freePeerConnection(&pc);
+}
+
+// An inbound DTLS record reports CONNECTED (onInboundPacket). One that arrives while the DISCONNECTED callback runs does
+// not bring the peer connection back to CONNECTED
+TEST_F(PeerConnectionApiTest, failPeerConnectionOnConsentExpiryWithInboundDtlsRecord)
+{
+    PRtcPeerConnection pc = nullptr;
+    RtcConfiguration config{};
+    std::vector<RTC_PEER_CONNECTION_STATE> expectedSequence = {RTC_PEER_CONNECTION_STATE_DISCONNECTED, RTC_PEER_CONNECTION_STATE_FAILED};
+    std::pair<PKvsPeerConnection, std::vector<RTC_PEER_CONNECTION_STATE>> context;
+    auto onStateChange = [](UINT64 customData, RTC_PEER_CONNECTION_STATE newState) {
+        auto pContext = (std::pair<PKvsPeerConnection, std::vector<RTC_PEER_CONNECTION_STATE>>*) customData;
+        pContext->second.push_back(newState);
+        changePeerConnectionState(pContext->first, RTC_PEER_CONNECTION_STATE_CONNECTED);
+    };
+
+    EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&config, &pc));
+    context.first = (PKvsPeerConnection) pc;
+    context.first->connectionState = RTC_PEER_CONNECTION_STATE_CONNECTED;
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionOnConnectionStateChange(pc, (UINT64) &context, onStateChange));
+
+    EXPECT_EQ(STATUS_SUCCESS, failPeerConnectionOnConsentExpiry(context.first));
+    EXPECT_EQ(expectedSequence, context.second);
+    EXPECT_EQ(RTC_PEER_CONNECTION_STATE_FAILED, context.first->connectionState);
+
+    closePeerConnection(pc);
+    freePeerConnection(&pc);
+}
+
+// ICE failing from CONNECTED: lost consent reports DISCONNECTED, then FAILED. Any other reason reports FAILED only
+TEST_F(PeerConnectionApiTest, connectionStateIceFailedReason)
+{
+    PRtcPeerConnection pc = nullptr;
+    RtcConfiguration config{};
+    std::vector<std::pair<STATUS, std::vector<RTC_PEER_CONNECTION_STATE>>> cases = {
+        {STATUS_ICE_CONSENT_EXPIRED, {RTC_PEER_CONNECTION_STATE_DISCONNECTED, RTC_PEER_CONNECTION_STATE_FAILED}},
+        {STATUS_SUCCESS, {RTC_PEER_CONNECTION_STATE_FAILED}},
+        {STATUS_ICE_FAILED_TO_RECOVER_FROM_DISCONNECTION, {RTC_PEER_CONNECTION_STATE_FAILED}},
+        {STATUS_ICE_NO_AVAILABLE_ICE_CANDIDATE_PAIR, {RTC_PEER_CONNECTION_STATE_FAILED}},
+        {STATUS_SOCKET_CONNECTION_CLOSED_ALREADY, {RTC_PEER_CONNECTION_STATE_FAILED}},
+    };
+    PIceAgent pIceAgent;
+
+    EXPECT_EQ(STATUS_SUCCESS, createPeerConnection(&config, &pc));
+    pIceAgent = ((PKvsPeerConnection) pc)->pIceAgent;
+
+    for (auto& testCase : cases) {
+        auto& expectedSequence = testCase.second;
+        EXPECT_EQ(STATUS_SUCCESS, iceAgentFatalError(pIceAgent, testCase.first));
+        EXPECT_EQ(
+            expectedSequence,
+            recordStateChanges(pc, RTC_PEER_CONNECTION_STATE_CONNECTED, [&]() { onIceConnectionStateChange((UINT64) pc, ICE_AGENT_STATE_FAILED); }))
+            << "ICE status 0x" << std::hex << testCase.first;
+    }
+
+    EXPECT_EQ(STATUS_SUCCESS, iceAgentFatalError(pIceAgent, STATUS_SUCCESS));
+    ((PKvsPeerConnection) pc)->connectionState = RTC_PEER_CONNECTION_STATE_NONE;
     closePeerConnection(pc);
     freePeerConnection(&pc);
 }
