@@ -47,6 +47,7 @@ add_executable(webrtc_client_test ${WEBRTC_CLIENT_TEST_SOURCE_FILES} SignalingAp
 target_link_libraries(webrtc_client_test
     kvsWebrtcClient
     kvsWebrtcSignalingClient
+    ${Usrsctp}
     ${EXTRA_DEPS}
     kvsCommonLws
     ${OPENSSL_SSL_LIBRARY}

@@ -364,6 +364,10 @@ bool WebRtcClientTestBase::connectTwoPeers(PRtcPeerConnection offerPc, PRtcPeerC
         }
         STRNCPY(sdp.sdp, offerSdp.c_str(), MAX_SESSION_DESCRIPTION_INIT_SDP_LEN);
     }
+    if (this->afterOfferSet) {
+        this->afterOfferSet(offerPc);
+    }
+    this->lastOfferSdp = sdp.sdp;
     EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(answerPc, &sdp));
 
     // Validate the cert fingerprint if we are asked to do so
@@ -372,6 +376,7 @@ bool WebRtcClientTestBase::connectTwoPeers(PRtcPeerConnection offerPc, PRtcPeerC
     }
 
     EXPECT_EQ(STATUS_SUCCESS, createAnswer(answerPc, &sdp));
+    this->lastAnswerSdp = sdp.sdp;
     EXPECT_EQ(STATUS_SUCCESS, setLocalDescription(answerPc, &sdp));
     EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(offerPc, &sdp));
 
