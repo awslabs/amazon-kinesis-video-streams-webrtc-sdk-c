@@ -282,6 +282,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a6c1328530aa9bf24d4e8869be7334567" id="r_a6c1328530aa9bf24d4e8869be7334567"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6c1328530aa9bf24d4e8869be7334567">handleStunPacket</a> (<a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> pIceAgent, PBYTE pBuffer, UINT32 bufferLen, <a class="el" href="SocketConnection_8h.html#ad5b788d64cad378ee27989e81d2868a1">PSocketConnection</a> pSocketConnection, <a class="el" href="Include__i_8h.html#af659a54bb59cc1dc4e918e22864f4db4">PKvsIpAddress</a> pSrcAddr, <a class="el" href="Include__i_8h.html#af659a54bb59cc1dc4e918e22864f4db4">PKvsIpAddress</a> pDestAddr, <a class="el" href="SocketConnection_8h.html#ad5b788d64cad378ee27989e81d2868a1">PSocketConnection</a> *ppSocketConnectionToShutdown)</td></tr>
 <tr class="memitem:ab24d8045a6f9c765883d38003cb624b8" id="r_ab24d8045a6f9c765883d38003cb624b8"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab24d8045a6f9c765883d38003cb624b8">iceAgentCheckPeerReflexiveCandidate</a> (<a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> pIceAgent, <a class="el" href="Include__i_8h.html#af659a54bb59cc1dc4e918e22864f4db4">PKvsIpAddress</a> pIpAddress, UINT32 priority, BOOL isRemote, <a class="el" href="SocketConnection_8h.html#ad5b788d64cad378ee27989e81d2868a1">PSocketConnection</a> pSocketConnection)</td></tr>
 <tr class="memitem:ae7e2880108aafbf93c4f092712d86500" id="r_ae7e2880108aafbf93c4f092712d86500"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae7e2880108aafbf93c4f092712d86500">iceAgentFatalError</a> (<a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> pIceAgent, STATUS errorStatus)</td></tr>
+<tr class="memitem:a98cae596c18e649ba028c6a96e78f0c3" id="r_a98cae596c18e649ba028c6a96e78f0c3"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a98cae596c18e649ba028c6a96e78f0c3">iceAgentGetStatus</a> (<a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a> pIceAgent, STATUS *pIceAgentStatus)</td></tr>
 <tr class="memitem:ad1a8fa09d399bfa78a7a76cb00c25c8c" id="r_ad1a8fa09d399bfa78a7a76cb00c25c8c"><td class="memItemLeft" align="right" valign="top">VOID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad1a8fa09d399bfa78a7a76cb00c25c8c">iceAgentLogNewCandidate</a> (<a class="el" href="IceAgent_8h.html#a8c77f2c85d98897f1be059162e486766">PIceCandidate</a> pIceCandidate)</td></tr>
 <tr class="memitem:a0dfd94cd2f811c9f0881c919b8ef4bb5" id="r_a0dfd94cd2f811c9f0881c919b8ef4bb5"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0dfd94cd2f811c9f0881c919b8ef4bb5">updateCandidateAddress</a> (<a class="el" href="IceAgent_8h.html#a8c77f2c85d98897f1be059162e486766">PIceCandidate</a> pIceCandidate, <a class="el" href="Include__i_8h.html#af659a54bb59cc1dc4e918e22864f4db4">PKvsIpAddress</a> pIpAddr)</td></tr>
 <tr class="memitem:a59fb161f9a724412e557db0531d15cb9" id="r_a59fb161f9a724412e557db0531d15cb9"><td class="memItemLeft" align="right" valign="top">UINT32&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a59fb161f9a724412e557db0531d15cb9">computeCandidatePriority</a> (<a class="el" href="IceAgent_8h.html#a8c77f2c85d98897f1be059162e486766">PIceCandidate</a> pIceCandidate)</td></tr>
@@ -2772,6 +2773,39 @@ Here is the caller graph for this function:</div>
 <area shape="poly" title=" " alt="" coords="367,19,337,22,337,17,372,19"/>
 <area shape="rect" href="group__PublicMemberFunctions.html#gada972c66438c7e7c82e1db0cfe2b2640" title="Initialize a RtcPeerConnection with the provided Configuration." alt="" coords="5,5,170,33"/>
 <area shape="poly" title=" " alt="" coords="200,19,170,22,170,17,205,19"/>
+</map>
+</div>
+
+</div>
+</div>
+<a id="a98cae596c18e649ba028c6a96e78f0c3" name="a98cae596c18e649ba028c6a96e78f0c3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a98cae596c18e649ba028c6a96e78f0c3">&#9670;&#160;</a></span>iceAgentGetStatus()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">STATUS iceAgentGetStatus </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="IceAgent_8h.html#ab6d8079a3d3ad310ae08b7edc7a77862">PIceAgent</a></td>          <td class="paramname"><span class="paramname"><em>pIceAgent</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">STATUS *</td>          <td class="paramname"><span class="paramname"><em>pIceAgentStatus</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="IceAgent_8c_a98cae596c18e649ba028c6a96e78f0c3_icgraph.png" border="0" usemap="#aIceAgent_8c_a98cae596c18e649ba028c6a96e78f0c3_icgraph" loading="lazy" alt=""/></div>
+<map name="aIceAgent_8c_a98cae596c18e649ba028c6a96e78f0c3_icgraph" id="aIceAgent_8c_a98cae596c18e649ba028c6a96e78f0c3_icgraph">
+<area shape="rect" title=" " alt="" coords="478,5,620,33"/>
+<area shape="rect" href="PeerConnection_8c.html#a0a0385b5afef472a439ff5d8d8d7c1a0" title=" " alt="" coords="218,5,430,33"/>
+<area shape="poly" title=" " alt="" coords="460,19,431,22,431,17,465,19"/>
+<area shape="rect" href="group__PublicMemberFunctions.html#gada972c66438c7e7c82e1db0cfe2b2640" title="Initialize a RtcPeerConnection with the provided Configuration." alt="" coords="5,5,170,33"/>
+<area shape="poly" title=" " alt="" coords="199,19,170,22,170,17,205,19"/>
 </map>
 </div>
 

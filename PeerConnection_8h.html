@@ -263,6 +263,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a897a85bffab77e5c0cfefaab652e29c1" id="r_a897a85bffab77e5c0cfefaab652e29c1"><td class="memItemLeft" align="right" valign="top">VOID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a897a85bffab77e5c0cfefaab652e29c1">onSctpSessionDataChannelAck</a> (UINT64, UINT32)</td></tr>
 <tr class="memitem:aa5448d76d0c513e03f33a1aca0375101" id="r_aa5448d76d0c513e03f33a1aca0375101"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa5448d76d0c513e03f33a1aca0375101">sendPacketToRtpReceiver</a> (<a class="el" href="#a545e0bebf606e9070020c98b3f9c2864">PKvsPeerConnection</a>, PBYTE, UINT32)</td></tr>
 <tr class="memitem:a9fa2bc034a32d19488f1b433a2348756" id="r_a9fa2bc034a32d19488f1b433a2348756"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9fa2bc034a32d19488f1b433a2348756">changePeerConnectionState</a> (<a class="el" href="#a545e0bebf606e9070020c98b3f9c2864">PKvsPeerConnection</a>, <a class="el" href="group__PublicEnums.html#ga1a8485527953d22957465fb016c44bec">RTC_PEER_CONNECTION_STATE</a>)</td></tr>
+<tr class="memitem:a313ba3c39b0576359b258433be203e84" id="r_a313ba3c39b0576359b258433be203e84"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a313ba3c39b0576359b258433be203e84">failPeerConnectionOnConsentExpiry</a> (<a class="el" href="#a545e0bebf606e9070020c98b3f9c2864">PKvsPeerConnection</a>)</td></tr>
 <tr class="memitem:af0ad3d177811599deddecc881ae3714d" id="r_af0ad3d177811599deddecc881ae3714d"><td class="memItemLeft" align="right" valign="top">STATUS&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af0ad3d177811599deddecc881ae3714d">twccManagerOnPacketSent</a> (<a class="el" href="#a545e0bebf606e9070020c98b3f9c2864">PKvsPeerConnection</a>, <a class="el" href="RtpPacket_8h.html#a5ccfed90db2c55b24f209f218c92ec39">PRtpPacket</a>)</td></tr>
 <tr class="memitem:ae227a82f0e831a3795b7303c30a6189d" id="r_ae227a82f0e831a3795b7303c30a6189d"><td class="memItemLeft" align="right" valign="top">UINT32&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae227a82f0e831a3795b7303c30a6189d">parseExtId</a> (PCHAR)</td></tr>
 <tr class="memdesc:ae227a82f0e831a3795b7303c30a6189d"><td class="mdescLeft">&#160;</td><td class="mdescRight">parses string of form "$number $whatever" returns $number as uint32  <br /></td></tr>
@@ -779,6 +780,35 @@ Here is the caller graph for this function:</div>
 
 </div>
 </div>
+<a id="a313ba3c39b0576359b258433be203e84" name="a313ba3c39b0576359b258433be203e84"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a313ba3c39b0576359b258433be203e84">&#9670;&#160;</a></span>failPeerConnectionOnConsentExpiry()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">STATUS failPeerConnectionOnConsentExpiry </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#a545e0bebf606e9070020c98b3f9c2864">PKvsPeerConnection</a></td>          <td class="paramname"><span class="paramname"><em>pKvsPeerConnection</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<div class="dynheader">
+Here is the caller graph for this function:</div>
+<div class="dyncontent">
+<div class="center"><img src="PeerConnection_8h_a313ba3c39b0576359b258433be203e84_icgraph.png" border="0" usemap="#aPeerConnection_8h_a313ba3c39b0576359b258433be203e84_icgraph" loading="lazy" alt=""/></div>
+<map name="aPeerConnection_8h_a313ba3c39b0576359b258433be203e84_icgraph" id="aPeerConnection_8h_a313ba3c39b0576359b258433be203e84_icgraph">
+<area shape="rect" title=" " alt="" coords="478,5,693,50"/>
+<area shape="rect" href="PeerConnection_8c.html#a0a0385b5afef472a439ff5d8d8d7c1a0" title=" " alt="" coords="218,14,430,42"/>
+<area shape="poly" title=" " alt="" coords="459,28,431,30,431,25,465,28"/>
+<area shape="rect" href="group__PublicMemberFunctions.html#gada972c66438c7e7c82e1db0cfe2b2640" title="Initialize a RtcPeerConnection with the provided Configuration." alt="" coords="5,14,170,42"/>
+<area shape="poly" title=" " alt="" coords="199,28,170,30,170,25,205,27"/>
+</map>
+</div>
+
+</div>
+</div>
 <a id="a28a02578e79fc2032fe9ff8a036d57a5" name="a28a02578e79fc2032fe9ff8a036d57a5"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a28a02578e79fc2032fe9ff8a036d57a5">&#9670;&#160;</a></span>getWebRtcClientInstance()</h2>
 
@@ -942,67 +972,71 @@ Here is the call graph for this function:</div>
 <div class="dyncontent">
 <div class="center"><img src="PeerConnection_8h_a9eba5880a59ff232ee8f7afad039880b_cgraph.png" border="0" usemap="#aPeerConnection_8h_a9eba5880a59ff232ee8f7afad039880b_cgraph" loading="lazy" alt=""/></div>
 <map name="aPeerConnection_8h_a9eba5880a59ff232ee8f7afad039880b_cgraph" id="aPeerConnection_8h_a9eba5880a59ff232ee8f7afad039880b_cgraph">
-<area shape="rect" title=" " alt="" coords="5,217,218,245"/>
-<area shape="rect" href="PeerConnection_8c.html#ab091080eb78ee92ae0529bdd743468a0" title=" " alt="" coords="266,116,470,143"/>
-<area shape="poly" title=" " alt="" coords="140,215,265,159,304,147,301,150,267,164,144,218"/>
-<area shape="rect" href="Dtls__openssl_8c.html#aecbeba286633c5eef67e69f59e1d9b7f" title=" " alt="" coords="826,46,1008,74"/>
-<area shape="poly" title=" " alt="" coords="180,214,469,152,790,83,831,76,826,79,791,88,471,157,183,219"/>
-<area shape="rect" href="Dtls__openssl_8c.html#a0872f720df900a4176081befd72bedf4" title=" " alt="" coords="567,496,693,523"/>
-<area shape="poly" title=" " alt="" coords="140,243,591,486,587,490,139,248"/>
-<area shape="rect" href="PeerConnection_8c.html#a2866c8ee0d8506fb54885976750bac71" title=" " alt="" coords="282,217,454,245"/>
-<area shape="poly" title=" " alt="" coords="217,229,269,229,264,232,220,233"/>
-<area shape="rect" href="ThreadPoolContext_8c.html#a699e80c90be085434e9270138225e5de" title=" " alt="" coords="281,470,454,498"/>
-<area shape="poly" title=" " alt="" coords="128,243,344,458,339,460,127,248"/>
-<area shape="rect" href="Dtls__openssl_8c.html#af3bfcfebc77d873de4356b748060a048" title=" " alt="" coords="1146,118,1291,146"/>
-<area shape="poly" title=" " alt="" coords="994,72,1044,83,1155,113,1150,114,1043,88,995,77"/>
-<area shape="rect" href="Dtls_8c.html#ac7d96e418743c4a3c14e2e766340734c" title=" " alt="" coords="1129,369,1308,397"/>
-<area shape="poly" title=" " alt="" coords="1008,63,1028,71,1046,84,1065,107,1074,131,1077,155,1077,178,1076,227,1081,253,1094,280,1112,304,1134,325,1180,361,1175,360,1130,329,1108,307,1089,283,1076,255,1070,228,1071,178,1072,155,1069,132,1060,110,1042,87,1026,76,1008,68"/>
-<area shape="rect" href="Dtls__openssl_8c.html#a7098126d6dad351545fc6aea9afc2668" title=" " alt="" coords="1146,242,1291,270"/>
-<area shape="poly" title=" " alt="" coords="1008,67,1045,83,1063,100,1072,118,1080,136,1094,156,1139,198,1185,233,1180,233,1136,202,1090,159,1075,139,1067,120,1059,103,1042,88,1008,72"/>
-<area shape="poly" title=" " alt="" coords="640,493,698,426,740,387,789,355,826,340,859,334,920,334,949,335,978,332,1009,323,1042,305,1059,288,1068,270,1075,251,1090,229,1135,187,1179,157,1184,154,1138,191,1094,233,1080,253,1072,273,1063,291,1045,309,1011,328,979,337,949,340,920,339,860,339,827,345,792,360,744,392,702,430,644,497"/>
-<area shape="poly" title=" " alt="" coords="693,503,853,486,949,471,1043,450,1112,427,1171,404,1176,402,1114,432,1044,455,950,476,854,491,695,508"/>
-<area shape="poly" title=" " alt="" coords="667,493,724,472,790,452,828,444,862,440,921,438,977,432,1007,422,1042,406,1058,395,1067,383,1090,356,1183,281,1188,278,1094,359,1071,387,1061,399,1045,410,1009,427,978,437,921,444,863,446,829,449,791,457,726,477,669,498"/>
-<area shape="rect" href="Dtls__openssl_8c.html#accdc5b0c0d653cf99597a554a7facefc" title=" " alt="" coords="827,369,1007,397"/>
-<area shape="poly" title=" " alt="" coords="650,493,710,453,789,412,832,400,827,402,791,417,713,458,652,498"/>
-<area shape="rect" href="Dtls__openssl_8c.html#a82fa98f2c2ddff7d94b60f84ef212a15" title=" " alt="" coords="810,268,1024,295"/>
-<area shape="poly" title=" " alt="" coords="637,493,658,457,691,407,736,355,761,332,789,311,817,299,813,302,792,316,765,336,739,359,696,410,662,459,641,497"/>
-<area shape="rect" href="Dtls__mbedtls_8c.html#a2e23c7ed12431fc6cc745c277d9cdfe7" title=" " alt="" coords="811,781,1023,809"/>
-<area shape="poly" title=" " alt="" coords="693,509,721,518,744,534,765,564,773,593,773,623,769,653,764,682,764,711,772,739,792,766,800,775,795,774,788,770,768,741,759,711,759,682,763,652,767,623,768,594,760,566,740,538,719,523,694,515"/>
-<area shape="rect" href="Dtls__mbedtls_8c.html#ae0ba5aa96fd3abfeebc4fd50f1403925" title=" " alt="" coords="823,833,1011,877"/>
-<area shape="poly" title=" " alt="" coords="694,509,721,518,744,534,768,570,777,606,776,642,770,678,763,714,762,749,770,783,792,818,812,836,807,835,788,822,765,786,756,749,758,713,764,677,771,642,772,607,764,572,740,538,719,523,694,514"/>
-<area shape="rect" href="Dtls__mbedtls_8c.html#a1587189b7d49a6d1e3a51106638e2b8a" title=" " alt="" coords="815,729,1019,757"/>
-<area shape="poly" title=" " alt="" coords="693,510,721,519,744,534,761,557,769,580,770,604,769,627,767,649,768,672,776,693,792,714,804,726,799,724,788,718,771,696,763,673,762,649,763,626,765,603,764,581,757,559,741,538,719,523,694,515"/>
-<area shape="rect" href="Dtls__mbedtls_8c.html#aa858aca7dff509cb493619172fb2330b" title=" " alt="" coords="825,521,1009,549"/>
-<area shape="poly" title=" " alt="" coords="694,512,812,525,807,526,694,518"/>
-<area shape="rect" href="Dtls__mbedtls_8c.html#a674b77a3812f02df7cace1d2f4416f3b" title=" " alt="" coords="812,573,1022,601"/>
-<area shape="poly" title=" " alt="" coords="694,519,743,534,767,546,791,558,821,568,815,569,789,563,765,551,741,539,694,525"/>
-<area shape="rect" href="Dtls__mbedtls_8c.html#af9a81361c6870b54ba2accc75c8fc2ff" title=" " alt="" coords="805,677,1029,705"/>
-<area shape="poly" title=" " alt="" coords="693,511,721,519,744,534,758,550,765,567,769,600,772,632,779,647,792,662,799,669,794,668,789,666,775,650,767,634,763,601,760,568,753,553,741,538,718,524,694,516"/>
-<area shape="rect" href="IOBuffer_8c.html#a1fd767c00239c83072309f23641b22f6" title=" " alt="" coords="863,625,971,653"/>
-<area shape="poly" title=" " alt="" coords="694,513,720,521,744,534,761,553,769,573,776,593,792,610,819,624,851,634,846,635,817,629,789,614,771,595,764,575,757,556,741,538,718,526,694,518"/>
-<area shape="poly" title=" " alt="" coords="1006,369,1025,360,1042,349,1055,335,1062,322,1068,293,1073,263,1079,246,1090,229,1132,185,1177,156,1181,153,1136,189,1094,232,1084,249,1078,264,1074,294,1067,324,1059,338,1045,353,1028,365,1008,374"/>
-<area shape="poly" title=" " alt="" coords="1007,380,1116,382,1111,383,1008,385"/>
-<area shape="poly" title=" " alt="" coords="987,366,1043,348,1118,313,1180,280,1184,277,1120,318,1045,353,989,371"/>
-<area shape="rect" href="IOBuffer_8c.html#a843a7453279a2960b0dda4d7d7afa45e" title=" " alt="" coords="1166,737,1271,765"/>
-<area shape="poly" title=" " alt="" coords="1019,743,1153,749,1147,749,1019,748"/>
-<area shape="rect" href="IOBuffer_8c.html#a04baed52cfc34b413a5dd087bf197c06" title=" " alt="" coords="1393,737,1502,765"/>
-<area shape="poly" title=" " alt="" coords="1271,748,1380,751,1374,751,1271,753"/>
-<area shape="poly" title=" " alt="" coords="1020,674,1042,662,1198,411,1203,409,1045,666,1022,679"/>
-<area shape="rect" href="Dtls__mbedtls_8c.html#ae5da5639331cbc277079090fb8ccb15c" title=" " alt="" coords="1092,599,1345,644"/>
-<area shape="poly" title=" " alt="" coords="987,674,1043,662,1109,649,1114,647,1044,667,989,679"/>
-<area shape="rect" href="Dtls__mbedtls_8c.html#ad849692fdcbc2cee275773d93109f157" title=" " alt="" coords="1126,669,1311,713"/>
-<area shape="poly" title=" " alt="" coords="1029,688,1113,691,1107,691,1030,693"/>
-<area shape="rect" href="Dtls__openssl_8c.html#aba4e06631285e39f593bad553a88b456" title=" " alt="" coords="518,217,742,245"/>
-<area shape="poly" title=" " alt="" coords="453,228,505,230,500,232,455,233"/>
-<area shape="poly" title=" " alt="" coords="635,215,655,177,687,125,732,73,759,50,789,32,825,17,857,8,886,3,914,3,973,13,1044,32,1085,47,1125,66,1189,109,1184,109,1122,71,1083,52,1043,37,972,19,914,9,887,9,858,13,827,22,792,37,762,55,736,76,692,128,659,179,640,218"/>
-<area shape="poly" title=" " alt="" coords="742,219,812,217,889,221,968,233,1045,254,1075,270,1115,297,1191,359,1186,359,1111,302,1073,275,1043,259,967,238,888,227,812,223,744,224"/>
-<area shape="poly" title=" " alt="" coords="735,214,882,203,964,203,1044,210,1104,220,1161,237,1155,238,1102,226,1043,215,963,209,882,209,737,219"/>
-<area shape="poly" title=" " alt="" coords="658,242,878,361,873,362,658,248"/>
-<area shape="poly" title=" " alt="" coords="712,243,822,264,817,265,713,248"/>
-<area shape="rect" href="Dtls__openssl_8c.html#ae5da5639331cbc277079090fb8ccb15c" title=" " alt="" coords="790,98,1044,143"/>
-<area shape="poly" title=" " alt="" coords="696,214,741,197,765,178,789,159,820,147,816,150,792,164,768,182,744,201,698,219"/>
-<area shape="rect" href="ThreadPoolContext_8c.html#acc558c7b88d01ab471649d16ae72028f" title=" " alt="" coords="534,548,727,575"/>
-<area shape="poly" title=" " alt="" coords="408,496,519,532,553,543,547,544,517,537,408,501"/>
+<area shape="rect" title=" " alt="" coords="5,268,218,295"/>
+<area shape="rect" href="PeerConnection_8c.html#ab091080eb78ee92ae0529bdd743468a0" title=" " alt="" coords="271,116,476,143"/>
+<area shape="poly" title=" " alt="" coords="125,266,183,214,222,185,264,159,297,147,294,151,267,164,225,189,186,218,129,269"/>
+<area shape="rect" href="Dtls__openssl_8c.html#aecbeba286633c5eef67e69f59e1d9b7f" title=" " alt="" coords="837,46,1019,74"/>
+<area shape="poly" title=" " alt="" coords="135,265,193,234,265,203,533,141,801,83,841,76,837,79,802,88,534,147,266,208,196,239,139,269"/>
+<area shape="rect" href="Dtls__openssl_8c.html#a0872f720df900a4176081befd72bedf4" title=" " alt="" coords="578,496,704,523"/>
+<area shape="poly" title=" " alt="" coords="214,265,278,262,347,266,417,279,450,290,482,304,509,322,534,342,576,390,608,439,630,482,625,481,603,442,572,393,530,346,506,326,480,309,448,295,415,284,346,271,278,267,217,269"/>
+<area shape="rect" href="PeerConnection_8c.html#a2866c8ee0d8506fb54885976750bac71" title=" " alt="" coords="288,217,459,245"/>
+<area shape="poly" title=" " alt="" coords="185,265,285,246,282,250,188,269"/>
+<area shape="rect" href="PeerConnection_8c.html#a921d2e63cdbbc30b4bf949fdf2b2ce6d" title=" " alt="" coords="266,319,481,364"/>
+<area shape="poly" title=" " alt="" coords="174,293,260,314,256,317,176,298"/>
+<area shape="rect" href="IceAgent_8c.html#a98cae596c18e649ba028c6a96e78f0c3" title=" " alt="" coords="302,388,444,415"/>
+<area shape="poly" title=" " alt="" coords="131,293,191,333,267,374,290,383,285,385,265,379,188,338,132,298"/>
+<area shape="rect" href="ThreadPoolContext_8c.html#a699e80c90be085434e9270138225e5de" title=" " alt="" coords="287,506,460,534"/>
+<area shape="poly" title=" " alt="" coords="128,293,267,425,346,495,341,496,264,429,127,298"/>
+<area shape="rect" href="Dtls__openssl_8c.html#af3bfcfebc77d873de4356b748060a048" title=" " alt="" coords="1157,118,1302,146"/>
+<area shape="poly" title=" " alt="" coords="1005,72,1055,83,1166,113,1161,114,1054,88,1006,77"/>
+<area shape="rect" href="Dtls_8c.html#ac7d96e418743c4a3c14e2e766340734c" title=" " alt="" coords="1140,369,1318,397"/>
+<area shape="poly" title=" " alt="" coords="1019,63,1039,71,1057,84,1076,107,1085,131,1088,155,1088,178,1087,227,1092,253,1105,280,1123,304,1145,325,1191,361,1186,360,1141,329,1119,307,1100,283,1087,255,1081,228,1082,178,1083,155,1080,132,1071,110,1053,87,1037,76,1019,68"/>
+<area shape="rect" href="Dtls__openssl_8c.html#a7098126d6dad351545fc6aea9afc2668" title=" " alt="" coords="1157,242,1302,270"/>
+<area shape="poly" title=" " alt="" coords="1019,67,1056,83,1074,100,1083,118,1091,136,1105,156,1150,198,1196,233,1191,233,1147,202,1101,159,1086,139,1078,120,1070,103,1053,88,1019,72"/>
+<area shape="poly" title=" " alt="" coords="651,493,709,426,751,387,800,355,837,340,870,334,931,334,960,335,989,332,1020,323,1053,305,1070,288,1079,270,1086,251,1101,229,1146,187,1190,157,1195,154,1149,191,1105,233,1091,253,1083,273,1074,291,1056,309,1022,328,990,337,960,340,931,339,871,339,838,345,803,360,755,392,713,430,655,497"/>
+<area shape="poly" title=" " alt="" coords="704,503,864,486,960,471,1054,450,1123,427,1182,404,1187,402,1125,432,1055,455,961,476,865,491,706,508"/>
+<area shape="poly" title=" " alt="" coords="678,493,735,472,801,452,839,444,873,440,932,438,988,432,1018,422,1053,406,1069,395,1078,383,1101,356,1194,281,1199,278,1105,359,1082,387,1072,399,1056,410,1020,427,989,437,932,444,874,446,840,449,802,457,737,477,680,498"/>
+<area shape="rect" href="Dtls__openssl_8c.html#accdc5b0c0d653cf99597a554a7facefc" title=" " alt="" coords="838,369,1018,397"/>
+<area shape="poly" title=" " alt="" coords="661,493,721,453,800,412,843,400,838,402,802,417,724,458,663,498"/>
+<area shape="rect" href="Dtls__openssl_8c.html#a82fa98f2c2ddff7d94b60f84ef212a15" title=" " alt="" coords="821,268,1035,295"/>
+<area shape="poly" title=" " alt="" coords="648,493,669,457,702,407,747,355,772,332,800,311,828,299,824,302,803,316,776,336,750,359,707,410,673,459,652,497"/>
+<area shape="rect" href="Dtls__mbedtls_8c.html#a2e23c7ed12431fc6cc745c277d9cdfe7" title=" " alt="" coords="822,781,1034,809"/>
+<area shape="poly" title=" " alt="" coords="704,509,732,518,755,534,776,564,784,593,784,623,780,653,775,682,775,711,783,739,803,766,811,775,806,774,799,770,779,741,770,711,770,682,774,652,778,623,779,594,771,566,751,538,730,523,705,515"/>
+<area shape="rect" href="Dtls__mbedtls_8c.html#ae0ba5aa96fd3abfeebc4fd50f1403925" title=" " alt="" coords="834,833,1022,877"/>
+<area shape="poly" title=" " alt="" coords="705,509,732,518,755,534,779,570,788,606,787,642,781,678,774,714,773,749,781,783,803,818,823,836,818,835,799,822,776,786,767,749,769,713,775,677,782,642,783,607,775,572,751,538,730,523,705,514"/>
+<area shape="rect" href="Dtls__mbedtls_8c.html#a1587189b7d49a6d1e3a51106638e2b8a" title=" " alt="" coords="826,729,1030,757"/>
+<area shape="poly" title=" " alt="" coords="704,510,732,519,755,534,772,557,780,580,781,604,780,627,778,649,779,672,787,693,803,714,815,726,810,724,799,718,782,696,774,673,773,649,774,626,776,603,775,581,768,559,752,538,730,523,705,515"/>
+<area shape="rect" href="Dtls__mbedtls_8c.html#aa858aca7dff509cb493619172fb2330b" title=" " alt="" coords="836,521,1020,549"/>
+<area shape="poly" title=" " alt="" coords="705,512,823,525,818,526,705,518"/>
+<area shape="rect" href="Dtls__mbedtls_8c.html#a674b77a3812f02df7cace1d2f4416f3b" title=" " alt="" coords="823,573,1033,601"/>
+<area shape="poly" title=" " alt="" coords="705,519,754,534,778,546,802,558,832,568,826,569,800,563,776,551,752,539,705,525"/>
+<area shape="rect" href="Dtls__mbedtls_8c.html#af9a81361c6870b54ba2accc75c8fc2ff" title=" " alt="" coords="816,677,1040,705"/>
+<area shape="poly" title=" " alt="" coords="704,511,732,519,755,534,769,550,776,567,780,600,783,632,790,647,803,662,810,669,805,668,800,666,786,650,778,634,774,601,771,568,764,553,752,538,729,524,705,516"/>
+<area shape="rect" href="IOBuffer_8c.html#a1fd767c00239c83072309f23641b22f6" title=" " alt="" coords="874,625,982,653"/>
+<area shape="poly" title=" " alt="" coords="705,513,731,521,755,534,772,553,780,573,787,593,803,610,830,624,862,634,857,635,828,629,800,614,782,595,775,575,768,556,752,538,729,526,705,518"/>
+<area shape="poly" title=" " alt="" coords="1017,369,1036,360,1053,349,1066,335,1073,322,1079,293,1084,263,1090,246,1101,229,1143,185,1188,156,1192,153,1147,189,1105,232,1095,249,1089,264,1085,294,1078,324,1070,338,1056,353,1039,365,1019,374"/>
+<area shape="poly" title=" " alt="" coords="1018,380,1127,382,1122,383,1019,385"/>
+<area shape="poly" title=" " alt="" coords="998,366,1054,348,1129,313,1191,280,1195,277,1131,318,1056,353,1000,371"/>
+<area shape="rect" href="IOBuffer_8c.html#a843a7453279a2960b0dda4d7d7afa45e" title=" " alt="" coords="1177,737,1282,765"/>
+<area shape="poly" title=" " alt="" coords="1030,743,1164,749,1158,749,1030,748"/>
+<area shape="rect" href="IOBuffer_8c.html#a04baed52cfc34b413a5dd087bf197c06" title=" " alt="" coords="1404,737,1513,765"/>
+<area shape="poly" title=" " alt="" coords="1282,748,1391,751,1385,751,1282,753"/>
+<area shape="poly" title=" " alt="" coords="1031,674,1053,662,1209,411,1214,409,1056,666,1033,679"/>
+<area shape="rect" href="Dtls__mbedtls_8c.html#ae5da5639331cbc277079090fb8ccb15c" title=" " alt="" coords="1103,599,1356,644"/>
+<area shape="poly" title=" " alt="" coords="998,674,1054,662,1120,649,1125,647,1055,667,1000,679"/>
+<area shape="rect" href="Dtls__mbedtls_8c.html#ad849692fdcbc2cee275773d93109f157" title=" " alt="" coords="1137,669,1322,713"/>
+<area shape="poly" title=" " alt="" coords="1040,688,1124,691,1118,691,1041,693"/>
+<area shape="rect" href="Dtls__openssl_8c.html#aba4e06631285e39f593bad553a88b456" title=" " alt="" coords="529,217,753,245"/>
+<area shape="poly" title=" " alt="" coords="459,228,516,230,511,232,461,233"/>
+<area shape="poly" title=" " alt="" coords="646,215,666,177,698,125,743,73,770,50,800,32,836,17,868,8,897,3,925,3,984,13,1055,32,1096,47,1136,66,1200,109,1195,109,1133,71,1094,52,1054,37,983,19,925,9,898,9,869,13,838,22,803,37,773,55,747,76,703,128,670,179,651,218"/>
+<area shape="poly" title=" " alt="" coords="753,219,823,217,900,221,979,233,1056,254,1086,270,1126,297,1202,359,1197,359,1122,302,1084,275,1054,259,978,238,899,227,823,223,755,224"/>
+<area shape="poly" title=" " alt="" coords="746,214,893,203,975,203,1055,210,1115,220,1172,237,1166,238,1113,226,1054,215,974,209,893,209,748,219"/>
+<area shape="poly" title=" " alt="" coords="669,242,889,361,884,362,669,248"/>
+<area shape="poly" title=" " alt="" coords="723,243,833,264,828,265,724,248"/>
+<area shape="rect" href="Dtls__openssl_8c.html#ae5da5639331cbc277079090fb8ccb15c" title=" " alt="" coords="801,98,1055,143"/>
+<area shape="poly" title=" " alt="" coords="707,214,752,197,776,178,800,159,831,147,827,150,803,164,779,182,755,201,709,219"/>
+<area shape="rect" href="ThreadPoolContext_8c.html#acc558c7b88d01ab471649d16ae72028f" title=" " alt="" coords="544,548,738,575"/>
+<area shape="poly" title=" " alt="" coords="460,531,535,544,529,545,461,536"/>
 </map>
 </div>
 <div class="dynheader">
