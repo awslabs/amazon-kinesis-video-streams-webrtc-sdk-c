@@ -65,6 +65,7 @@ struct ShutdownRaceClientOptions {
     SignalingClientMessageReceivedFunc messageReceivedFn = noopMessageReceivedFn;
     SignalingClientStateChangedFunc stateChangeFn = NULL;
     SignalingClientErrorReportFunc errorReportFn = NULL;
+    BOOL reconnect = TRUE;
     // NULL uses the real regional control plane endpoint.
     PCHAR pControlPlaneUrl = (PCHAR) "https://127.0.0.1";
 };
@@ -99,7 +100,7 @@ static STATUS createShutdownRaceClient(PCHAR channelName, PCHAR region, PCHAR ce
     channelInfo.cachingPolicy = SIGNALING_API_CALL_CACHE_TYPE_NONE;
     // No state machine retries: a failed call ends the iteration immediately.
     channelInfo.retry = FALSE;
-    channelInfo.reconnect = TRUE;
+    channelInfo.reconnect = options.reconnect;
     channelInfo.pRegion = region;
     channelInfo.pCertPath = certPath;
     channelInfo.messageTtl = TEST_SIGNALING_MESSAGE_TTL;
@@ -595,6 +596,39 @@ TEST_F(SignalingShutdownRaceTest, DISABLED_freeFromStateChangeFnOnCallerThreadIs
     EXPECT_EQ(STATUS_SUCCESS, ctx.freeStatus.load());
     freeStaticCredentialProvider(&pCredentialProvider);
 #endif
+}
+
+TEST_F(SignalingShutdownRaceTest, webSocketLossWithReconnectDisabledReportsError)
+{
+    struct ConnectionLossReport {
+        std::atomic<STATUS> status{STATUS_SUCCESS};
+        std::atomic<UINT32> count{0};
+    } report;
+    ShutdownRaceClientOptions options;
+    PAwsCredentialProvider pCredentialProvider = NULL;
+    PSignalingClient pSignalingClient = NULL;
+
+    options.reconnect = FALSE;
+    options.customData = (UINT64) &report;
+    options.errorReportFn = [](UINT64 customData, STATUS status, PCHAR message, UINT32 messageLen) -> STATUS {
+        UNUSED_PARAM(message);
+        UNUSED_PARAM(messageLen);
+        ConnectionLossReport* pReport = (ConnectionLossReport*) customData;
+        pReport->status = status;
+        pReport->count++;
+        return STATUS_SUCCESS;
+    };
+    ASSERT_EQ(STATUS_SUCCESS,
+              createShutdownRaceClient(mChannelName, mRegion, mCaCertPath, mLogLevel, options, &pCredentialProvider, &pSignalingClient));
+
+    EXPECT_EQ(STATUS_SUCCESS, startReconnectHandler(pSignalingClient));
+    EXPECT_TRUE(waitFor([pSignalingClient] { return ATOMIC_LOAD_BOOL(&pSignalingClient->reconnecterTracker.terminated); }, 10000));
+    EXPECT_EQ(STATUS_SIGNALING_WEBSOCKET_CONNECTION_LOST, report.status.load());
+    EXPECT_EQ(1u, report.count.load());
+    EXPECT_EQ(0u, ATOMIC_LOAD(&pSignalingClient->diagnostics.numberOfReconnects));
+
+    EXPECT_EQ(STATUS_SUCCESS, freeSignaling(&pSignalingClient));
+    EXPECT_EQ(STATUS_SUCCESS, freeStaticCredentialProvider(&pCredentialProvider));
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
