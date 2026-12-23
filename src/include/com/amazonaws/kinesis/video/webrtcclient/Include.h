@@ -237,6 +237,9 @@ extern "C" {
 #define STATUS_SESSION_DESCRIPTION_MISSING_CERTIFICATE_FINGERPRINT STATUS_WEBRTC_BASE + 0x00000009
 #define STATUS_SESSION_DESCRIPTION_MAX_MEDIA_COUNT                 STATUS_WEBRTC_BASE + 0x0000000A
 #define STATUS_SESSION_DESCRIPTION_CODEC_NOT_MAPPED_TO_RTX         STATUS_WEBRTC_BASE + 0x0000000B
+#define STATUS_SESSION_DESCRIPTION_RTX_MAPPING_MAX_EXCEEDED        STATUS_WEBRTC_BASE + 0x0000000C
+#define STATUS_SESSION_DESCRIPTION_MID_TOO_LONG                    STATUS_WEBRTC_BASE + 0x0000000D
+#define STATUS_SESSION_DESCRIPTION_PAYLOAD_TYPE_TOO_LONG           STATUS_WEBRTC_BASE + 0x0000000E
 /*!@} */
 
 /////////////////////////////////////////////////////
@@ -301,6 +304,9 @@ extern "C" {
 #define STATUS_STUN_INVALID_CHANNEL_NUMBER_ATTRIBUTE_LENGTH        STATUS_STUN_BASE + 0x00000018
 #define STATUS_STUN_INVALID_CHANGE_REQUEST_ATTRIBUTE_LENGTH        STATUS_STUN_BASE + 0x00000019
 #define STATUS_STUN_ATTRIBUTE_LENGTH_EXCEEDED_BUFFER_SIZE          STATUS_STUN_BASE + 0x0000001A
+#define STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND                    STATUS_STUN_BASE + 0x0000001B
+#define STATUS_STUN_USERNAME_MISMATCH                              STATUS_STUN_BASE + 0x0000001C
+#define STATUS_STUN_USERNAME_NOT_FOUND                             STATUS_STUN_BASE + 0x0000001D
 /*!@} */
 
 /////////////////////////////////////////////////////
@@ -332,6 +338,8 @@ extern "C" {
 #define STATUS_CREATE_SOCKET_PAIR_FAILED           STATUS_NETWORKING_BASE + 0x00000027
 #define STATUS_SOCKET_WRITE_FAILED                 STATUS_NETWORKING_BASE + 0X00000028
 #define STATUS_INVALID_ADDRESS_LENGTH              STATUS_NETWORKING_BASE + 0X00000029
+#define STATUS_AWS_LC_FIPS_MODE_MISMATCH           STATUS_NETWORKING_BASE + 0x0000002a
+#define STATUS_AWS_LC_TLS_LIBRARY_MISMATCH         STATUS_NETWORKING_BASE + 0x0000002b
 
 /*!@} */
 
@@ -402,6 +410,8 @@ extern "C" {
 #define STATUS_TURN_CONNECTION_GET_CREDENTIALS_FAILED                      STATUS_ICE_BASE + 0x0000002c
 #define STATUS_FAILED_TO_INIT_RELAY_CANDIDATES                             STATUS_ICE_BASE + 0x0000002d
 #define STATUS_TURN_CONNECTION_CREDENTIALS_REJECTED                        STATUS_ICE_BASE + 0x0000002e
+#define STATUS_ICE_SERVERS_FINAL                                           STATUS_ICE_BASE + 0x0000002f
+#define STATUS_ICE_CONSENT_EXPIRED                                         STATUS_ICE_BASE + 0x00000030
 
 /*!@} */
 
@@ -430,11 +440,13 @@ extern "C" {
  * WEBRTC RTP related codes. Values are derived from STATUS_RTP_BASE (0x5c000000)
  *  @{
  */
-#define STATUS_RTP_BASE                   STATUS_SRTP_BASE + 0x01000000
-#define STATUS_RTP_INPUT_PACKET_TOO_SMALL STATUS_RTP_BASE + 0x00000001
-#define STATUS_RTP_INPUT_MTU_TOO_SMALL    STATUS_RTP_BASE + 0x00000002
-#define STATUS_RTP_INVALID_NALU           STATUS_RTP_BASE + 0x00000003
-#define STATUS_RTP_INVALID_EXTENSION_LEN  STATUS_RTP_BASE + 0x00000004
+#define STATUS_RTP_BASE                     STATUS_SRTP_BASE + 0x01000000
+#define STATUS_RTP_INPUT_PACKET_TOO_SMALL   STATUS_RTP_BASE + 0x00000001
+#define STATUS_RTP_INPUT_MTU_TOO_SMALL      STATUS_RTP_BASE + 0x00000002
+#define STATUS_RTP_INVALID_NALU             STATUS_RTP_BASE + 0x00000003
+#define STATUS_RTP_INVALID_EXTENSION_LEN    STATUS_RTP_BASE + 0x00000004
+#define STATUS_RTP_OUTBOUND_FRAME_TOO_LARGE STATUS_RTP_BASE + 0x00000005
+#define STATUS_RTP_INBOUND_FRAME_TOO_LARGE  STATUS_RTP_BASE + 0x00000006
 /*!@} */
 
 /////////////////////////////////////////////////////
@@ -506,6 +518,8 @@ extern "C" {
 #define STATUS_SIGNALING_JOIN_SESSION_CALL_FAILED                  STATUS_SIGNALING_BASE + 0x0000004a
 #define STATUS_SIGNALING_JOIN_SESSION_CONNECTED_FAILED             STATUS_SIGNALING_BASE + 0x0000004b
 #define STATUS_SIGNALING_DESCRIBE_MEDIA_CALL_FAILED                STATUS_SIGNALING_BASE + 0x0000004c
+#define STATUS_SIGNALING_FREE_FROM_CALLBACK                        STATUS_SIGNALING_BASE + 0x0000004d
+#define STATUS_SIGNALING_FREE_IN_PROGRESS                          STATUS_SIGNALING_BASE + 0x0000004e
 
 /*!@} */
 
@@ -533,10 +547,12 @@ extern "C" {
  * WEBRTC SCTP related codes. Values are derived from STATUS_SCTP_BASE (0x5f000000)
  *  @{
  */
-#define STATUS_SCTP_BASE                 STATUS_PEERCONNECTION_BASE + 0x01000000
-#define STATUS_SCTP_SESSION_SETUP_FAILED STATUS_SCTP_BASE + 0x00000001
-#define STATUS_SCTP_INVALID_DCEP_PACKET  STATUS_SCTP_BASE + 0x00000002
-#define STATUS_SCTP_SENDV_FAILED         STATUS_SCTP_BASE + 0x00000003
+#define STATUS_SCTP_BASE                       STATUS_PEERCONNECTION_BASE + 0x01000000
+#define STATUS_SCTP_SESSION_SETUP_FAILED       STATUS_SCTP_BASE + 0x00000001
+#define STATUS_SCTP_INVALID_DCEP_PACKET        STATUS_SCTP_BASE + 0x00000002
+#define STATUS_SCTP_SENDV_FAILED               STATUS_SCTP_BASE + 0x00000003
+#define STATUS_SCTP_STREAM_ID_IN_USE           STATUS_SCTP_BASE + 0x00000004
+#define STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE STATUS_SCTP_BASE + 0x00000005
 /*!@} */
 
 /////////////////////////////////////////////////////
@@ -556,6 +572,7 @@ extern "C" {
 #define STATUS_RTCP_INPUT_PARTIAL_PACKET         STATUS_RTCP_BASE + 0x00000006
 #define STATUS_RTCP_INPUT_REMB_TOO_SMALL         STATUS_RTCP_BASE + 0x00000007
 #define STATUS_RTCP_INPUT_REMB_INVALID           STATUS_RTCP_BASE + 0x00000008
+#define STATUS_RTCP_PLI_NOT_NEGOTIATED           STATUS_RTCP_BASE + 0x00000009
 /*!@} */
 
 /////////////////////////////////////////////////////
@@ -672,6 +689,20 @@ extern "C" {
 #define MAX_RTCCONFIGURATION_CERTIFICATES 3
 
 /**
+ * Max key exchange groups in KvsRtcConfiguration.dtlsKeyExchangeGroups
+ */
+#define MAX_DTLS_KEY_EXCHANGE_GROUPS 8
+
+/**
+ * DTLS key exchange groups for KvsRtcConfiguration.dtlsKeyExchangeGroups (IANA TLS NamedGroup values)
+ */
+#define DTLS_KEY_EXCHANGE_GROUP_SECP256R1 23
+#define DTLS_KEY_EXCHANGE_GROUP_SECP384R1 24
+#define DTLS_KEY_EXCHANGE_GROUP_SECP521R1 25
+#define DTLS_KEY_EXCHANGE_GROUP_X25519    29
+#define DTLS_KEY_EXCHANGE_GROUP_X448      30
+
+/**
  * Maximum length of a MediaStream's Track ID
  */
 #define MAX_MEDIA_STREAM_TRACK_ID_LEN 255
@@ -690,6 +721,15 @@ extern "C" {
  * Maximum length of DataChannel Protocol
  */
 #define MAX_DATA_CHANNEL_PROTOCOL_LEN 255
+
+/**
+ * Largest data channel message this side can send in a single message. dataChannelSend() rejects a larger message with
+ * STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE. Set it with the CMake option -DMAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES=N
+ * (2048-262144), and test that the other side can receive that size.
+ */
+#ifndef MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES
+#define MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES (64 * 1024)
+#endif
 
 /**
  * Maximum length of signaling message.
@@ -893,6 +933,24 @@ extern "C" {
 #define SIGNALING_DEFAULT_MESSAGE_TTL_VALUE (60 * HUNDREDS_OF_NANOS_IN_A_SECOND)
 
 #define SIGNALING_JOIN_STORAGE_SESSION_WAIT_TIMEOUT (6 * HUNDREDS_OF_NANOS_IN_A_SECOND)
+
+/**
+ * Upper bound in bytes on a single media frame passed to writeFrame(). This is a safeguard for the sending device during
+ * media transmission, not an RTP limit. writeFrame() packetizes, encrypts and sends the whole frame while holding the SRTP
+ * session lock. The per-transceiver payload buffer also grows to the largest frame seen and keeps that size. Larger frames
+ * are rejected with STATUS_RTP_OUTBOUND_FRAME_TOO_LARGE and nothing is sent.
+ * Receivers can have a lower limit: libwebrtc browsers reassemble at most 2048 packets per frame (about 2.4 MB at the
+ * default MTU). See docs/FRAME_SIZE_LIMITS.md.
+ */
+#define MAX_OUTBOUND_FRAME_SIZE_BYTES (5 * 1024 * 1024)
+
+/**
+ * Upper bound in bytes on a single media frame reassembled from received packets. This is a safeguard for the receiving device,
+ * not an RTP limit. The jitter buffer keeps every packet of a frame until the frame is complete, and the per-transceiver frame
+ * buffer grows to the largest frame received and keeps that size. Larger frames are rejected and the stream continues with the
+ * next frame. Crossing the limit is logged with STATUS_RTP_INBOUND_FRAME_TOO_LARGE; no API returns it. See docs/FRAME_SIZE_LIMITS.md.
+ */
+#define MAX_INBOUND_FRAME_SIZE_BYTES (5 * 1024 * 1024)
 
 /**
  * Default jitter buffer tolerated latency, frame will be dropped if it is out of window
@@ -1290,6 +1348,25 @@ typedef STATUS (*RtcOnPeerCongestionFeedback)(UINT64, PCongestionCtx);
 typedef VOID (*RtcOnPictureLoss)(UINT64);
 
 /**
+ * @brief RtcOnFrameDropped is fired when the jitter buffer drops a received frame.
+ * It happens when RTP packets are lost, or when the frame is too large.
+ * The dropped frame can be the complete frame before the lost RTP packets.
+ * For lost RTP packets, the jitter buffer drops a frame once a newer RTP packet is more than DEFAULT_JITTER_BUFFER_MAX_LATENCY past it,
+ * so several frames can be dropped at once. A frame that is too large is dropped when the next frame arrives.
+ * For video, the frames that follow cannot be decoded correctly until the next keyframe.
+ * One PLI sent with transceiverSendPictureLoss() asks the sender for one.
+ *
+ * It runs on the thread that receives the media. It must not block.
+ * It is not fired for the frames still buffered when the peer connection is freed.
+ *
+ * NOTE: RtcOnFrameDropped is a KVS specific method
+ *
+ * @param[in] UINT64 customData - User customData
+ * @param[in] UINT32 timestamp - RTP timestamp of the dropped frame
+ */
+typedef VOID (*RtcOnFrameDropped)(UINT64, UINT32);
+
+/**
  * @brief RtcDataChannel represents a bi-directional data channel between two peers.
  *
  * Reference: https://www.w3.org/TR/webrtc/#dom-rtcdatachannel
@@ -1472,6 +1549,36 @@ typedef struct {
     BOOL enableIceStats; //!< Control whether ICE agent stats are to be calculated. ENABLE_STATS_CALCULATION_CONTROL compiler flag must be defined
                          //!< to use this member, else stats are enabled by default.
 #endif
+    BOOL disableNonRoutablePeersFilterForRelay; //!< By default the SDK does not create TURN permissions for non-routable peer addresses
+                                                //!< (RFC 1918 private, RFC 6598 CGNAT, loopback, RFC 3927 link-local, etc.), because a public
+                                                //!< TURN server such as the KVS TURN service rejects them with 403 Forbidden IP. Set this to TRUE
+                                                //!< if you use a TURN server that legitimately relays to such addresses (e.g. an on-prem/LAN TURN),
+                                                //!< so those peers are not filtered. Filtering is enabled by default (this flag defaults to FALSE).
+    BOOL iceServersFinal;                       //!< Set to TRUE when the ICE servers passed at creation are all there will be (no later
+                                                //!< peerConnectionUpdateIceServers call). Candidate gathering then completes as soon as every local
+                                                //!< candidate has resolved instead of running to iceLocalCandidateGatheringTimeout. Defaults to
+                                                //!< FALSE, which keeps gathering open for TURN servers added later. When TRUE,
+                                                //!< peerConnectionUpdateIceServers returns STATUS_ICE_SERVERS_FINAL.
+    BOOL disableIceConsentChecks;               //!< ICE consent freshness checks (RFC 7675) are on by default: binding requests on the pair in
+                                                //!< use every few seconds. If the remote peer stops answering them for KVS_ICE_CONSENT_EXPIRY, ICE
+                                                //!< fails with STATUS_ICE_CONSENT_EXPIRED and the peer connection reports DISCONNECTED, then FAILED.
+                                                //!< Set to TRUE to turn the checks off. Defaults to FALSE.
+    BOOL keepTransceiverAddOrder;               //!< Set to TRUE to bind m-lines to transceivers in the order they were added with addTransceiver(),
+                                                //!< as browsers do (JSEP, RFC 8829 sections 5.2.1 and 5.10): the offer has one m-line per
+                                                //!< transceiver in add order, and each offered m-line binds to the first unbound matching
+                                                //!< transceiver in add order. Defaults to FALSE, which keeps the legacy reverse add order
+                                                //!< (the last added transceiver gets the first m-line). It changes the m-line order of offers,
+                                                //!< which transceiver each offered m-line binds to when several share a codec, and which
+                                                //!< transceiver rtcPeerConnectionGetMetrics() reads for RTP stats when passed NULL: the first
+                                                //!< added when TRUE, the last added when FALSE. Offered m-lines still bind by codec first, as
+                                                //!< when FALSE: add order only decides among transceivers with the same codec.
+    UINT16 dtlsKeyExchangeGroups[MAX_DTLS_KEY_EXCHANGE_GROUPS]; //!< DTLS_KEY_EXCHANGE_GROUP_* values, most preferred first, ending at the
+                                                                //!< first 0. All 0 (default) keeps the crypto library's groups. Used for
+                                                                //!< the peer connection and stuns: servers. Include
+                                                                //!< DTLS_KEY_EXCHANGE_GROUP_SECP256R1: as the DTLS client, a list without
+                                                                //!< it fails the handshake with ECDSA P-256 certificates, the SDK's default.
+                                                                //!< As the DTLS server, OpenSSL follows the client's order among these
+                                                                //!< groups, and mbedTLS follows this list's order.
 } KvsRtcConfiguration, *PKvsRtcConfiguration;
 
 /**
@@ -1483,6 +1590,7 @@ typedef struct {
 typedef struct {
     ICE_TRANSPORT_POLICY iceTransportPolicy;        //!< Indicates which candidates the ICE Agent is allowed to use.
     RtcIceServer iceServers[MAX_ICE_SERVERS_COUNT]; //!< Servers available to be used by ICE, such as STUN and TURN servers.
+                                                    //!< A server that fails to parse is skipped and logged.
     KvsRtcConfiguration kvsRtcConfiguration;        //!< Non-standard configuration options
 
     RtcCertificate
@@ -1532,6 +1640,18 @@ typedef struct {
 } RtcIceCandidateInit, *PRtcIceCandidateInit;
 
 /**
+ * @brief When PREFER_DYNAMIC_ALLOCS is enabled, use dynamic allocation for the
+ * signaling payload buffer. Reduces peak memory usage on constrained platforms.
+ * (Signaling API URL / paramsJson buffers are always dynamic now.)
+ *
+ * It changes the layout of SignalingMessage, so the application must be built with the same
+ * PREFER_DYNAMIC_ALLOCS setting as the SDK.
+ */
+#if PREFER_DYNAMIC_ALLOCS
+#define DYNAMIC_SIGNALING_PAYLOAD 1
+#endif
+
+/**
  * @brief Structure defining the basic signaling message
  */
 typedef struct {
@@ -1545,7 +1665,11 @@ typedef struct {
 
     UINT32 payloadLen; //!< Optional payload length. If 0, the length will be calculated
 
+#ifdef DYNAMIC_SIGNALING_PAYLOAD
+    PCHAR payload; //!< Actual signaling message payload - dynamically allocated
+#else
     CHAR payload[MAX_SIGNALING_MESSAGE_LEN + 1]; //!< Actual signaling message payload
+#endif
 } SignalingMessage, *PSignalingMessage;
 
 /**
@@ -1681,6 +1805,10 @@ typedef struct {
  * NOTE: Returning non-success status will terminate the internal event loop and will force
  * the state machinery to roll back to the state corresponding to the type of status returned.
  *
+ * NOTE: The message is valid only until the callback returns; with PREFER_DYNAMIC_ALLOCS the SDK
+ * then frees its payload. To keep the message, copy the payload as well: a struct copy shares the
+ * payload pointer. Calling freeSignalingMessagePayload() on it inside the callback is safe.
+ *
  * @param - UINT64 - Custom data passed in to the signaling client
  * @param - PReceivedSignalingMessage - Pointer to the received message
  *
@@ -1766,6 +1894,9 @@ typedef struct {
  * @brief RtcDataChannelInit dictionary used to configure properties of the
  * underlying channel such as data reliability
  *
+ * Zero the whole structure (MEMSET) before setting fields. negotiated is honoured, so a structure left
+ * uninitialised can select a negotiated channel that sends no DCEP DATA_CHANNEL_OPEN.
+ *
  * Reference: https://www.w3.org/TR/webrtc/#dom-rtcdatachannelinit
  */
 typedef struct {
@@ -1776,7 +1907,10 @@ typedef struct {
     NullableUint16 maxRetransmits;                    //!< Control number of times a channel retransmits data if not delivered successfully
     CHAR protocol[MAX_DATA_CHANNEL_PROTOCOL_LEN + 1]; //!< Sub protocol name for the channel
     BOOL negotiated;                                  //!< If set to true, it is up to the application to negotiate the channel and create an
-                                                      //!< RTCDataChannel object with the same id as the other peer.
+                                                      //!< RTCDataChannel object with the same id as the other peer. No DCEP DATA_CHANNEL_OPEN
+                                                      //!< is sent for a negotiated channel, and it may be created before or after the SCTP
+                                                      //!< association is established.
+    NullableUint16 id;                                //!< SCTP stream id, 0-299. Required when negotiated is TRUE, ignored otherwise.
 } RtcDataChannelInit, *PRtcDataChannelInit;
 /*!@} */
 
@@ -1985,7 +2119,9 @@ PUBLIC_API STATUS peerConnectionOnDataChannel(PRtcPeerConnection, UINT64, RtcOnD
 PUBLIC_API STATUS peerConnectionOnConnectionStateChange(PRtcPeerConnection, UINT64, RtcOnConnectionStateChange);
 
 /**
- * Load the sdp field of PRtcSessionDescriptionInit with pending or current local session description
+ * Load the sdp field of PRtcSessionDescriptionInit with pending or current local session description.
+ * As offerer, this builds a new offer, and the SSRCs of the next answer go to the transceivers of its m-lines.
+ * For the same peer connection, run createOffer(), setRemoteDescription() and this call one at a time, never on two threads at once.
  *
  * @param[in] PRtcPeerConnection Initialized RtcPeerConnection
  * @param[in,out] PRtcSessionDescriptionInit IN/PRtcSessionDescriptionInit whose sdp field will be modified.
@@ -2007,6 +2143,8 @@ PUBLIC_API STATUS peerConnectionGetCurrentLocalDescription(PRtcPeerConnection, P
 /**
  * @brief Populate the provided answer that contains an RFC 3264 offer
  * with the supported configurations for the session.
+ * For the same peer connection, run peerConnectionGetLocalDescription(), setRemoteDescription() and this call one at a time, never on two
+ * threads at once.
  *
  * Reference: https://www.w3.org/TR/webrtc/#dom-rtcpeerconnection-createoffer
  *
@@ -2131,12 +2269,13 @@ PUBLIC_API STATUS closePeerConnection(PRtcPeerConnection);
  * This function allows adding new ICE servers to an already created peer connection.
  * New TURN servers will have relay candidates created automatically, enabling
  * progressive ICE server delivery for improved connection establishment performance.
+ * Not allowed when KvsRtcConfiguration.iceServersFinal was set at creation.
  *
  * @param[in] PRtcPeerConnection Initialized RtcPeerConnection
  * @param[in] PRtcIceServer Array of new ICE servers to add
  * @param[in] UINT32 Number of ICE servers in the array
  *
- * @return STATUS code of the execution. STATUS_SUCCESS on success
+ * @return STATUS code of the execution. STATUS_SUCCESS on success, STATUS_ICE_SERVERS_FINAL if iceServersFinal is set
  */
 PUBLIC_API STATUS peerConnectionUpdateIceServers(PRtcPeerConnection, PRtcIceServer, UINT32);
 
@@ -2186,6 +2325,33 @@ PUBLIC_API STATUS transceiverOnBandwidthEstimation(PRtcRtpTransceiver, UINT64, R
  * @return STATUS code of the execution. STATUS_SUCCESS on success
  */
 PUBLIC_API STATUS transceiverOnPictureLoss(PRtcRtpTransceiver, UINT64, RtcOnPictureLoss);
+
+/**
+ * @brief Set a callback for received frames that the jitter buffer drops
+ *
+ * @param[in] PRtcRtpTransceiver Populated RtcRtpTransceiver struct
+ * @param[in] UINT64 User customData that will be passed along when RtcOnFrameDropped is called
+ * @param[in] RtcOnFrameDropped User RtcOnFrameDropped callback
+ *
+ * @return STATUS code of the execution. STATUS_SUCCESS on success
+ */
+PUBLIC_API STATUS transceiverOnFrameDropped(PRtcRtpTransceiver, UINT64, RtcOnFrameDropped);
+
+/**
+ * @brief Send a Picture Loss Indication (PLI) to ask the remote sender for a new keyframe
+ *
+ * Reference: https://tools.ietf.org/html/rfc4585#section-6.3.1
+ *
+ * @param[in] PRtcRtpTransceiver Video transceiver that receives the remote video
+ *
+ * @return STATUS code of the execution. STATUS_SUCCESS on success.
+ *         STATUS_INVALID_ARG if the transceiver is not a video transceiver.
+ *         STATUS_INVALID_OPERATION if the remote SSRC is not known yet, i.e. before the remote description is set.
+ *         STATUS_RTCP_PLI_NOT_NEGOTIATED if the remote description does not list "a=rtcp-fb:<payload type> nack pli"
+ *         for this transceiver (RFC 4585 section 4.2).
+ *         STATUS_SRTP_NOT_READY_YET before DTLS completes.
+ */
+PUBLIC_API STATUS transceiverSendPictureLoss(PRtcRtpTransceiver);
 
 /**
  * @brief Override the H264 fmtp string advertised in SDP offers and answers for this transceiver.
@@ -2248,7 +2414,8 @@ PUBLIC_API STATUS addSupportedCodec(PRtcPeerConnection, RTC_CODEC);
  * @param[in] PRtcRtpTransceiver Configured and connected RtcRtpTransceiver to send media
  * @param[in] PFrame Frame of media that will be sent
  *
- * @return STATUS code of the execution. STATUS_SUCCESS on success
+ * @return STATUS code of the execution. STATUS_SUCCESS on success. STATUS_RTP_OUTBOUND_FRAME_TOO_LARGE if the frame is larger than
+ *         MAX_OUTBOUND_FRAME_SIZE_BYTES; nothing is sent.
  */
 PUBLIC_API STATUS writeFrame(PRtcRtpTransceiver, PFrame);
 
@@ -2279,7 +2446,11 @@ PUBLIC_API STATUS addIceCandidate(PRtcPeerConnection, PCHAR);
  *
  * NOTE: The RtcDataChannelInit dictionary can be used to configure properties of the underlying
  * channel such as data reliability.
- * NOTE: Data channel can be created only after signaling for now
+ * NOTE: A channel that uses in-band negotiation (DCEP) can only be created before the SCTP association is
+ * established. A negotiated channel (RtcDataChannelInit.negotiated = TRUE with an id) can be created at any
+ * time; created after the association, it is open immediately and its onOpen callback fires on registration.
+ * Such a channel can receive before dataChannelOnMessage() is called, and those messages are dropped: create it
+ * with createDataChannelWithCallbacks() instead.
  *
  * Reference: https://www.w3.org/TR/webrtc/#methods-11
  *
@@ -2288,12 +2459,40 @@ PUBLIC_API STATUS addIceCandidate(PRtcPeerConnection, PCHAR);
  * @param[in] PRtcDataChannelInit Allowed to be NULL/defines underlying channel properties
  * @param[out] PRtcDataChannel* Created data channel with supplied channel name
  *
- * @return STATUS code of the execution. STATUS_SUCCESS on success
+ * @return STATUS code of the execution. STATUS_SUCCESS on success. STATUS_INVALID_ARG when negotiated is TRUE and id is
+ * empty or not below 300. STATUS_SCTP_STREAM_ID_IN_USE when another data channel already uses the id.
+ * STATUS_INVALID_OPERATION when an in-band channel is created after the SCTP association is established.
  */
 PUBLIC_API STATUS createDataChannel(PRtcPeerConnection, PCHAR, PRtcDataChannelInit, PRtcDataChannel*);
 
 /**
+ * @brief createDataChannelWithCallbacks is createDataChannel() with the message and open callbacks set as the
+ * channel is created, so that it receives from the first message.
+ *
+ * Use it for a negotiated channel created after the SCTP association is established: that channel is open as
+ * soon as it exists, and the peer may send on it right away. Its onOpen callback runs before this function
+ * returns. For other channels, it is the same as createDataChannel() followed by dataChannelOnMessage() and
+ * dataChannelOnOpen().
+ *
+ * @param[in] PRtcPeerConnection Initialized RtcPeerConnection
+ * @param[in] PCHAR Data channel Name
+ * @param[in] PRtcDataChannelInit Allowed to be NULL/defines underlying channel properties
+ * @param[in] UINT64 User customData passed to both callbacks
+ * @param[in] RtcOnMessage Message callback; allowed to be NULL
+ * @param[in] RtcOnOpen Open callback; allowed to be NULL
+ * @param[out] PRtcDataChannel* Created data channel with supplied channel name
+ *
+ * @return STATUS code of the execution. STATUS_SUCCESS on success. STATUS_INVALID_ARG when negotiated is TRUE and id is
+ * empty or not below 300. STATUS_SCTP_STREAM_ID_IN_USE when another data channel already uses the id.
+ * STATUS_INVALID_OPERATION when an in-band channel is created after the SCTP association is established.
+ */
+PUBLIC_API STATUS createDataChannelWithCallbacks(PRtcPeerConnection, PCHAR, PRtcDataChannelInit, UINT64, RtcOnMessage, RtcOnOpen, PRtcDataChannel*);
+
+/**
  * @brief Set a callback for data channel message
+ *
+ * Messages that arrive before the callback is set are dropped. A negotiated channel created after the SCTP
+ * association is established can receive as soon as it exists: create it with createDataChannelWithCallbacks().
  *
  * @param[in] PRtcDataChannel Data channel struct created by createDataChannel()
  * @param[in] UINT64 User customData that will be passed along when RtcOnMessage is called
@@ -2306,6 +2505,10 @@ PUBLIC_API STATUS dataChannelOnMessage(PRtcDataChannel, UINT64, RtcOnMessage);
 /**
  * @brief Set a callback for data channel open
  *
+ * For a channel that is already open (a negotiated channel created on an established
+ * association, or a remote channel), the callback runs before this function returns.
+ * It runs once per channel.
+ *
  * @param[in] PRtcDataChannel Data channel struct created by createDataChannel()
  * @param[in] UINT64 User customData that will be passed along when RtcOnOpen is called
  * @param[in] RtcOnOpen User RtcOnOpen callback
@@ -2317,6 +2520,10 @@ PUBLIC_API STATUS dataChannelOnOpen(PRtcDataChannel, UINT64, RtcOnOpen);
 /**
  * @brief Send data via the PRtcDataChannel
  *
+ * Each call sends one message. For a single message of up to MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES, you do not
+ * need to split the message. Otherwise, split it into messages of up to MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES, and
+ * reassemble them on the other side.
+ *
  * Reference: https://www.w3.org/TR/webrtc/#dfn-send
  *
  * @param[in] PRtcDataChannel Configured and connected PRtcDataChannel
@@ -2324,7 +2531,8 @@ PUBLIC_API STATUS dataChannelOnOpen(PRtcDataChannel, UINT64, RtcOnOpen);
  * @param[in] PBYTE Data that you wish to send
  * @param[in] UINT32 Length of the PBYTE you wish to send
  *
- * @return STATUS code of the execution. STATUS_SUCCESS on success
+ * @return STATUS code of the execution. STATUS_SUCCESS on success. STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE if the message is
+ *         larger than MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES; nothing is sent.
  *
  */
 PUBLIC_API STATUS dataChannelSend(PRtcDataChannel, BOOL, PBYTE, UINT32);
@@ -2372,6 +2580,20 @@ PUBLIC_API STATUS createSignalingClientSync(PSignalingClientInfo, PChannelInfo, 
  * @brief Frees the Signaling client object
  *
  * NOTE: The call is idempotent.
+ * NOTE: Blocks until the signaling client's internal threads (reconnect, WSS listener, receive workers) have
+ *       exited, which includes any of their in-flight callbacks. It may take longer to return while a reconnect
+ *       attempt is in progress. A received message whose worker had not yet started invoking messageReceivedFn
+ *       when this call began is dropped rather than delivered during the free; a worker already inside
+ *       messageReceivedFn completes it, and this call waits for it.
+ * NOTE: Must not be called from a signaling callback. A call from messageReceivedFn, or from stateChangeFn /
+ *       errorReportFn while they run on one of the SDK's internal threads, is detected and returns
+ *       STATUS_SIGNALING_FREE_FROM_CALLBACK, leaving the handle valid. stateChangeFn and errorReportFn can also be
+ *       invoked on the application's own thread from inside a signaling API call (for example
+ *       signalingClientFetchSync() or signalingClientConnectSync()); such a call cannot be detected and must
+ *       not free the client either, since the API call is still using it. Free the client from a thread that
+ *       is not inside a signaling callback or API call.
+ * NOTE: Because the call waits for in-flight callbacks, do not hold a lock across it that one of your signaling
+ *       callbacks also acquires; the two would deadlock.
  *
  * @param[in,out/opt] PSIGNALING_CLIENT_HANDLE Signaling client handle to free
  *
@@ -2391,6 +2613,35 @@ PUBLIC_API STATUS freeSignalingClient(PSIGNALING_CLIENT_HANDLE);
  * @return STATUS code of the execution. STATUS_SUCCESS on success
  */
 PUBLIC_API STATUS signalingClientSendMessageSync(SIGNALING_CLIENT_HANDLE, PSignalingMessage);
+
+/**
+ * @brief Free the SignalingMessage payload.
+ *
+ * Symmetric helper for releasing whatever resources the payload uses.
+ * Behaviour depends on the build mode:
+ *  - `PREFER_DYNAMIC_ALLOCS=ON` (DYNAMIC_SIGNALING_PAYLOAD): the SDK
+ *    allocated the receive-side payload inside the parser via its own
+ *    allocator. This helper frees it through the same allocator. Calling
+ *    free() / application-side MEMFREE() is unsafe in shared-library builds
+ *    (mismatched allocator) and in test builds (instrumented-allocator
+ *    header mismatch).
+ *  - `PREFER_DYNAMIC_ALLOCS=OFF` (default): the payload is an inline array
+ *    inside SignalingMessage and there's nothing to free; the call is a
+ *    no-op. Safe to invoke unconditionally so callers don't need their own
+ *    `#ifdef`.
+ *
+ * Call this on every SignalingMessage the SDK populates — including on
+ * failure paths. The SDK zeros the message struct before parsing, so the
+ * call is safe even when nothing was allocated; but if parsing fails after
+ * the payload has been allocated, skipping this call leaks that buffer.
+ * Treat it like a destructor that pairs with any SDK call which fills in
+ * a SignalingMessage / ReceivedSignalingMessage out-param.
+ *
+ * Safe to call with a NULL pMessage.
+ *
+ * @param[in,out] pMessage SignalingMessage whose payload should be released.
+ */
+PUBLIC_API VOID freeSignalingMessagePayload(PSignalingMessage pMessage);
 
 /**
  * @brief Gets the retrieved ICE configuration information object count
@@ -2423,6 +2674,12 @@ PUBLIC_API STATUS signalingClientGetIceConfigInfo(SIGNALING_CLIENT_HANDLE, UINT3
  * @brief Fetches all assets needed to ready the state machine before attempting to connect.
  *        Can also be used to reallocate missing / expired assets before reconnecting.
  *
+ * NOTE: Returns STATUS_SIGNALING_FREE_IN_PROGRESS, without waiting for the SDK's threads, when called from a
+ *       signaling callback that runs on one of the SDK's internal threads while freeSignalingClient() runs on
+ *       another thread. A call that had already passed that check when freeSignalingClient() started waits a
+ *       bounded time for the listener and reconnect threads and may return another status. From any other thread
+ *       the call must not overlap freeSignalingClient(): the client can be freed while it runs.
+ *
  * @param[in] SIGNALING_CLIENT_HANDLE Signaling client handle
  *
  * @return STATUS code of the execution. STATUS_SUCCESS on success
@@ -2442,6 +2699,13 @@ PUBLIC_API STATUS signalingClientConnectSync(SIGNALING_CLIENT_HANDLE);
 
 /**
  * @brief Disconnects the signaling client.
+ *
+ * NOTE: Returns STATUS_SUCCESS, without waiting for the SDK's threads, when called from a signaling callback that
+ *       runs on one of the SDK's internal threads while freeSignalingClient() runs on another thread:
+ *       freeSignalingClient() disconnects the client. A call that had already passed that check when
+ *       freeSignalingClient() started waits a bounded time for the listener and reconnect threads and may return
+ *       another status. From any other thread the call must not overlap freeSignalingClient(): the client can be
+ *       freed while it runs.
  *
  * @param[in] SIGNALING_CLIENT_HANDLE Signaling client handle
  *
@@ -2480,6 +2744,13 @@ PUBLIC_API STATUS signalingClientGetStateString(SIGNALING_CLIENT_STATE, PCHAR*);
  * NOTE: The call transitions the signaling client state machine to a terminal state
  * even if the call fails. The proper handling on success and on an error is to
  * free the signaling client.
+ *
+ * NOTE: Returns STATUS_SIGNALING_FREE_IN_PROGRESS, without waiting for the SDK's threads and without touching the
+ *       state machine, when called from a signaling callback that runs on one of the SDK's internal threads while
+ *       freeSignalingClient() runs on another thread. A call that had already passed that check when
+ *       freeSignalingClient() started waits a bounded time for the listener and reconnect threads and may return
+ *       another status. From any other thread the call must not overlap freeSignalingClient(): the client can be
+ *       freed while it runs.
  *
  * @param[in] SIGNALING_CLIENT_HANDLE Signaling client handle
  *
@@ -2523,7 +2794,8 @@ PUBLIC_API STATUS iceAgentGetMetrics(PRtcPeerConnection, PKvsIceAgentMetrics);
 
  * @param [in] PRtcPeerConnection Peer connection for which the stats need to be collected
  * @param [in] PRtcRtpTransceiver set to desired transceiver for RTP stats, NULL otherwise
- * If set to NULL for RTP stats, the stats for the first transceiver are returned.
+ * If set to NULL for RTP stats, the stats for the last added transceiver are returned, or for the first added one when
+ * KvsRtcConfiguration.keepTransceiverAddOrder is TRUE.
  * @param [in,out] PRtcStats The stats object with the RTCStatsType field populated
  *
  * Reference: https://www.w3.org/TR/webrtc/#rtcpeerconnection-interface-extensions-1

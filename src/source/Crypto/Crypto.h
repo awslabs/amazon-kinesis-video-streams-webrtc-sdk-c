@@ -10,6 +10,94 @@ extern "C" {
 #ifdef KVS_USE_OPENSSL
 #include <openssl/opensslv.h>
 
+#ifdef KVS_USE_AWS_LC
+/*
+ * AWS-LC additions.
+ *
+ * AWS-LC reports OPENSSL_VERSION_NUMBER 0x1010107f, so the OpenSSL version
+ * checks in this file take the 1.1.x path. AWS-LC has those APIs.
+ *
+ * The two checks below stop the build if the headers are not AWS-LC.
+ */
+/* Real OpenSSL has no <openssl/base.h>. The #ifdef is needed because older
+ * compilers reject __has_include inside a bare #if. */
+#ifdef __has_include
+#if !__has_include(<openssl/base.h>)
+#error                                                                                                                                               \
+    "USE_AWS_LC=ON but <openssl/base.h> is missing, so the include path resolved real OpenSSL instead of AWS-LC. A stale libssl in OPEN_SRC_INSTALL_PREFIX from a previous non-AWS-LC build is the usual cause: remove that directory and reconfigure."
+#endif
+#endif
+#include <openssl/base.h>
+#ifndef OPENSSL_IS_AWSLC
+#error                                                                                                                                               \
+    "USE_AWS_LC=ON but OPENSSL_IS_AWSLC is not defined, so the resolved library is not AWS-LC. Continuing would silently produce a binary with neither post-quantum key exchange nor FIPS. Check AWSLC_INCLUDE_DIR / OPEN_SRC_INSTALL_PREFIX."
+#endif
+#include <openssl/crypto.h>
+#include <openssl/nid.h>
+#include <openssl/service_indicator.h>
+
+/*
+ * Key exchange groups the SDK offers, in preference order.
+ *
+ * X25519MLKEM768 (RFC 10024, codepoint 0x11EC) is the post-quantum hybrid
+ * group. AWS-LC mainline lists it first by default. AWS-LC-FIPS-3.1.0 does not:
+ * its default list is X25519, P-256, P-384. So the SDK must set this list for a
+ * FIPS build to offer ML-KEM.
+ *
+ * The classical groups follow, so a server without ML-KEM still connects.
+ * These are NIDs because SSL_CTX_set1_groups takes NIDs, and it also exists in
+ * the AWS-LC-FIPS releases.
+ *
+ * A FIPS build offers only FIPS-approved key exchange. X25519 on its own is not
+ * approved, so it is left out, and SecP256r1MLKEM768 is added. The hybrid groups
+ * count as approved because their ML-KEM part is.
+ */
+#ifdef KVS_USE_AWS_LC_FIPS
+#define KVS_AWS_LC_PQC_GROUPS {NID_X25519MLKEM768, NID_SecP256r1MLKEM768, NID_X9_62_prime256v1, NID_secp384r1}
+#else
+#define KVS_AWS_LC_PQC_GROUPS {NID_X25519MLKEM768, NID_X25519, NID_X9_62_prime256v1, NID_secp384r1}
+#endif
+
+/*
+ * FIPS is chosen when AWS-LC is built (-DFIPS=1). There is no runtime switch,
+ * so do not call FIPS_mode_set(). awsLcCheckFipsMode() below fails when
+ * FIPS_mode() does not match KVS_USE_AWS_LC_FIPS.
+ */
+
+/* Logs the AWS-LC version, FIPS state and offered groups once. Called from
+ * initKvsWebRtc(). */
+VOID awsLcLogCryptoBackend(VOID);
+
+/*
+ * Returns STATUS_AWS_LC_FIPS_MODE_MISMATCH when the SDK was built with
+ * -DUSE_AWS_LC_FIPS=ON but the AWS-LC loaded at run time is not a FIPS build.
+ * CMake refuses the mismatch at configure time, but the library loaded at run
+ * time can still differ, for example through LD_LIBRARY_PATH.
+ *
+ * Header-only because both SDK libraries call it: initKvsWebRtc() in
+ * kvsWebrtcClient and createSignalingClientSync() in kvsWebrtcSignalingClient.
+ * See AwsLcPqc.h for why the two libraries cannot share a compiled function.
+ */
+static inline STATUS awsLcCheckFipsMode(VOID)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+#ifdef KVS_USE_AWS_LC_FIPS
+    const CHAR* pLoadedVersion = NULL;
+
+    if (FIPS_mode() != 1) {
+        pLoadedVersion = OpenSSL_version(OPENSSL_VERSION);
+        DLOGE("AWS-LC FIPS MISMATCH: built with -DUSE_AWS_LC_FIPS=ON but the loaded AWS-LC is not a FIPS build "
+              "(loaded library reports: %s). This binary is not FIPS validated, so it refuses to start.",
+              pLoadedVersion != NULL ? pLoadedVersion : "unknown");
+        retStatus = STATUS_AWS_LC_FIPS_MODE_MISMATCH;
+    }
+#endif
+    return retStatus;
+}
+
+/* awsLcConfigureTlsGroups() is in AwsLcPqc.h, included at the end of this file. */
+#endif /* KVS_USE_AWS_LC */
+
 /*
  * OpenSSL 3.x compatibility macros.
  * The deprecated 1.1.x APIs still work in 3.x but will be removed in 4.0.
@@ -29,9 +117,10 @@ extern "C" {
 
 /* MD5 one-shot: MD5() removed in OpenSSL 3.x, use EVP_Q_digest */
 #if OPENSSL_VERSION_NUMBER >= 0x30000000L
-#define KVS_MD5_DIGEST(m, mlen, ob) EVP_Q_digest(NULL, "MD5", NULL, (m), (mlen), (ob), NULL);
+#define KVS_MD5_DIGEST(m, mlen, ob)                                                                                                                  \
+    CHK(1 == EVP_Q_digest(NULL, "MD5", NULL, (m), (mlen), (ob), NULL), STATUS_ICE_FAILED_TO_COMPUTE_MD5_FOR_LONG_TERM_CREDENTIAL);
 #else
-#define KVS_MD5_DIGEST(m, mlen, ob) MD5((m), (mlen), (ob));
+#define KVS_MD5_DIGEST(m, mlen, ob) CHK(NULL != MD5((m), (mlen), (ob)), STATUS_ICE_FAILED_TO_COMPUTE_MD5_FOR_LONG_TERM_CREDENTIAL);
 #endif
 
 /* HMAC one-shot: HMAC() deprecated in OpenSSL 3.x, use kvsSha1Hmac() function with proper cleanup */
@@ -78,20 +167,10 @@ typedef enum {
 #define KVS_RSA_F4             0x10001L
 #define KVS_MD5_DIGEST_LENGTH  16
 #define KVS_SHA1_DIGEST_LENGTH 20
-#if MBEDTLS_VERSION_MAJOR >= 4
-/* TF-PSA-Crypto 1.0 (mbedTLS 4) removed the legacy MBEDTLS_MD5_C module and the
- * one-shot mbedtls_md5(); MD5 is reachable only through PSA (PSA_WANT_ALG_MD5). */
+
+/* go through the generic message-digest layer rather than the MD5 module. */
 #define KVS_MD5_DIGEST(m, mlen, ob)                                                                                                                  \
-    do {                                                                                                                                             \
-        size_t _kvsMd5Len = 0;                                                                                                                       \
-        (void) psa_crypto_init();                                                                                                                    \
-        (void) psa_hash_compute(PSA_ALG_MD5, (const unsigned char*) (m), (mlen), (unsigned char*) (ob), KVS_MD5_DIGEST_LENGTH, &_kvsMd5Len);         \
-    } while (0);
-#elif MBEDTLS_VERSION_NUMBER >= 0x03000000
-#define KVS_MD5_DIGEST(m, mlen, ob) mbedtls_md5((m), (mlen), (ob));
-#else
-#define KVS_MD5_DIGEST(m, mlen, ob) mbedtls_md5_ret((m), (mlen), (ob));
-#endif
+    CHK(0 == mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_MD5), (m), (mlen), (ob)), STATUS_ICE_FAILED_TO_COMPUTE_MD5_FOR_LONG_TERM_CREDENTIAL);
 #define KVS_SHA1_HMAC(k, klen, m, mlen, ob, plen)                                                                                                    \
     CHK(0 == mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA1), (k), (klen), (m), (mlen), (ob)), STATUS_HMAC_GENERATION_ERROR);             \
     *(plen) = mbedtls_md_get_size(mbedtls_md_info_from_type(MBEDTLS_MD_SHA1));
@@ -124,6 +203,9 @@ typedef enum {
 #else
 #error "A Crypto implementation is required."
 #endif
+
+/* Must come after KVS_AWS_LC_PQC_GROUPS, which AwsLcPqc.h uses. */
+#include "AwsLcPqc.h"
 
 #ifdef __cplusplus
 }

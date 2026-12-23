@@ -39,7 +39,8 @@ extern "C" {
  */
 #define DTLS_TRANSMISSION_INTERVAL (200 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
 
-#define DTLS_SESSION_TIMER_START_DELAY (100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
+// The record header (13 bytes) and handshake header (12 bytes) of a ClientHello
+#define DTLS_CLIENT_HELLO_MIN_LEN 25
 
 #define SECONDS_IN_A_DAY (24 * 60 * 60LL)
 
@@ -83,7 +84,20 @@ typedef enum {
 typedef struct {
     DTLS_SESSION_VALIDATION_MODE validationMode;
     PCHAR pExpectedServerHostname;
+    UINT16 keyExchangeGroups[MAX_DTLS_KEY_EXCHANGE_GROUPS]; /* DTLS_KEY_EXCHANGE_GROUP_* values, most preferred first, ending at the first
+                                                             * 0. All 0 keeps the crypto library's defaults. */
 } DtlsSessionOptions, *PDtlsSessionOptions;
+
+#ifdef KVS_USE_MBEDTLS
+// mbedtls_ssl_conf_groups() with IANA group ids arrived in mbedTLS 3.1; before, mbedtls_ssl_conf_curves() takes ecp group ids
+#if defined(MBEDTLS_VERSION_NUMBER) && (MBEDTLS_VERSION_NUMBER >= 0x03010000)
+#define DTLS_MBEDTLS_CONF_GROUPS 1
+typedef UINT16 DtlsMbedtlsGroup;
+#else
+#define DTLS_MBEDTLS_CONF_GROUPS 0
+typedef mbedtls_ecp_group_id DtlsMbedtlsGroup;
+#endif
+#endif
 
 // DtlsKeyingMaterial is information extracted via https://tools.ietf.org/html/rfc5705
 // also includes the use_srtp value from Handshake
@@ -120,6 +134,13 @@ typedef struct {
     BYTE randBytes[2 * MAX_DTLS_RANDOM_BYTES_LEN];
     mbedtls_tls_prf_types tlsProfile;
 } TlsKeys, *PTlsKeys;
+
+// mbedTLS 4 takes its RNG from PSA, so sessions keep no DRBG of their own
+#if MBEDTLS_VERSION_MAJOR < 4
+#define KVS_MBEDTLS_DRBG(pSession) (&(pSession)->ctrDrbg)
+#else
+#define KVS_MBEDTLS_DRBG(pSession) (NULL)
+#endif
 #else
 #error "A Crypto implementation is required."
 #endif
@@ -130,6 +151,7 @@ struct __DtlsSession {
     volatile ATOMIC_BOOL isShutdown;
     volatile ATOMIC_BOOL isCleanUp;
     UINT32 certificateCount;
+    UINT16 keyExchangeGroups[MAX_DTLS_KEY_EXCHANGE_GROUPS];
     DtlsSessionCallbacks dtlsSessionCallbacks;
     TIMER_QUEUE_HANDLE timerQueueHandle;
     UINT32 timerId;
@@ -141,6 +163,9 @@ struct __DtlsSession {
     volatile ATOMIC_BOOL remoteCertVerificationFailed;
     DTLS_SESSION_VALIDATION_MODE validationMode;
     PCHAR pExpectedServerHostname;
+    // A ClientHello that arrived before dtlsSessionStart(), for a server to answer when it starts (RFC 8842 section 5.2)
+    PBYTE pEarlyClientHello;
+    UINT32 earlyClientHelloLen;
 
 #ifdef KVS_USE_OPENSSL
     volatile ATOMIC_BOOL sslInitFinished;
@@ -157,12 +182,18 @@ struct __DtlsSession {
     TlsKeys tlsKeys;
     PIOBuffer pReadBuffer;
 
+#if MBEDTLS_VERSION_MAJOR < 4
     mbedtls_entropy_context entropy;
     mbedtls_ctr_drbg_context ctrDrbg;
+#endif
     mbedtls_ssl_config sslCtxConfig;
     mbedtls_ssl_context sslCtx;
+    // Zero-terminated list of the cipher suites to offer, set by tests to force one; NULL offers the mbedTLS defaults
+    const int* pCipherSuites;
     mbedtls_x509_crt trustedCaCert;
     DtlsSessionCertificateInfo certificates[MAX_RTCCONFIGURATION_CERTIFICATES];
+    // keyExchangeGroups in mbedTLS's form and terminated, for the config to point at
+    DtlsMbedtlsGroup mbedtlsGroups[MAX_DTLS_KEY_EXCHANGE_GROUPS + 1];
 #else
 #error "A Crypto implementation is required."
 #endif
@@ -202,6 +233,9 @@ STATUS dtlsSessionPopulateKeyingMaterial(PDtlsSession, PDtlsKeyingMaterial);
 STATUS dtlsSessionGetLocalCertificateFingerprint(PDtlsSession, PCHAR, UINT32);
 STATUS dtlsSessionVerifyRemoteCertificateFingerprint(PDtlsSession, PCHAR);
 STATUS dtlsSessionPutApplicationData(PDtlsSession, PBYTE, INT32);
+// Largest application data, in bytes, that dtlsSessionPutApplicationData() sends in one DTLS record with the negotiated
+// cipher suite. Call it once the handshake is finished.
+STATUS dtlsSessionGetMaxRecordPayloadSize(PDtlsSession, PUINT32);
 STATUS dtlsSessionShutdown(PDtlsSession);
 
 STATUS dtlsSessionOnOutBoundData(PDtlsSession, UINT64, DtlsSessionOutboundPacketFunc);
@@ -211,9 +245,25 @@ STATUS dtlsSessionHandshakeInThread(PDtlsSession, BOOL);
 /******** Internal Functions **********/
 STATUS dtlsValidateRtcCertificates(PRtcCertificate, PUINT32);
 STATUS dtlsSessionChangeState(PDtlsSession, RTC_DTLS_TRANSPORT_STATE);
+
 /**
- * Copy DTLS validation options into the session, defaulting to relaxed validation when options are omitted.
- * Strict server validation requires a non-empty expected hostname.
+ * Whether a DTLS datagram starts with an unencrypted ClientHello (epoch 0), from its first fragment
+ */
+BOOL dtlsPacketIsClientHello(PBYTE, UINT32);
+
+/**
+ * Keeps a ClientHello that arrived before dtlsSessionStart() for the session to answer when it starts, replacing one kept
+ * before (RFC 8842 section 5.2: the answerer may send it as soon as its own ICE is ready). Call with sslLock held, before
+ * the session started.
+ *
+ * @return - STATUS - STATUS_SUCCESS if the packet was kept, STATUS_SSL_PACKET_BEFORE_DTLS_READY if it does not start a
+ *                    ClientHello and is dropped, STATUS_NOT_ENOUGH_MEMORY if it could not be copied (one kept before stays),
+ *                    STATUS_NULL_ARG
+ */
+STATUS dtlsSessionKeepEarlyClientHello(PDtlsSession, PBYTE, UINT32);
+/**
+ * Copy DTLS options into the session, defaulting to relaxed validation and the crypto library's key exchange groups when
+ * options are omitted. Strict server validation requires a non-empty expected hostname.
  */
 STATUS dtlsSessionCopyOptions(PDtlsSession, PDtlsSessionOptions);
 
@@ -225,6 +275,9 @@ STATUS dtlsCertificateFingerprint(X509*, PCHAR);
 STATUS dtlsGenerateCertificateFingerprints(PDtlsSession, PDtlsSessionCertificateInfo);
 STATUS createCertificateAndKey(INT32, BOOL, X509** ppCert, EVP_PKEY** ppPkey);
 STATUS freeCertificateAndKey(X509** ppCert, EVP_PKEY** ppPkey);
+#ifdef KVS_USE_AWS_LC
+STATUS awsLcGenerateCertificateKey(INT32, BOOL, EVP_PKEY**);
+#endif
 STATUS dtlsValidateRtcCertificates(PRtcCertificate, PUINT32);
 STATUS createSslCtx(PDtlsSessionCertificateInfo, UINT32, SSL_CTX**);
 #elif KVS_USE_MBEDTLS

@@ -59,6 +59,34 @@ CleanUp:
     return retStatus;
 }
 
+BOOL dtlsPacketIsClientHello(PBYTE pData, UINT32 dataLen)
+{
+    // Handshake record (22) of a DTLS version (0xFExx) in epoch 0, holding a ClientHello (1) from its first fragment (offset
+    // 0). The OpenSSL backend, for one, sends its ClientHello as two records in one datagram.
+    return pData != NULL && dataLen >= DTLS_CLIENT_HELLO_MIN_LEN && pData[0] == 22 && pData[1] == 0xFE && pData[3] == 0 && pData[4] == 0 &&
+        pData[13] == 1 && pData[19] == 0 && pData[20] == 0 && pData[21] == 0;
+}
+
+STATUS dtlsSessionKeepEarlyClientHello(PDtlsSession pDtlsSession, PBYTE pData, UINT32 dataLen)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    PBYTE pCopy = NULL;
+
+    CHK(pDtlsSession != NULL, STATUS_NULL_ARG);
+    CHK(dtlsPacketIsClientHello(pData, dataLen), STATUS_SSL_PACKET_BEFORE_DTLS_READY);
+    CHK_ERR(NULL != (pCopy = (PBYTE) MEMALLOC(dataLen)), STATUS_NOT_ENOUGH_MEMORY,
+            "Not enough memory to keep an early ClientHello; the client's retransmission will be answered");
+    MEMCPY(pCopy, pData, dataLen);
+    // The latest one only: the client retransmits the same ClientHello
+    SAFE_MEMFREE(pDtlsSession->pEarlyClientHello);
+    pDtlsSession->pEarlyClientHello = pCopy;
+    pDtlsSession->earlyClientHelloLen = dataLen;
+    DLOGD("Keeping a ClientHello that arrived before the DTLS session started");
+
+CleanUp:
+    return retStatus;
+}
+
 STATUS dtlsSessionChangeState(PDtlsSession pDtlsSession, RTC_DTLS_TRANSPORT_STATE newState)
 {
     ENTERS();
@@ -89,14 +117,25 @@ STATUS dtlsSessionCopyOptions(PDtlsSession pDtlsSession, PDtlsSessionOptions pDt
 {
     ENTERS();
     STATUS retStatus = STATUS_SUCCESS;
-    UINT32 hostnameLen = 0;
+    UINT32 hostnameLen = 0, i, j;
 
     CHK(pDtlsSession != NULL, STATUS_NULL_ARG);
 
     pDtlsSession->validationMode = DTLS_SESSION_VALIDATION_MODE_RELAXED;
     pDtlsSession->pExpectedServerHostname = NULL;
+    MEMSET(pDtlsSession->keyExchangeGroups, 0x00, SIZEOF(pDtlsSession->keyExchangeGroups));
 
     CHK(pDtlsSessionOptions != NULL, retStatus);
+
+    // Each crypto backend checks the groups against the ones it has
+    MEMCPY(pDtlsSession->keyExchangeGroups, pDtlsSessionOptions->keyExchangeGroups, SIZEOF(pDtlsSession->keyExchangeGroups));
+    // OpenSSL refuses a group listed twice and mbedTLS accepts it, so refuse it here for every backend
+    for (i = 0; i < MAX_DTLS_KEY_EXCHANGE_GROUPS && pDtlsSession->keyExchangeGroups[i] != 0; i++) {
+        for (j = 0; j < i; j++) {
+            CHK_ERR(pDtlsSession->keyExchangeGroups[j] != pDtlsSession->keyExchangeGroups[i], STATUS_INVALID_ARG,
+                    "DTLS key exchange group %u is listed more than once", pDtlsSession->keyExchangeGroups[i]);
+        }
+    }
 
     pDtlsSession->validationMode = pDtlsSessionOptions->validationMode;
     if (pDtlsSession->validationMode == DTLS_SESSION_VALIDATION_MODE_STRICT_SERVER) {

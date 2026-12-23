@@ -40,6 +40,24 @@ CleanUp:
     return retStatus;
 }
 
+// Put a packet taken out with rollingBufferExtractData() back at the index it came from. If that slot has been
+// evicted in the meantime the packet is no longer buffered, so it is freed here. *ppRtpPacket is NULL on success.
+static STATUS putBackPacketToRollingBuffer(PRtpRollingBuffer pRtpRollingBuffer, UINT64 index, PRtpPacket* ppRtpPacket)
+{
+    STATUS retStatus = rollingBufferInsertData(pRtpRollingBuffer->pRollingBuffer, index, (UINT64) *ppRtpPacket);
+
+    if (retStatus == STATUS_ROLLING_BUFFER_NOT_IN_RANGE) {
+        DLOGS("Retransmit STATUS_ROLLING_BUFFER_NOT_IN_RANGE free %lu by self", (*ppRtpPacket)->header.sequenceNumber);
+        freeRtpPacket(ppRtpPacket);
+        retStatus = STATUS_SUCCESS;
+    } else if (STATUS_SUCCEEDED(retStatus)) {
+        DLOGS("Retransmit add back to rolling %lu", (*ppRtpPacket)->header.sequenceNumber);
+        *ppRtpPacket = NULL;
+    }
+
+    return retStatus;
+}
+
 STATUS resendPacketOnNack(PRtcpPacket pRtcpPacket, PKvsPeerConnection pKvsPeerConnection)
 {
     ENTERS();
@@ -49,8 +67,9 @@ STATUS resendPacketOnNack(PRtcpPacket pRtcpPacket, PKvsPeerConnection pKvsPeerCo
     UINT32 filledLen = 0, validIndexListLen = 0;
     PKvsRtpTransceiver pSenderTranceiver = NULL;
     UINT64 item, index;
+    UINT32 rtxTwccExtPayload = 0;
     STATUS tmpStatus = STATUS_SUCCESS;
-    PRtpPacket pRtpPacket = NULL, pRtxRtpPacket = NULL;
+    PRtpPacket pRtpPacket = NULL, pRtxRtpPacket = NULL, pSentPacket = NULL;
     PRetransmitter pRetransmitter = NULL;
     SIZE_T packedPayloadTypes;
     UINT8 payloadType, rtxPayloadType;
@@ -91,6 +110,17 @@ STATUS resendPacketOnNack(PRtcpPacket pRtcpPacket, PKvsPeerConnection pKvsPeerCo
         pRtpPacket = (PRtpPacket) item;
         CHK(retStatus == STATUS_SUCCESS, retStatus);
 
+        if (pRtpPacket != NULL && pRtpPacket->header.sequenceNumber != GET_UINT16_SEQ_NUM(pRetransmitter->validIndexList[index])) {
+            // A rolling buffer index is the packet's extended sequence number (see RtpRollingBuffer.h). A slot holding
+            // another packet means the buffer is out of step with the sender's sequence numbers, and resending it would
+            // put a packet the receiver did not ask for on the wire. Put it back and skip it. Once out of step the buffer
+            // stays that way, so this runs for every NACKed packet: log at debug level.
+            DLOGD("Retransmit skipped: rolling buffer index %" PRIu64 " holds seq %u", pRetransmitter->validIndexList[index],
+                  pRtpPacket->header.sequenceNumber);
+            CHK_STATUS(putBackPacketToRollingBuffer(pSenderTranceiver->sender.packetBuffer, pRetransmitter->validIndexList[index], &pRtpPacket));
+            continue;
+        }
+
         if (pRtpPacket != NULL) {
             if (payloadType == rtxPayloadType) {
                 // RTX was not negotiated for this codec: fall back to resending the original packet as-is on the
@@ -99,38 +129,33 @@ STATUS resendPacketOnNack(PRtcpPacket pRtcpPacket, PKvsPeerConnection pKvsPeerCo
                       payloadType);
                 retStatus = iceAgentSendPacket(pKvsPeerConnection->pIceAgent, pRtpPacket->pRawPacket, pRtpPacket->rawPacketLength);
             } else {
+                // Allocate a fresh transport wide sequence number for the retransmission instead of
+                // letting it inherit the original packet's. Only do so when the original carries the
+                // TWCC extension: a number taken here but never sent would be reported as lost.
+                rtxTwccExtPayload = 0;
+                if (pKvsPeerConnection->twccExtId != 0 && pRtpPacket->header.extension && pRtpPacket->header.extensionProfile == TWCC_EXT_PROFILE) {
+                    rtxTwccExtPayload =
+                        TWCC_PAYLOAD(pKvsPeerConnection->twccExtId, (UINT16) ATOMIC_INCREMENT(&pKvsPeerConnection->transportWideSequenceNumber));
+                }
                 CHK_STATUS(constructRetransmitRtpPacketFromBytes(pRtpPacket->pRawPacket, pRtpPacket->rawPacketLength,
                                                                  pSenderTranceiver->sender.rtxSequenceNumber, rtxPayloadType,
-                                                                 pSenderTranceiver->sender.rtxSsrc, &pRtxRtpPacket));
+                                                                 pSenderTranceiver->sender.rtxSsrc, rtxTwccExtPayload, &pRtxRtpPacket));
                 pSenderTranceiver->sender.rtxSequenceNumber++;
                 retStatus = writeRtpPacket(pKvsPeerConnection, pRtxRtpPacket);
             }
-            // resendPacket
+            // resendPacket. Stats and TWCC use the packet that went out: the RTX packet, or the original on the fallback path.
+            pSentPacket = (pRtxRtpPacket != NULL) ? pRtxRtpPacket : pRtpPacket;
             if (STATUS_SUCCEEDED(retStatus)) {
-                pRtpPacket->sentTime = GETTIME();
+                pSentPacket->sentTime = GETTIME();
                 retransmittedPacketsSent++;
-                retransmittedBytesSent += pRtpPacket->rawPacketLength - RTP_HEADER_LEN(pRtpPacket);
+                retransmittedBytesSent += pSentPacket->rawPacketLength - RTP_HEADER_LEN(pSentPacket);
                 DLOGV("Resent packet ssrc %lu seq %lu succeeded", pRtpPacket->header.ssrc, pRtpPacket->header.sequenceNumber);
-                twccManagerOnPacketSent(pKvsPeerConnection, pRtpPacket);
+                twccManagerOnPacketSent(pKvsPeerConnection, pSentPacket);
             } else {
                 DLOGV("Resent packet ssrc %lu seq %lu failed 0x%08x", pRtpPacket->header.ssrc, pRtpPacket->header.sequenceNumber, retStatus);
             }
-            // putBackPacketToRollingBuffer
-            retStatus =
-                rollingBufferInsertData(pSenderTranceiver->sender.packetBuffer->pRollingBuffer, pRetransmitter->sequenceNumberList[index], item);
-            CHK(retStatus == STATUS_SUCCESS || retStatus == STATUS_ROLLING_BUFFER_NOT_IN_RANGE, retStatus);
-
-            // free the packet if it is not in the valid range any more
-            if (retStatus == STATUS_ROLLING_BUFFER_NOT_IN_RANGE) {
-                DLOGS("Retransmit STATUS_ROLLING_BUFFER_NOT_IN_RANGE free %lu by self", pRtpPacket->header.sequenceNumber);
-                freeRtpPacket(&pRtpPacket);
-                retStatus = STATUS_SUCCESS;
-            } else {
-                DLOGS("Retransmit add back to rolling %lu", pRtpPacket->header.sequenceNumber);
-            }
-
+            CHK_STATUS(putBackPacketToRollingBuffer(pSenderTranceiver->sender.packetBuffer, pRetransmitter->validIndexList[index], &pRtpPacket));
             freeRtpPacket(&pRtxRtpPacket);
-            pRtpPacket = NULL;
         }
     }
 

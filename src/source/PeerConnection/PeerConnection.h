@@ -103,6 +103,9 @@ typedef struct {
     PDoubleList pTransceivers;
     PDoubleList pFakeTransceivers;
     PDoubleList pAnswerTransceivers;
+    // Guards the pAnswerTransceivers pointer. An offer swaps in a new list under it, and setRemoteDescription() walks the list under it.
+    // No other SDK lock is taken while it is held, so it cannot deadlock.
+    MUTEX answerTransceiversLock;
 
     volatile ATOMIC_BOOL sctpIsEnabled;
 
@@ -117,10 +120,15 @@ typedef struct {
     CHAR remoteCertificateFingerprint[CERTIFICATE_FINGERPRINT_LENGTH + 1];
 
     MUTEX peerConnectionObjLock;
+    MUTEX dataChannelsLock; // guards pDataChannels (app threads create channels while the SCTP thread uses the table)
 
     // If the local session description is an SDP offer.
     // (TRUE = viewer mode, FALSE = master mode)
     BOOL isOffer;
+
+    // Copied from KvsRtcConfiguration.keepTransceiverAddOrder: append new transceivers to pTransceivers (add order)
+    // instead of prepending them (legacy reverse add order).
+    BOOL keepTransceiverAddOrder;
 
     TIMER_QUEUE_HANDLE timerQueueHandle;
 
@@ -175,12 +183,14 @@ typedef struct {
     UINT32 currentDataChannelId;
     PKvsPeerConnection pKvsPeerConnection;
     PHashTable unkeyedDataChannels;
+    BOOL negotiatedPass; //!< TRUE while keying negotiated channels by their explicit id, FALSE while assigning in-band ids
 } AllocateSctpSortDataChannelsData, *PAllocateSctpSortDataChannelsData;
 
 typedef struct {
     CHAR hostname[MAX_ICE_CONFIG_URI_LEN + 1];
     DualKvsIpAddresses kvsIpAddresses;
     BOOL isIpInitialized;
+    BOOL hostnameInUse; //!< TRUE after a peer connection asked for the cached hostname, or a lookup to replace it failed
     UINT64 startTime;
     UINT64 stunDnsResolutionTime;
     UINT64 expirationDuration;
@@ -200,15 +210,26 @@ STATUS onFrameReadyFunc(UINT64, UINT16, UINT16, UINT32);
 STATUS onFrameDroppedFunc(UINT64, UINT16, UINT16, UINT32);
 VOID onSctpSessionOutboundPacket(UINT64, PBYTE, UINT32);
 VOID onSctpSessionDataChannelMessage(UINT64, UINT32, BOOL, PBYTE, UINT32);
-VOID onSctpSessionDataChannelOpen(UINT64, UINT32, PBYTE, UINT32);
+STATUS onSctpSessionDataChannelOpen(UINT64, UINT32, PBYTE, UINT32, PRtcDataChannelInit);
+VOID onSctpSessionDataChannelAck(UINT64, UINT32);
 
 STATUS sendPacketToRtpReceiver(PKvsPeerConnection, PBYTE, UINT32);
 STATUS changePeerConnectionState(PKvsPeerConnection, RTC_PEER_CONNECTION_STATE);
+STATUS failPeerConnectionOnConsentExpiry(PKvsPeerConnection);
 STATUS twccManagerOnPacketSent(PKvsPeerConnection, PRtpPacket);
 UINT32 parseExtId(PCHAR);
 
 // visible for testing only
 VOID onIceConnectionStateChange(UINT64, UINT64);
+STATUS rtcpReportsCallback(UINT32, UINT64, UINT64);
+
+// STUN server address pre-resolution (initKvsWebRtc) handed to new peer connections
+PWebRtcClientContext getWebRtcClientInstance();
+VOID releaseHoldOnInstance(PWebRtcClientContext);
+STATUS createWebRtcClientInstance();
+STATUS cleanupWebRtcClientInstance();
+STATUS onSetStunServerIp(UINT64, PCHAR, PDualKvsIpAddresses);
+PVOID resolveStunIceServerIp(PVOID);
 
 #ifdef __cplusplus
 }

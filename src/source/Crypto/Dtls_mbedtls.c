@@ -10,6 +10,55 @@ mbedtls_ssl_srtp_profile DTLS_SRTP_SUPPORTED_PROFILES[] = {
     MBEDTLS_TLS_SRTP_UNSET,
 };
 
+#if DTLS_MBEDTLS_CONF_GROUPS
+#define DTLS_MBEDTLS_GROUP(iana, ecp) (iana)
+#else
+#define DTLS_MBEDTLS_GROUP(iana, ecp) (ecp)
+#endif
+
+// The key exchange groups this mbedTLS build has, by IANA id
+static const struct {
+    UINT16 iana;
+    DtlsMbedtlsGroup group;
+} DTLS_MBEDTLS_KEY_EXCHANGE_GROUPS[] = {
+#if defined(MBEDTLS_ECP_DP_SECP256R1_ENABLED) || defined(PSA_WANT_ECC_SECP_R1_256)
+    {DTLS_KEY_EXCHANGE_GROUP_SECP256R1, DTLS_MBEDTLS_GROUP(DTLS_KEY_EXCHANGE_GROUP_SECP256R1, MBEDTLS_ECP_DP_SECP256R1)},
+#endif
+#if defined(MBEDTLS_ECP_DP_SECP384R1_ENABLED) || defined(PSA_WANT_ECC_SECP_R1_384)
+    {DTLS_KEY_EXCHANGE_GROUP_SECP384R1, DTLS_MBEDTLS_GROUP(DTLS_KEY_EXCHANGE_GROUP_SECP384R1, MBEDTLS_ECP_DP_SECP384R1)},
+#endif
+#if defined(MBEDTLS_ECP_DP_SECP521R1_ENABLED) || defined(PSA_WANT_ECC_SECP_R1_521)
+    {DTLS_KEY_EXCHANGE_GROUP_SECP521R1, DTLS_MBEDTLS_GROUP(DTLS_KEY_EXCHANGE_GROUP_SECP521R1, MBEDTLS_ECP_DP_SECP521R1)},
+#endif
+#if defined(MBEDTLS_ECP_DP_CURVE25519_ENABLED) || defined(PSA_WANT_ECC_MONTGOMERY_255)
+    {DTLS_KEY_EXCHANGE_GROUP_X25519, DTLS_MBEDTLS_GROUP(DTLS_KEY_EXCHANGE_GROUP_X25519, MBEDTLS_ECP_DP_CURVE25519)},
+#endif
+#if defined(MBEDTLS_ECP_DP_CURVE448_ENABLED) || defined(PSA_WANT_ECC_MONTGOMERY_448)
+    {DTLS_KEY_EXCHANGE_GROUP_X448, DTLS_MBEDTLS_GROUP(DTLS_KEY_EXCHANGE_GROUP_X448, MBEDTLS_ECP_DP_CURVE448)},
+#endif
+};
+
+// Converts the session's key exchange groups to mbedTLS's terminated list; a group this build lacks fails with STATUS_INVALID_ARG
+static STATUS dtlsSessionSetMbedtlsGroups(PDtlsSession pDtlsSession)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    UINT32 i, j;
+
+    MEMSET(pDtlsSession->mbedtlsGroups, 0x00, SIZEOF(pDtlsSession->mbedtlsGroups));
+    for (i = 0; i < MAX_DTLS_KEY_EXCHANGE_GROUPS && pDtlsSession->keyExchangeGroups[i] != 0; i++) {
+        for (j = 0;
+             j < ARRAY_SIZE(DTLS_MBEDTLS_KEY_EXCHANGE_GROUPS) && DTLS_MBEDTLS_KEY_EXCHANGE_GROUPS[j].iana != pDtlsSession->keyExchangeGroups[i];
+             j++) {
+        }
+        CHK_ERR(j < ARRAY_SIZE(DTLS_MBEDTLS_KEY_EXCHANGE_GROUPS), STATUS_INVALID_ARG, "DTLS key exchange group %u is not in this mbedTLS build",
+                pDtlsSession->keyExchangeGroups[i]);
+        pDtlsSession->mbedtlsGroups[i] = DTLS_MBEDTLS_KEY_EXCHANGE_GROUPS[j].group;
+    }
+
+CleanUp:
+    return retStatus;
+}
+
 // Backend-local helper: only the mbedTLS DTLS implementation parses the shared CA bundle directly.
 static STATUS dtlsReadAndParseCACertificate(PDtlsSession pDtlsSession)
 {
@@ -168,13 +217,17 @@ STATUS createDtlsSessionWithOptions(PDtlsSessionCallbacks pDtlsSessionCallbacks,
     CHK(pDtlsSession != NULL, STATUS_NOT_ENOUGH_MEMORY);
 
     // initialize mbedtls stuff with sane values
+#if MBEDTLS_VERSION_MAJOR < 4
     mbedtls_entropy_init(&pDtlsSession->entropy);
     mbedtls_ctr_drbg_init(&pDtlsSession->ctrDrbg);
+#endif
     mbedtls_ssl_config_init(&pDtlsSession->sslCtxConfig);
     mbedtls_ssl_init(&pDtlsSession->sslCtx);
     mbedtls_x509_crt_init(&pDtlsSession->trustedCaCert);
+#if MBEDTLS_VERSION_MAJOR < 4
     mbedtls_ctr_drbg_set_prediction_resistance(&pDtlsSession->ctrDrbg, MBEDTLS_CTR_DRBG_PR_ON);
     CHK(mbedtls_ctr_drbg_seed(&pDtlsSession->ctrDrbg, mbedtls_entropy_func, &pDtlsSession->entropy, NULL, 0) == 0, STATUS_CREATE_SSL_FAILED);
+#endif
 
     CHK_STATUS(createIOBuffer(DEFAULT_MTU_SIZE_BYTES, &pDtlsSession->pReadBuffer));
     pDtlsSession->timerQueueHandle = timerQueueHandle;
@@ -182,6 +235,7 @@ STATUS createDtlsSessionWithOptions(PDtlsSessionCallbacks pDtlsSessionCallbacks,
     pDtlsSession->sslLock = MUTEX_CREATE(TRUE);
     pDtlsSession->dtlsSessionCallbacks = *pDtlsSessionCallbacks;
     CHK_STATUS(dtlsSessionCopyOptions(pDtlsSession, pDtlsSessionOptions));
+    CHK_STATUS(dtlsSessionSetMbedtlsGroups(pDtlsSession));
     CHK_STATUS(dtlsSessionLoadTrustedCaCertificate(pDtlsSession));
     if (certificateBits == 0) {
         certificateBits = GENERATED_CERTIFICATE_BITS;
@@ -195,7 +249,7 @@ STATUS createDtlsSessionWithOptions(PDtlsSessionCallbacks pDtlsSessionCallbacks,
         for (i = 0; i < certCount; i++) {
             CHK_STATUS(copyCertificateAndKey((mbedtls_x509_crt*) pRtcCertificates[i].pCertificate,
                                              (mbedtls_pk_context*) pRtcCertificates[i].pPrivateKey, &pDtlsSession->certificates[i],
-                                             &pDtlsSession->ctrDrbg));
+                                             KVS_MBEDTLS_DRBG(pDtlsSession)));
             // in case of a failure in between, we'll only free up to current position
             pDtlsSession->certificateCount++;
         }
@@ -242,8 +296,10 @@ STATUS freeDtlsSession(PDtlsSession* ppDtlsSession)
         freeCertificateAndKey(&pCertInfo->cert, &pCertInfo->privateKey);
     }
     mbedtls_x509_crt_free(&pDtlsSession->trustedCaCert);
+#if MBEDTLS_VERSION_MAJOR < 4
     mbedtls_entropy_free(&pDtlsSession->entropy);
     mbedtls_ctr_drbg_free(&pDtlsSession->ctrDrbg);
+#endif
     mbedtls_ssl_config_free(&pDtlsSession->sslCtxConfig);
     mbedtls_ssl_free(&pDtlsSession->sslCtx);
 
@@ -252,6 +308,7 @@ STATUS freeDtlsSession(PDtlsSession* ppDtlsSession)
         MUTEX_FREE(pDtlsSession->sslLock);
     }
     SAFE_MEMFREE(pDtlsSession->pExpectedServerHostname);
+    SAFE_MEMFREE(pDtlsSession->pEarlyClientHello);
     SAFE_MEMFREE(*ppDtlsSession);
 
 CleanUp:
@@ -444,6 +501,7 @@ STATUS dtlsSessionStart(PDtlsSession pDtlsSession, BOOL isServer)
 {
     ENTERS();
     STATUS retStatus = STATUS_SUCCESS;
+    INT32 handshakeStatus;
     UINT32 i;
     BOOL locked = FALSE;
     PDtlsSessionCertificateInfo pCertInfo;
@@ -463,6 +521,9 @@ STATUS dtlsSessionStart(PDtlsSession pDtlsSession, BOOL isServer)
     CHK(mbedtls_ssl_config_defaults(&pDtlsSession->sslCtxConfig, isServer ? MBEDTLS_SSL_IS_SERVER : MBEDTLS_SSL_IS_CLIENT,
                                     MBEDTLS_SSL_TRANSPORT_DATAGRAM, MBEDTLS_SSL_PRESET_DEFAULT) == 0,
         STATUS_CREATE_SSL_FAILED);
+    if (pDtlsSession->pCipherSuites != NULL) {
+        mbedtls_ssl_conf_ciphersuites(&pDtlsSession->sslCtxConfig, pDtlsSession->pCipherSuites);
+    }
     // Relaxed mode is only intended for peer DTLS flows that verify identity later via SDP fingerprint.
     // Do not use it when production-style server certificate validation is required.
     mbedtls_ssl_conf_authmode(&pDtlsSession->sslCtxConfig, MBEDTLS_SSL_VERIFY_OPTIONAL);
@@ -478,6 +539,13 @@ STATUS dtlsSessionStart(PDtlsSession pDtlsSession, BOOL isServer)
     }
     mbedtls_ssl_conf_dtls_cookies(&pDtlsSession->sslCtxConfig, NULL, NULL, NULL);
     CHK(mbedtls_ssl_conf_dtls_srtp_protection_profiles(&pDtlsSession->sslCtxConfig, DTLS_SRTP_SUPPORTED_PROFILES) == 0, STATUS_CREATE_SSL_FAILED);
+    if (pDtlsSession->keyExchangeGroups[0] != 0) {
+#if DTLS_MBEDTLS_CONF_GROUPS
+        mbedtls_ssl_conf_groups(&pDtlsSession->sslCtxConfig, pDtlsSession->mbedtlsGroups);
+#else
+        mbedtls_ssl_conf_curves(&pDtlsSession->sslCtxConfig, pDtlsSession->mbedtlsGroups);
+#endif
+    }
 
 #if MBEDTLS_BEFORE_V3
     mbedtls_ssl_conf_export_keys_ext_cb(&pDtlsSession->sslCtxConfig, dtlsSessionKeyDerivationCallback, pDtlsSession);
@@ -502,9 +570,29 @@ STATUS dtlsSessionStart(PDtlsSession pDtlsSession, BOOL isServer)
 #endif
     mbedtls_ssl_set_timer_cb(&pDtlsSession->sslCtx, &pDtlsSession->transmissionTimer, dtlsSessionSetTimerCallback, dtlsSessionGetTimerCallback);
 
-    // Start non-blocking handshaking
+    // Start non-blocking handshaking. A client sends its ClientHello right away rather than on the first timer tick.
     pDtlsSession->dtlsSessionStartTime = GETTIME();
-    CHK_STATUS(timerQueueAddTimer(pDtlsSession->timerQueueHandle, DTLS_SESSION_TIMER_START_DELAY, DTLS_TRANSMISSION_INTERVAL,
+    // A server answers a ClientHello that came before the start; a client drops it
+    if (pDtlsSession->pEarlyClientHello != NULL) {
+        if (!isServer) {
+            DLOGW("Dropping a ClientHello that arrived before the start: this session is the DTLS client, and so may be the peer");
+        } else if (STATUS_FAILED(ioBufferWrite(pDtlsSession->pReadBuffer, pDtlsSession->pEarlyClientHello, pDtlsSession->earlyClientHelloLen))) {
+            DLOGW("Failed to pass the early ClientHello to mbedTLS");
+        }
+        SAFE_MEMFREE(pDtlsSession->pEarlyClientHello);
+        pDtlsSession->earlyClientHelloLen = 0;
+    }
+    handshakeStatus = mbedtls_ssl_handshake(&pDtlsSession->sslCtx);
+    if (handshakeStatus != MBEDTLS_ERR_SSL_WANT_READ && handshakeStatus != MBEDTLS_ERR_SSL_WANT_WRITE) {
+        LOG_MBEDTLS_ERROR("mbedtls_ssl_handshake", handshakeStatus);
+        // A server's first step works on the peer's early ClientHello, and an error there is handled as
+        // dtlsSessionProcessPacket() handles one: logged, without failing the start
+        if (!isServer) {
+            CHK_STATUS(dtlsSessionChangeState(pDtlsSession, RTC_DTLS_TRANSPORT_STATE_FAILED));
+            CHK(FALSE, STATUS_SSL_CTX_CREATION_FAILED);
+        }
+    }
+    CHK_STATUS(timerQueueAddTimer(pDtlsSession->timerQueueHandle, DTLS_TRANSMISSION_INTERVAL, DTLS_TRANSMISSION_INTERVAL,
                                   dtlsTransmissionTimerCallback, (UINT64) pDtlsSession, &pDtlsSession->timerId));
 
 CleanUp:
@@ -530,6 +618,36 @@ CleanUp:
     return retStatus;
 }
 
+STATUS dtlsSessionGetMaxRecordPayloadSize(PDtlsSession pDtlsSession, PUINT32 pSize)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    BOOL locked = FALSE;
+    INT32 recordExpansion;
+
+    CHK(pDtlsSession != NULL && pSize != NULL, STATUS_NULL_ARG);
+    MUTEX_LOCK(pDtlsSession->sslLock);
+    locked = TRUE;
+    CHK(pDtlsSession->state == RTC_DTLS_TRANSPORT_STATE_CONNECTED, STATUS_INVALID_OPERATION);
+
+    // Subtract the record overhead of the negotiated cipher suite from the MTU set in dtlsSessionStart().
+    // mbedtls_ssl_get_max_out_record_payload() is not used: until the peer's first application data arrives, it can still
+    // apply the smaller MTU that mbedTLS falls back to when it retransmits the handshake.
+    recordExpansion = mbedtls_ssl_get_record_expansion(&pDtlsSession->sslCtx);
+    CHK_ERR(recordExpansion > 0 && recordExpansion < DEFAULT_MTU_SIZE_BYTES, STATUS_INTERNAL_ERROR, "mbedtls_ssl_get_record_expansion returned %d",
+            recordExpansion);
+    *pSize = (UINT32) MIN(DEFAULT_MTU_SIZE_BYTES - recordExpansion, MBEDTLS_SSL_OUT_CONTENT_LEN);
+    DLOGD("DTLS cipher suite %s carries up to %u bytes of application data per record", mbedtls_ssl_get_ciphersuite(&pDtlsSession->sslCtx), *pSize);
+
+CleanUp:
+    if (locked) {
+        MUTEX_UNLOCK(pDtlsSession->sslLock);
+    }
+
+    LEAVES();
+    return retStatus;
+}
+
 STATUS dtlsSessionProcessPacket(PDtlsSession pDtlsSession, PBYTE pData, PINT32 pDataLen)
 {
     ENTERS();
@@ -540,11 +658,16 @@ STATUS dtlsSessionProcessPacket(PDtlsSession pDtlsSession, PBYTE pData, PINT32 p
     BOOL iterate = TRUE;
 
     CHK(pDtlsSession != NULL && pData != NULL && pDataLen != NULL, STATUS_NULL_ARG);
-    CHK(ATOMIC_LOAD_BOOL(&pDtlsSession->isStarted), STATUS_SSL_PACKET_BEFORE_DTLS_READY);
     CHK(!ATOMIC_LOAD_BOOL(&pDtlsSession->isShutdown), retStatus);
 
     MUTEX_LOCK(pDtlsSession->sslLock);
     locked = TRUE;
+
+    // Under the lock dtlsSessionStart() holds: a ClientHello is either kept for the start or processed
+    if (!ATOMIC_LOAD_BOOL(&pDtlsSession->isStarted)) {
+        CHK_STATUS(dtlsSessionKeepEarlyClientHello(pDtlsSession, pData, *pDataLen > 0 ? (UINT32) *pDataLen : 0));
+        CHK(FALSE, retStatus);
+    }
 
     pReadBuffer = pDtlsSession->pReadBuffer;
     CHK_STATUS(ioBufferWrite(pReadBuffer, pData, *pDataLen));
@@ -1147,11 +1270,9 @@ STATUS dtlsCertificateFingerprint(mbedtls_x509_crt* pCert, PCHAR pBuff)
     pMdInfo = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
     CHK(pMdInfo != NULL, STATUS_INTERNAL_ERROR);
 
-#if MBEDTLS_BEFORE_V3
-    sslRet = mbedtls_sha256_ret(pCert->raw.p, pCert->raw.len, fingerprint, 0);
-#else
-    sslRet = mbedtls_sha256(pCert->raw.p, pCert->raw.len, fingerprint, 0);
-#endif
+    /* Go through the generic message-digest layer rather than the SHA-256 module
+     * directly. */
+    sslRet = mbedtls_md(pMdInfo, pCert->raw.p, pCert->raw.len, fingerprint);
     CHK(sslRet == 0, STATUS_INTERNAL_ERROR);
 
     size = mbedtls_md_get_size(pMdInfo);

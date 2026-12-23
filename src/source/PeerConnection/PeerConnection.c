@@ -90,18 +90,95 @@ STATUS allocateSctpSortDataChannelsDataCallback(UINT64 customData, PHashEntry pH
     STATUS retStatus = STATUS_SUCCESS;
     PAllocateSctpSortDataChannelsData data = (PAllocateSctpSortDataChannelsData) customData;
     PKvsDataChannel pKvsDataChannel = (PKvsDataChannel) pHashEntry->value;
+    BOOL exists = FALSE;
 
     CHK(customData != 0, STATUS_NULL_ARG);
 
-    pKvsDataChannel->channelId = data->currentDataChannelId;
+    // Two passes over the creation-ordered table: negotiated channels first, keyed by the id the application
+    // chose, then in-band channels on the even/odd ids of our DTLS role, skipping any id a negotiated channel took.
+    if (data->negotiatedPass) {
+        CHK(pKvsDataChannel->rtcDataChannelInit.negotiated, STATUS_SUCCESS);
+        pKvsDataChannel->channelId = pKvsDataChannel->rtcDataChannelInit.id.value;
+        CHK_STATUS(hashTableContains(data->pKvsPeerConnection->pDataChannels, pKvsDataChannel->channelId, &exists));
+        CHK(!exists, STATUS_INVALID_ARG);
+    } else {
+        CHK(!pKvsDataChannel->rtcDataChannelInit.negotiated, STATUS_SUCCESS);
+        do {
+            CHK_STATUS(hashTableContains(data->pKvsPeerConnection->pDataChannels, data->currentDataChannelId, &exists));
+            if (exists) {
+                data->currentDataChannelId += 2;
+            }
+        } while (exists);
+        pKvsDataChannel->channelId = data->currentDataChannelId;
+        data->currentDataChannelId += 2;
+    }
+    pKvsDataChannel->dataChannel.id = pKvsDataChannel->channelId;
+    pKvsDataChannel->rtcDataChannelDiagnostics.dataChannelIdentifier = pKvsDataChannel->channelId;
     CHK_STATUS(hashTablePut(data->pKvsPeerConnection->pDataChannels, pKvsDataChannel->channelId, (UINT64) pKvsDataChannel));
-
-    data->currentDataChannelId += 2;
 
 CleanUp:
     CHK_LOG_ERR(retStatus);
 
     LEAVES();
+    return retStatus;
+}
+
+typedef struct {
+    PKvsDataChannel* pChannels;
+    UINT32 count;
+    UINT32 capacity;
+} AllocateSctpChannelList;
+
+static STATUS allocateSctpCollectDataChannelCallback(UINT64 customData, PHashEntry pHashEntry)
+{
+    AllocateSctpChannelList* pList = (AllocateSctpChannelList*) customData;
+
+    if (pList->count < pList->capacity) {
+        pList->pChannels[pList->count++] = (PKvsDataChannel) pHashEntry->value;
+    }
+    return STATUS_SUCCESS;
+}
+
+// Announce (DCEP, in-band channels only) and open one channel. Runs without dataChannelsLock: it writes to
+// the SCTP association and calls the application's onOpen, which may call back into the peer connection.
+static STATUS allocateSctpOpenDataChannel(PKvsPeerConnection pKvsPeerConnection, PKvsDataChannel pKvsDataChannel)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    BOOL fire = FALSE;
+    RtcOnOpen onOpen = NULL;
+    UINT64 onOpenCustomData = 0;
+
+    // Negotiated channels are opened by the application on both sides; only in-band channels announce themselves
+    if (!pKvsDataChannel->rtcDataChannelInit.negotiated) {
+        ATOMIC_STORE_BOOL(&pKvsDataChannel->awaitingDcepAck, TRUE);
+        CHK_STATUS(sctpSessionWriteDcep(pKvsPeerConnection->pSctpSession, pKvsDataChannel->channelId, pKvsDataChannel->dataChannel.name,
+                                        STRLEN(pKvsDataChannel->dataChannel.name), &pKvsDataChannel->rtcDataChannelInit));
+    }
+
+    MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
+    pKvsDataChannel->rtcDataChannelDiagnostics.state = RTC_DATA_CHANNEL_STATE_OPEN;
+    fire = pKvsDataChannel->onOpen != NULL && !pKvsDataChannel->openFired;
+    if (fire) {
+        pKvsDataChannel->openFired = TRUE;
+        onOpen = pKvsDataChannel->onOpen;
+        onOpenCustomData = pKvsDataChannel->onOpenCustomData;
+    }
+    MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+
+    if (fire) {
+        onOpen(onOpenCustomData, &pKvsDataChannel->dataChannel);
+    }
+
+CleanUp:
+    if (STATUS_FAILED(retStatus)) {
+        // The peer never heard of the channel: it is closed rather than left connecting, and onOpen never fires
+        DLOGE("Failed to open data channel \"%s\" on stream %" PRIu32 " with 0x%08" PRIx32 "; it is closed", pKvsDataChannel->dataChannel.name,
+              pKvsDataChannel->channelId, retStatus);
+        ATOMIC_STORE_BOOL(&pKvsDataChannel->awaitingDcepAck, FALSE);
+        MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
+        pKvsDataChannel->rtcDataChannelDiagnostics.state = RTC_DATA_CHANNEL_STATE_CLOSED;
+        MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+    }
     return retStatus;
 }
 
@@ -111,53 +188,79 @@ STATUS allocateSctp(PKvsPeerConnection pKvsPeerConnection)
     STATUS retStatus = STATUS_SUCCESS;
     SctpSessionCallbacks sctpSessionCallbacks;
     AllocateSctpSortDataChannelsData data;
-    UINT32 currentDataChannelId = 0;
-    UINT64 hashValue = 0;
-    PKvsDataChannel pKvsDataChannel = NULL;
+
+    BOOL locked = FALSE;
+    PHashTable pKeyed = NULL;
+    AllocateSctpChannelList list;
+    UINT32 i, maxRecordPayloadSize, maxSctpPacketSize;
+
+    MEMSET(&list, 0x00, SIZEOF(list));
 
     CHK(pKvsPeerConnection != NULL, STATUS_NULL_ARG);
-    currentDataChannelId = ATOMIC_LOAD_BOOL(&pKvsPeerConnection->dtlsIsServer) ? 1 : 0;
+    data.unkeyedDataChannels = NULL;
 
-    // Re-sort DataChannel hashmap using proper streamIds if we are offerer or answerer
-    data.currentDataChannelId = currentDataChannelId;
+    // The receiver passes each DTLS record to SCTP as one packet, so each SCTP packet must fit in one record
+    CHK_STATUS(dtlsSessionGetMaxRecordPayloadSize(pKvsPeerConnection->pDtlsSession, &maxRecordPayloadSize));
+    maxSctpPacketSize = MIN(DEFAULT_MTU_SIZE_BYTES, maxRecordPayloadSize);
+    DLOGD("Sending SCTP packets of up to %u bytes", maxSctpPacketSize);
+
+    MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
+    locked = TRUE;
+
+    // Re-key the DataChannel hashmap by stream id: negotiated channels keep the id the application chose,
+    // in-band channels get the even (DTLS client) or odd (DTLS server) ids, RFC 8832 section 6.
+    data.currentDataChannelId = ATOMIC_LOAD_BOOL(&pKvsPeerConnection->dtlsIsServer) ? 1 : 0;
     data.pKvsPeerConnection = pKvsPeerConnection;
     data.unkeyedDataChannels = pKvsPeerConnection->pDataChannels;
-    CHK_STATUS(hashTableCreateWithParams(CODEC_HASH_TABLE_BUCKET_COUNT, CODEC_HASH_TABLE_BUCKET_LENGTH, &pKvsPeerConnection->pDataChannels));
+    CHK_STATUS(hashTableCreateWithParams(CODEC_HASH_TABLE_BUCKET_COUNT, CODEC_HASH_TABLE_BUCKET_LENGTH, &pKeyed));
+    pKvsPeerConnection->pDataChannels = pKeyed;
+    data.negotiatedPass = TRUE;
+    CHK_STATUS(hashTableIterateEntries(data.unkeyedDataChannels, (UINT64) &data, allocateSctpSortDataChannelsDataCallback));
+    data.negotiatedPass = FALSE;
     CHK_STATUS(hashTableIterateEntries(data.unkeyedDataChannels, (UINT64) &data, allocateSctpSortDataChannelsDataCallback));
 
-    // Free unkeyed DataChannels
+    // Free unkeyed DataChannels (the channels themselves now live in the keyed table)
     CHK_LOG_ERR(hashTableClear(data.unkeyedDataChannels));
     CHK_LOG_ERR(hashTableFree(data.unkeyedDataChannels));
+    data.unkeyedDataChannels = NULL;
 
     // Create the SCTP Session
     sctpSessionCallbacks.outboundPacketFunc = onSctpSessionOutboundPacket;
     sctpSessionCallbacks.dataChannelMessageFunc = onSctpSessionDataChannelMessage;
     sctpSessionCallbacks.dataChannelOpenFunc = onSctpSessionDataChannelOpen;
+    sctpSessionCallbacks.dataChannelAckFunc = onSctpSessionDataChannelAck;
     sctpSessionCallbacks.customData = (UINT64) pKvsPeerConnection;
-    CHK_STATUS(createSctpSession(&sctpSessionCallbacks, pKvsPeerConnection->timerQueueHandle, &(pKvsPeerConnection->pSctpSession)));
+    CHK_STATUS(
+        createSctpSession(&sctpSessionCallbacks, pKvsPeerConnection->timerQueueHandle, maxSctpPacketSize, &(pKvsPeerConnection->pSctpSession)));
 
-    for (; currentDataChannelId < data.currentDataChannelId; currentDataChannelId += 2) {
-        pKvsDataChannel = NULL;
-        retStatus = hashTableGet(pKvsPeerConnection->pDataChannels, currentDataChannelId, &hashValue);
-        pKvsDataChannel = (PKvsDataChannel) hashValue;
-        if (retStatus == STATUS_SUCCESS || retStatus == STATUS_HASH_KEY_NOT_PRESENT) {
-            retStatus = STATUS_SUCCESS;
-        } else {
-            CHK(FALSE, retStatus);
-        }
-        CHK(pKvsDataChannel != NULL, STATUS_INTERNAL_ERROR);
-        CHK_STATUS(sctpSessionWriteDcep(pKvsPeerConnection->pSctpSession, currentDataChannelId, pKvsDataChannel->dataChannel.name,
-                                        STRLEN(pKvsDataChannel->dataChannel.name), &pKvsDataChannel->rtcDataChannelInit));
-        pKvsDataChannel->rtcDataChannelDiagnostics.state = RTC_DATA_CHANNEL_STATE_OPEN;
-        if (STATUS_FAILED(hashTableUpsert(pKvsPeerConnection->pDataChannels, currentDataChannelId, (UINT64) pKvsDataChannel))) {
-            DLOGW("Failed to update entry in hash table with recent changes to data channel");
-        }
-        if (pKvsDataChannel->onOpen != NULL) {
-            pKvsDataChannel->onOpen(pKvsDataChannel->onOpenCustomData, &pKvsDataChannel->dataChannel);
-        }
+    // Snapshot the channels to open; they are announced and opened once the lock is released (channels are
+    // only freed with the peer connection, so the pointers stay valid)
+    CHK_STATUS(hashTableGetCount(pKvsPeerConnection->pDataChannels, &list.capacity));
+    if (list.capacity > 0) {
+        CHK((list.pChannels = (PKvsDataChannel*) MEMCALLOC(list.capacity, SIZEOF(PKvsDataChannel))) != NULL, STATUS_NOT_ENOUGH_MEMORY);
+        CHK_STATUS(hashTableIterateEntries(pKvsPeerConnection->pDataChannels, (UINT64) &list, allocateSctpCollectDataChannelCallback));
+    }
+    MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+    locked = FALSE;
+
+    // A channel that fails to open is closed and the others still open; the association itself is up
+    for (i = 0; i < list.count; i++) {
+        allocateSctpOpenDataChannel(pKvsPeerConnection, list.pChannels[i]);
     }
 
 CleanUp:
+    SAFE_MEMFREE(list.pChannels);
+    // Re-keying failed half way: every channel is still in the unkeyed table, which goes back so
+    // freePeerConnection frees each channel once
+    if (data.unkeyedDataChannels != NULL && pKvsPeerConnection != NULL) {
+        if (pKeyed != NULL) {
+            hashTableFree(pKeyed);
+        }
+        pKvsPeerConnection->pDataChannels = data.unkeyedDataChannels;
+    }
+    if (locked) {
+        MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+    }
     CHK_LOG_ERR(retStatus);
 
     LEAVES();
@@ -178,7 +281,7 @@ VOID onInboundPacket(UINT64 customData, PBYTE buff, UINT32 buffLen)
     /*
      demux each packet off of its first byte
      https://tools.ietf.org/html/rfc5764#section-5.1.2
-                 +----------------+
+                  +----------------+
                   | 127 < B < 192 -+--> forward to RTP
                   |                |
       packet -->  |  19 < B < 64  -+--> forward to DTLS
@@ -373,6 +476,51 @@ CleanUp:
     return retStatus;
 }
 
+STATUS failPeerConnectionOnConsentExpiry(PKvsPeerConnection pKvsPeerConnection)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    BOOL locked = FALSE, reportDisconnected = FALSE;
+    RtcOnConnectionStateChange onConnectionStateChange = NULL;
+    UINT64 customData = 0;
+    CHK(pKvsPeerConnection != NULL, STATUS_NULL_ARG);
+
+    MUTEX_LOCK(pKvsPeerConnection->peerConnectionObjLock);
+    locked = TRUE;
+
+    // failed and closed states are terminal
+    CHK(pKvsPeerConnection->connectionState != RTC_PEER_CONNECTION_STATE_FAILED &&
+            pKvsPeerConnection->connectionState != RTC_PEER_CONNECTION_STATE_CLOSED,
+        retStatus);
+
+    // Lost consent is reported like any other loss of connectivity: DISCONNECTED, then FAILED. FAILED is set before
+    // either callback runs, so an inbound DTLS record cannot report CONNECTED in between.
+    reportDisconnected = pKvsPeerConnection->connectionState == RTC_PEER_CONNECTION_STATE_CONNECTED;
+    pKvsPeerConnection->connectionState = RTC_PEER_CONNECTION_STATE_FAILED;
+    onConnectionStateChange = pKvsPeerConnection->onConnectionStateChange;
+    customData = pKvsPeerConnection->onConnectionStateChangeCustomData;
+    MUTEX_UNLOCK(pKvsPeerConnection->peerConnectionObjLock);
+    locked = FALSE;
+
+    DLOGW("ICE consent freshness expired (RFC 7675): the remote peer stopped answering consent checks. Reporting %s.",
+          reportDisconnected ? "DISCONNECTED, then FAILED" : "FAILED");
+    if (onConnectionStateChange != NULL) {
+        if (reportDisconnected) {
+            onConnectionStateChange(customData, RTC_PEER_CONNECTION_STATE_DISCONNECTED);
+        }
+        onConnectionStateChange(customData, RTC_PEER_CONNECTION_STATE_FAILED);
+    }
+
+CleanUp:
+    if (locked) {
+        MUTEX_UNLOCK(pKvsPeerConnection->peerConnectionObjLock);
+    }
+    CHK_LOG_ERR(retStatus);
+
+    LEAVES();
+    return retStatus;
+}
+
 STATUS onFrameReadyFunc(UINT64 customData, UINT16 startIndex, UINT16 endIndex, UINT32 frameSize)
 {
     ENTERS();
@@ -441,8 +589,11 @@ STATUS onFrameDroppedFunc(UINT64 customData, UINT16 startIndex, UINT16 endIndex,
     UINT64 hashValue = 0;
     PRtpPacket pPacket = NULL;
     PKvsRtpTransceiver pTransceiver = (PKvsRtpTransceiver) customData;
-    DLOGW("Frame with timestamp %ld is dropped!", timestamp);
+    DLOGW("Frame with timestamp %" PRIu32 " is dropped!", timestamp);
     CHK(pTransceiver != NULL, STATUS_NULL_ARG);
+    if (pTransceiver->onFrameDropped != NULL) {
+        pTransceiver->onFrameDropped(pTransceiver->onFrameDroppedCustomData, timestamp);
+    }
     retStatus = hashTableGet(pTransceiver->pJitterBuffer->pPkgBufferHashTable, startIndex, &hashValue);
     pPacket = (PRtpPacket) hashValue;
     if (retStatus == STATUS_SUCCESS || retStatus == STATUS_HASH_KEY_NOT_PRESENT) {
@@ -486,7 +637,8 @@ VOID onIceConnectionStateChange(UINT64 customData, UINT64 connectionState)
     STATUS retStatus = STATUS_SUCCESS;
     PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) customData;
     RTC_PEER_CONNECTION_STATE newConnectionState = RTC_PEER_CONNECTION_STATE_NEW;
-    BOOL startDtlsSession = FALSE, dtlsConnected;
+    BOOL startDtlsSession = FALSE, dtlsConnected, consentExpired = FALSE;
+    STATUS iceAgentStatus = STATUS_SUCCESS;
 
     CHK(pKvsPeerConnection != NULL, STATUS_NULL_ARG);
 
@@ -517,6 +669,8 @@ VOID onIceConnectionStateChange(UINT64 customData, UINT64 connectionState)
 
         case ICE_AGENT_STATE_FAILED:
             newConnectionState = RTC_PEER_CONNECTION_STATE_FAILED;
+            CHK_STATUS(iceAgentGetStatus(pKvsPeerConnection->pIceAgent, &iceAgentStatus));
+            consentExpired = iceAgentStatus == STATUS_ICE_CONSENT_EXPIRED;
             break;
 
         default:
@@ -543,7 +697,11 @@ VOID onIceConnectionStateChange(UINT64 customData, UINT64 connectionState)
         }
     }
 
-    CHK_STATUS(changePeerConnectionState(pKvsPeerConnection, newConnectionState));
+    if (consentExpired) {
+        CHK_STATUS(failPeerConnectionOnConsentExpiry(pKvsPeerConnection));
+    } else {
+        CHK_STATUS(changePeerConnectionState(pKvsPeerConnection, newConnectionState));
+    }
 
 CleanUp:
     CHK_LOG_ERR(retStatus);
@@ -615,23 +773,36 @@ VOID onSctpSessionDataChannelMessage(UINT64 customData, UINT32 channelId, BOOL i
     PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) customData;
     PKvsDataChannel pKvsDataChannel = NULL;
     UINT64 hashValue = 0;
+    RtcOnMessage onMessage = NULL;
+    UINT64 onMessageCustomData = 0;
 
     CHK(pKvsPeerConnection != NULL, STATUS_INTERNAL_ERROR);
 
+    MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
     retStatus = hashTableGet(pKvsPeerConnection->pDataChannels, channelId, &hashValue);
     pKvsDataChannel = (PKvsDataChannel) hashValue;
     if (retStatus == STATUS_SUCCESS || retStatus == STATUS_HASH_KEY_NOT_PRESENT) {
         retStatus = STATUS_SUCCESS;
-    } else {
-        CHK(FALSE, retStatus);
     }
-    CHK(pKvsDataChannel != NULL && pKvsDataChannel->onMessage != NULL, STATUS_INTERNAL_ERROR);
-    pKvsDataChannel->rtcDataChannelDiagnostics.messagesReceived++;
-    pKvsDataChannel->rtcDataChannelDiagnostics.bytesReceived += pMessageLen;
-    if (STATUS_FAILED(hashTableUpsert(pKvsPeerConnection->pDataChannels, channelId, (UINT64) pKvsDataChannel))) {
-        DLOGW("Failed to update entry in hash table with recent changes to data channel");
+    if (STATUS_SUCCEEDED(retStatus) && pKvsDataChannel != NULL) {
+        // Any message on the stream lifts the ordered-until-ACK rule, as the ACK does
+        ATOMIC_STORE_BOOL(&pKvsDataChannel->awaitingDcepAck, FALSE);
+        pKvsDataChannel->rtcDataChannelDiagnostics.messagesReceived++;
+        pKvsDataChannel->rtcDataChannelDiagnostics.bytesReceived += pMessageLen;
+        onMessage = pKvsDataChannel->onMessage;
+        onMessageCustomData = pKvsDataChannel->onMessageCustomData;
     }
-    pKvsDataChannel->onMessage(pKvsDataChannel->onMessageCustomData, &pKvsDataChannel->dataChannel, isBinary, pMessage, pMessageLen);
+    MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+    CHK_STATUS(retStatus);
+    CHK(pKvsDataChannel != NULL, STATUS_INTERNAL_ERROR);
+    if (onMessage == NULL) {
+        // Created without callbacks: a peer can send before dataChannelOnMessage is called
+        DLOGW("Data channel %" PRIu32 " has no onMessage callback; message dropped. Use createDataChannelWithCallbacks to "
+              "receive from the first message",
+              channelId);
+        CHK(FALSE, STATUS_SUCCESS);
+    }
+    onMessage(onMessageCustomData, &pKvsDataChannel->dataChannel, isBinary, pMessage, pMessageLen);
 
 CleanUp:
     CHK_LOG_ERR(retStatus);
@@ -639,14 +810,40 @@ CleanUp:
     LEAVES();
 }
 
-VOID onSctpSessionDataChannelOpen(UINT64 customData, UINT32 channelId, PBYTE pName, UINT32 nameLen)
+VOID onSctpSessionDataChannelAck(UINT64 customData, UINT32 channelId)
+{
+    PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) customData;
+    UINT64 hashValue = 0;
+
+    if (pKvsPeerConnection == NULL) {
+        return;
+    }
+    MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
+    if (hashTableGet(pKvsPeerConnection->pDataChannels, channelId, &hashValue) == STATUS_SUCCESS && hashValue != 0) {
+        ATOMIC_STORE_BOOL(&((PKvsDataChannel) hashValue)->awaitingDcepAck, FALSE);
+    }
+    MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+}
+
+STATUS onSctpSessionDataChannelOpen(UINT64 customData, UINT32 channelId, PBYTE pName, UINT32 nameLen, PRtcDataChannelInit pRtcDataChannelInit)
 {
     ENTERS();
     STATUS retStatus = STATUS_SUCCESS;
     PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) customData;
     PKvsDataChannel pKvsDataChannel = NULL;
+    BOOL exists = FALSE;
 
-    CHK(pKvsPeerConnection != NULL && pKvsPeerConnection->onDataChannel != NULL, STATUS_NULL_ARG);
+    CHK(pKvsPeerConnection != NULL && pRtcDataChannelInit != NULL, STATUS_NULL_ARG);
+    // A stream already in use, by a local negotiated channel or an earlier OPEN, is not acknowledged, whether or not the
+    // application takes remote channels. Closing the peer's channel needs a stream reset, which is not supported.
+    MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
+    retStatus = hashTableContains(pKvsPeerConnection->pDataChannels, channelId, &exists);
+    MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+    CHK_STATUS(retStatus);
+    CHK_ERR(!exists, STATUS_HASH_KEY_ALREADY_PRESENT, "Peer opened data channel on stream %" PRIu32 ", which is already in use; not acknowledged",
+            channelId);
+    // No onDataChannel: the application takes no remote channels, and the peer is acknowledged as before
+    CHK(pKvsPeerConnection->onDataChannel != NULL, STATUS_SUCCESS);
     CHK(nameLen <= MAX_DATA_CHANNEL_NAME_LEN, STATUS_INVALID_ARG);
 
     pKvsDataChannel = (PKvsDataChannel) MEMCALLOC(1, SIZEOF(KvsDataChannel));
@@ -656,11 +853,20 @@ VOID onSctpSessionDataChannelOpen(UINT64 customData, UINT32 channelId, PBYTE pNa
     pKvsDataChannel->dataChannel.id = channelId;
     pKvsDataChannel->pRtcPeerConnection = (PRtcPeerConnection) pKvsPeerConnection;
     pKvsDataChannel->channelId = channelId;
+    // The remote channel sends with the ordering and reliability its DATA_CHANNEL_OPEN announced
+    pKvsDataChannel->rtcDataChannelInit = *pRtcDataChannelInit;
 
     pKvsDataChannel->rtcDataChannelDiagnostics.dataChannelIdentifier = channelId;
     pKvsDataChannel->rtcDataChannelDiagnostics.state = RTC_DATA_CHANNEL_STATE_OPEN;
     STRNCPY(pKvsDataChannel->rtcDataChannelDiagnostics.label, (PCHAR) pName, nameLen);
-    CHK_STATUS(hashTablePut(pKvsPeerConnection->pDataChannels, channelId, (UINT64) pKvsDataChannel));
+    MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
+    retStatus = hashTablePut(pKvsPeerConnection->pDataChannels, channelId, (UINT64) pKvsDataChannel);
+    MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+    if (retStatus == STATUS_HASH_KEY_ALREADY_PRESENT) {
+        // A negotiated channel created on this id since the check above
+        DLOGE("Peer opened data channel on stream %" PRIu32 ", which is already in use; not acknowledged", channelId);
+    }
+    CHK_STATUS(retStatus);
     pKvsPeerConnection->onDataChannel(pKvsPeerConnection->onDataChannelCustomData, &(pKvsDataChannel->dataChannel));
 
 CleanUp:
@@ -670,6 +876,7 @@ CleanUp:
     CHK_LOG_ERR(retStatus);
 
     LEAVES();
+    return retStatus;
 }
 
 VOID onDtlsOutboundPacket(UINT64 customData, PBYTE pBuffer, UINT32 bufferLen)
@@ -736,7 +943,7 @@ STATUS rtcpReportsCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData
     ENTERS();
     UNUSED_PARAM(timerId);
     STATUS retStatus = STATUS_SUCCESS;
-    BOOL ready = FALSE;
+    BOOL ready = FALSE, locked = FALSE;
     UINT64 ntpTime, rtpTime, delay;
     UINT32 packetCount, octetCount, packetLen, allocSize, ssrc;
     PBYTE rawPacket = NULL;
@@ -784,8 +991,16 @@ STATUS rtcpReportsCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData
         putUnalignedInt32BigEndian(rawPacket + 16, rtpTime);
         putUnalignedInt32BigEndian(rawPacket + 20, packetCount);
         putUnalignedInt32BigEndian(rawPacket + 24, octetCount);
+
+        // A libsrtp session is not thread safe, and every stream it clones from the outbound template shares that
+        // template's RTCP auth and cipher contexts. writeFrame(), the retransmitter and transceiverSendPictureLoss()
+        // encrypt under pSrtpSessionLock on other threads, so the sender report has to be encrypted under it too.
+        MUTEX_LOCK(pKvsPeerConnection->pSrtpSessionLock);
+        locked = TRUE;
         CHK_STATUS(encryptRtcpPacket(pKvsPeerConnection->pSrtpSession, rawPacket, (PINT32) &packetLen));
         CHK_STATUS(iceAgentSendPacket(pKvsPeerConnection->pIceAgent, rawPacket, packetLen));
+        MUTEX_UNLOCK(pKvsPeerConnection->pSrtpSessionLock);
+        locked = FALSE;
     }
 
     delay = 100 + (RAND() % 200);
@@ -796,6 +1011,9 @@ STATUS rtcpReportsCallback(UINT32 timerId, UINT64 currentTime, UINT64 customData
                                   &pKvsRtpTransceiver->rtcpReportsTimerId));
 
 CleanUp:
+    if (locked) {
+        MUTEX_UNLOCK(pKvsPeerConnection->pSrtpSessionLock);
+    }
     CHK_LOG_ERR(retStatus);
     SAFE_MEMFREE(rawPacket);
 
@@ -822,14 +1040,22 @@ STATUS getStunAddr(PStunIpAddrContext pStunIpAddrCtx)
     pStunIpAddrCtx->kvsIpAddresses.ipv4Address.port = 0;
     pStunIpAddrCtx->kvsIpAddresses.ipv6Address.port = 0;
 
+    BOOL useDualStackMode = isEnvVarEnabled(USE_DUAL_STACK_ENDPOINTS_ENV_VAR);
+
     // Don't attempt to resolve IPv6 address if not in dual-stack mode.
-    if (!isEnvVarEnabled(USE_DUAL_STACK_ENDPOINTS_ENV_VAR)) {
+    if (!useDualStackMode) {
         ipv6Resolved = TRUE;
     }
+    struct addrinfo hints;
+    MEMSET(&hints, 0, SIZEOF(hints));
+    hints.ai_family = useDualStackMode ? AF_UNSPEC : AF_INET;
+    // Limit results to one entry per address; does not change the transport used for DNS.
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = useDualStackMode ? AI_ADDRCONFIG : 0;
 
     DLOGD("Resolving STUN server address for hostname: %s", pStunIpAddrCtx->hostname);
 
-    errCode = getaddrinfo(pStunIpAddrCtx->hostname, NULL, NULL, &res);
+    errCode = getaddrinfo(pStunIpAddrCtx->hostname, NULL, &hints, &res);
     if (errCode != 0) {
         DLOGI("Failed to resolve hostname with errcode: %d", errCode);
         retStatus = STATUS_RESOLVE_HOSTNAME_FAILED;
@@ -868,6 +1094,7 @@ STATUS onSetStunServerIp(UINT64 customData, PCHAR url, PDualKvsIpAddresses pIpAd
     UNUSED_PARAM(customData);
     STATUS retStatus = STATUS_SUCCESS;
     BOOL locked = FALSE;
+    StunIpAddrContext newStunIpAddrCtx;
     PWebRtcClientContext pWebRtcClientContext = getWebRtcClientInstance();
     CHK_WARN(ATOMIC_LOAD_BOOL(&pWebRtcClientContext->isContextInitialized), STATUS_NULL_ARG, "WebRTC Client object Object not initialized");
 
@@ -875,6 +1102,26 @@ STATUS onSetStunServerIp(UINT64 customData, PCHAR url, PDualKvsIpAddresses pIpAd
 
     MUTEX_LOCK(pWebRtcClientContext->stunCtxlock);
     locked = TRUE;
+
+    // resolveStunIceServerIp() builds the cached hostname from AWS_DEFAULT_REGION, and the region of the channel can be
+    // different. While no peer connection uses the cached hostname, cache the one that is asked for instead.
+    if (STRCMP(url, pWebRtcClientContext->pStunIpAddrCtx->hostname) != 0 && !pWebRtcClientContext->pStunIpAddrCtx->hostnameInUse) {
+        newStunIpAddrCtx = *pWebRtcClientContext->pStunIpAddrCtx;
+        SNPRINTF(newStunIpAddrCtx.hostname, SIZEOF(newStunIpAddrCtx.hostname), "%s", url);
+        if (getStunAddr(&newStunIpAddrCtx) == STATUS_SUCCESS &&
+            (newStunIpAddrCtx.kvsIpAddresses.ipv4Address.family != KVS_IP_FAMILY_TYPE_NOT_SET ||
+             newStunIpAddrCtx.kvsIpAddresses.ipv6Address.family != KVS_IP_FAMILY_TYPE_NOT_SET)) {
+            newStunIpAddrCtx.isIpInitialized = TRUE;
+            newStunIpAddrCtx.startTime = GETTIME();
+            // The status stops resolveStunIceServerIp() from replacing the hostname
+            newStunIpAddrCtx.status = STATUS_PEERCONNECTION_EARLY_DNS_RESOLUTION_FAILED;
+            *pWebRtcClientContext->pStunIpAddrCtx = newStunIpAddrCtx;
+            DLOGI("Cached the STUN server address for %s", url);
+        } else {
+            // Keep the cached hostname, so later peer connections do not repeat a failing lookup under the lock
+            pWebRtcClientContext->pStunIpAddrCtx->hostnameInUse = TRUE;
+        }
+    }
 
     // This covers a situation where say we receive a URL that is not the default STUN or the hostname is not populated
     // pWebRtcClientContext->pStunIpAddrCtx->status needs to be set to ensure we do not go ahead with resolution on thread
@@ -884,6 +1131,7 @@ STATUS onSetStunServerIp(UINT64 customData, PCHAR url, PDualKvsIpAddresses pIpAd
         // This is to ensure we do not go ahead with STUN resolution if this call is already made
         pWebRtcClientContext->pStunIpAddrCtx->status = STATUS_PEERCONNECTION_EARLY_DNS_RESOLUTION_FAILED;
     } else {
+        pWebRtcClientContext->pStunIpAddrCtx->hostnameInUse = TRUE;
         if (pWebRtcClientContext->pStunIpAddrCtx->isIpInitialized) {
             DLOGI("Initialized successfully");
             if (currentTime > (pWebRtcClientContext->pStunIpAddrCtx->startTime + pWebRtcClientContext->pStunIpAddrCtx->expirationDuration)) {
@@ -891,10 +1139,12 @@ STATUS onSetStunServerIp(UINT64 customData, PCHAR url, PDualKvsIpAddresses pIpAd
                 // Reset start time
                 pWebRtcClientContext->pStunIpAddrCtx->startTime = 0;
                 CHK_ERR(getStunAddr(pWebRtcClientContext->pStunIpAddrCtx) == STATUS_SUCCESS, retStatus, "Failed to resolve after cache expiry");
+                // Restart the cache validity window so subsequent peer connections reuse the refreshed address
+                pWebRtcClientContext->pStunIpAddrCtx->startTime = GETTIME();
             }
-            MEMCPY(pIpAddresses->ipv4Address.address, &pWebRtcClientContext->pStunIpAddrCtx->kvsIpAddresses.ipv4Address,
+            MEMCPY(&pIpAddresses->ipv4Address, &pWebRtcClientContext->pStunIpAddrCtx->kvsIpAddresses.ipv4Address,
                    SIZEOF(pWebRtcClientContext->pStunIpAddrCtx->kvsIpAddresses.ipv4Address));
-            MEMCPY(pIpAddresses->ipv6Address.address, &pWebRtcClientContext->pStunIpAddrCtx->kvsIpAddresses.ipv6Address,
+            MEMCPY(&pIpAddresses->ipv6Address, &pWebRtcClientContext->pStunIpAddrCtx->kvsIpAddresses.ipv6Address,
                    SIZEOF(pWebRtcClientContext->pStunIpAddrCtx->kvsIpAddresses.ipv6Address));
         } else {
             DLOGE("Initialization failed");
@@ -977,11 +1227,11 @@ PVOID resolveStunIceServerIp(PVOID args)
                     DLOGE("Failed to resolve %s", pWebRtcClientContext->pStunIpAddrCtx->hostname);
                 }
                 pWebRtcClientContext->pStunIpAddrCtx->startTime = GETTIME();
+                PROFILE_WITH_START_TIME_OBJ(stunDnsResolutionStartTime, pWebRtcClientContext->pStunIpAddrCtx->stunDnsResolutionTime,
+                                            "STUN DNS resolution time taken");
             } else {
                 DLOGW("Request already received to get the URL before resolution could even start...allowing higher layers to handle resolution");
             }
-            PROFILE_WITH_START_TIME_OBJ(stunDnsResolutionStartTime, pWebRtcClientContext->pStunIpAddrCtx->stunDnsResolutionTime,
-                                        "STUN DNS resolution time taken");
         }
         if (locked) {
             MUTEX_UNLOCK(pWebRtcClientContext->stunCtxlock);
@@ -1003,6 +1253,7 @@ STATUS createPeerConnection(PRtcConfiguration pConfiguration, PRtcPeerConnection
     PKvsPeerConnection pKvsPeerConnection = NULL;
     IceAgentCallbacks iceAgentCallbacks;
     DtlsSessionCallbacks dtlsSessionCallbacks;
+    DtlsSessionOptions dtlsSessionOptions;
     PConnectionListener pConnectionListener = NULL;
     UINT64 startTime = 0;
     UINT64 startTimeInMacro = 0;
@@ -1024,9 +1275,14 @@ STATUS createPeerConnection(PRtcConfiguration pConfiguration, PRtcPeerConnection
     CHK_STATUS(generateJSONSafeString(pKvsPeerConnection->localIcePwd, LOCAL_ICE_PWD_LEN));
     CHK_STATUS(generateJSONSafeString(pKvsPeerConnection->localCNAME, LOCAL_CNAME_LEN));
 
-    PROFILE_CALL(CHK_STATUS(createDtlsSession(
-                     &dtlsSessionCallbacks, pKvsPeerConnection->timerQueueHandle, pConfiguration->kvsRtcConfiguration.generatedCertificateBits,
-                     pConfiguration->kvsRtcConfiguration.generateRSACertificate, pConfiguration->certificates, &pKvsPeerConnection->pDtlsSession)),
+    MEMSET(&dtlsSessionOptions, 0x00, SIZEOF(dtlsSessionOptions));
+    dtlsSessionOptions.validationMode = DTLS_SESSION_VALIDATION_MODE_RELAXED;
+    MEMCPY(dtlsSessionOptions.keyExchangeGroups, pConfiguration->kvsRtcConfiguration.dtlsKeyExchangeGroups,
+           SIZEOF(dtlsSessionOptions.keyExchangeGroups));
+    PROFILE_CALL(CHK_STATUS(createDtlsSessionWithOptions(&dtlsSessionCallbacks, pKvsPeerConnection->timerQueueHandle,
+                                                         pConfiguration->kvsRtcConfiguration.generatedCertificateBits,
+                                                         pConfiguration->kvsRtcConfiguration.generateRSACertificate, pConfiguration->certificates,
+                                                         &dtlsSessionOptions, &pKvsPeerConnection->pDtlsSession)),
                  "Create DTLS Session object");
     CHK_STATUS(dtlsSessionOnOutBoundData(pKvsPeerConnection->pDtlsSession, (UINT64) pKvsPeerConnection, onDtlsOutboundPacket));
     CHK_STATUS(dtlsSessionOnStateChange(pKvsPeerConnection->pDtlsSession, (UINT64) pKvsPeerConnection, onDtlsStateChange));
@@ -1040,11 +1296,14 @@ STATUS createPeerConnection(PRtcConfiguration pConfiguration, PRtcPeerConnection
 
     pKvsPeerConnection->pSrtpSessionLock = MUTEX_CREATE(TRUE);
     pKvsPeerConnection->peerConnectionObjLock = MUTEX_CREATE(FALSE);
+    pKvsPeerConnection->dataChannelsLock = MUTEX_CREATE(TRUE);
+    pKvsPeerConnection->answerTransceiversLock = MUTEX_CREATE(FALSE);
     pKvsPeerConnection->connectionState = RTC_PEER_CONNECTION_STATE_NONE;
     pKvsPeerConnection->MTU = pConfiguration->kvsRtcConfiguration.maximumTransmissionUnit == 0
         ? DEFAULT_MTU_SIZE_BYTES
         : pConfiguration->kvsRtcConfiguration.maximumTransmissionUnit;
     ATOMIC_STORE_BOOL(&pKvsPeerConnection->sctpIsEnabled, FALSE);
+    pKvsPeerConnection->keepTransceiverAddOrder = pConfiguration->kvsRtcConfiguration.keepTransceiverAddOrder;
 
     iceAgentCallbacks.customData = (UINT64) pKvsPeerConnection;
     iceAgentCallbacks.inboundPacketFn = onInboundPacket;
@@ -1118,8 +1377,8 @@ STATUS freePeerConnection(PRtcPeerConnection* ppPeerConnection)
     CHK(pKvsPeerConnection != NULL, retStatus);
 
     startTime = GETTIME();
-    /* Shutdown IceAgent first so there is no more incoming packets which can cause
-     * SCTP to be allocated again after SCTP is freed. */
+    /* Shut down the ICE agent first: mark its sockets closed and release TURN allocations.
+     * The connection listener is joined below, before anything on the receive path is freed. */
     CHK_LOG_ERR(iceAgentShutdown(pKvsPeerConnection->pIceAgent));
 
     // free timer queue first to remove liveness provided by timer
@@ -1127,8 +1386,16 @@ STATUS freePeerConnection(PRtcPeerConnection* ppPeerConnection)
         timerQueueShutdown(pKvsPeerConnection->timerQueueHandle);
     }
 
-    /* Free structs that have their own thread. SCTP has threads created by SCTP library. IceAgent has the
-     * connectionListener thread. Free SCTP first so it wont try to send anything through ICE. */
+    /* iceAgentShutdown() only marks the sockets closed. The connection listener thread can still be delivering
+     * packets, both the current one and any already queued, into the jitter buffer, a frame callback, RTCP/NACK
+     * handling, DTLS or SCTP, so join the thread before freeing any of them. The ICE agent itself is still
+     * freed last, because the DTLS handshake thread can send through it. */
+    if (pKvsPeerConnection->pIceAgent != NULL) {
+        CHK_LOG_ERR(iceAgentStopConnectionListener(pKvsPeerConnection->pIceAgent));
+    }
+
+    /* Free structs that have their own thread. SCTP has threads created by SCTP library. Free SCTP first so it
+     * wont try to send anything through ICE. */
 #ifdef ENABLE_DATA_CHANNEL
     CHK_LOG_ERR(freeSctpSession(&pKvsPeerConnection->pSctpSession));
 #endif
@@ -1151,8 +1418,15 @@ STATUS freePeerConnection(PRtcPeerConnection* ppPeerConnection)
     }
 
     // Free DataChannels
+    if (IS_VALID_MUTEX_VALUE(pKvsPeerConnection->dataChannelsLock)) {
+        MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
+    }
     CHK_LOG_ERR(hashTableIterateEntries(pKvsPeerConnection->pDataChannels, 0, freeHashEntry));
     CHK_LOG_ERR(hashTableFree(pKvsPeerConnection->pDataChannels));
+    pKvsPeerConnection->pDataChannels = NULL;
+    if (IS_VALID_MUTEX_VALUE(pKvsPeerConnection->dataChannelsLock)) {
+        MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+    }
 
     // free rest of structs
     CHK_LOG_ERR(freeSrtpSession(&pKvsPeerConnection->pSrtpSession));
@@ -1171,6 +1445,12 @@ STATUS freePeerConnection(PRtcPeerConnection* ppPeerConnection)
 
     if (IS_VALID_MUTEX_VALUE(pKvsPeerConnection->peerConnectionObjLock)) {
         MUTEX_FREE(pKvsPeerConnection->peerConnectionObjLock);
+    }
+    if (IS_VALID_MUTEX_VALUE(pKvsPeerConnection->dataChannelsLock)) {
+        MUTEX_FREE(pKvsPeerConnection->dataChannelsLock);
+    }
+    if (IS_VALID_MUTEX_VALUE(pKvsPeerConnection->answerTransceiversLock)) {
+        MUTEX_FREE(pKvsPeerConnection->answerTransceiversLock);
     }
 
     if (IS_VALID_TIMER_QUEUE_HANDLE(pKvsPeerConnection->timerQueueHandle)) {
@@ -1581,7 +1861,6 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
         CHK_STATUS(setPayloadTypesFromOffer(pKvsPeerConnection->pCodecTable, pKvsPeerConnection->pRtxTable, pSessionDescription));
     }
     CHK_STATUS(setTransceiverPayloadTypes(pKvsPeerConnection->pCodecTable, pKvsPeerConnection->pRtxTable, pKvsPeerConnection->pTransceivers));
-    CHK_STATUS(setReceiversSsrc(pSessionDescription, pKvsPeerConnection->pTransceivers));
 
     /* Apply remote offer to transceiver directions (e.g. mark removed tracks INACTIVE) so the app sees updated state before createAnswer. */
     if (!pKvsPeerConnection->isOffer) {
@@ -1606,6 +1885,14 @@ STATUS setRemoteDescription(PRtcPeerConnection pPeerConnection, PRtcSessionDescr
         CHK_LOG_ERR(hashTableFree(pUnknownCodecRtpmapTable));
         CHK_STATUS(retStatus);
     }
+
+    // Give each remote m-line's SSRC to the transceiver bound to that m-line. pAnswerTransceivers holds them in m-line order:
+    // as answerer, findTransceiversByRemoteDescription() builds it from the offer. As offerer, the answer mirrors our offer,
+    // and populateSessionDescriptionMedia() recorded the offered transceivers when it built that offer.
+    MUTEX_LOCK(pKvsPeerConnection->answerTransceiversLock);
+    retStatus = setReceiversSsrc(pSessionDescription, pKvsPeerConnection->pAnswerTransceivers, pKvsPeerConnection->pCodecTable);
+    MUTEX_UNLOCK(pKvsPeerConnection->answerTransceiversLock);
+    CHK_STATUS(retStatus);
 
     if (NULL != GETENV(DEBUG_LOG_SDP)) {
         DLOGD("REMOTE_SDP:%s\n", pSessionDescriptionInit->sdp);
@@ -1801,7 +2088,14 @@ STATUS addTransceiver(PRtcPeerConnection pPeerConnection, PRtcMediaStreamTrack p
     // after pKvsRtpTransceiver is successfully created, jitterBuffer will be freed by pKvsRtpTransceiver.
     pJitterBuffer = NULL;
 
-    CHK_STATUS(doubleListInsertItemHead(pKvsPeerConnection->pTransceivers, (UINT64) pKvsRtpTransceiver));
+    // Offer m-lines are emitted and remote offer m-lines are matched by walking this list from the head.
+    // keepTransceiverAddOrder appends, so m-lines bind in addTransceiver() order as browsers do (RFC 8829 5.2.1, 5.10).
+    // Otherwise prepend, which keeps the legacy reverse add order that existing applications may rely on.
+    if (pKvsPeerConnection->keepTransceiverAddOrder) {
+        CHK_STATUS(doubleListInsertItemTail(pKvsPeerConnection->pTransceivers, (UINT64) pKvsRtpTransceiver));
+    } else {
+        CHK_STATUS(doubleListInsertItemHead(pKvsPeerConnection->pTransceivers, (UINT64) pKvsRtpTransceiver));
+    }
     *ppRtcRtpTransceiver = (PRtcRtpTransceiver) pKvsRtpTransceiver;
 
     CHK_STATUS(timerQueueAddTimer(pKvsPeerConnection->timerQueueHandle, RTCP_FIRST_REPORT_DELAY, TIMER_QUEUE_SINGLE_INVOCATION_PERIOD,
@@ -1945,6 +2239,14 @@ STATUS initKvsWebRtc(VOID)
 
     KVS_CRYPTO_INIT();
     LOG_GIT_HASH();
+
+#ifdef KVS_USE_AWS_LC
+    /* Emit the crypto backend banner (version, FIPS state, PQC availability)
+     * once, after crypto init so FIPS self-tests have already run. */
+    awsLcLogCryptoBackend();
+    /* A FIPS build must not run on a non-FIPS AWS-LC. */
+    CHK_STATUS(awsLcCheckFipsMode());
+#endif
 
     SET_INSTRUMENTED_ALLOCATORS();
 #ifdef ENABLE_DATA_CHANNEL
@@ -2105,6 +2407,8 @@ STATUS twccManagerOnPacketSent(PKvsPeerConnection pKvsPeerConnection, PRtpPacket
     BOOL locked = FALSE;
     UINT16 seqNum = 0;
     PTwccRtpPacketInfo pTwccRtpPktInfo = NULL;
+    PTwccRtpPacketInfo pStaleTwccRtpPktInfo = NULL;
+    UINT64 staleTwccPktInfoValue = 0;
 
     CHK(pKvsPeerConnection != NULL && pRtpPacket != NULL, STATUS_NULL_ARG);
     // Skip TWCC tracking if no callback is set to consume the results
@@ -2123,6 +2427,15 @@ STATUS twccManagerOnPacketSent(PKvsPeerConnection pKvsPeerConnection, PRtpPacket
     pTwccRtpPktInfo->localTimeKvs = pRtpPacket->sentTime;
     pTwccRtpPktInfo->remoteTimeKvs = TWCC_PACKET_LOST_TIME;
     seqNum = TWCC_SEQNUM(pRtpPacket->header.extensionPayload);
+
+    // hashTableUpsert overwrites the stored pointer without freeing it, so free any existing entry
+    // first. A seqNum that is still in the table is reported again when a NACKed packet is
+    // retransmitted, and when the transport wide sequence number wraps every 65536 packets onto an
+    // entry the rolling window has not evicted. Each of those would otherwise leak one TwccRtpPacketInfo.
+    if (STATUS_SUCCEEDED(hashTableGet(pKvsPeerConnection->pTwccManager->pTwccRtpPktInfosHashTable, seqNum, &staleTwccPktInfoValue))) {
+        pStaleTwccRtpPktInfo = (PTwccRtpPacketInfo) staleTwccPktInfoValue;
+        SAFE_MEMFREE(pStaleTwccRtpPktInfo);
+    }
     CHK_STATUS(hashTableUpsert(pKvsPeerConnection->pTwccManager->pTwccRtpPktInfosHashTable, seqNum, (UINT64) pTwccRtpPktInfo));
 
     // Ensure twccRollingWindowDeletion is run in a guarded section
