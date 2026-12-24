@@ -229,6 +229,7 @@ STATUS allocateSctp(PKvsPeerConnection pKvsPeerConnection)
     sctpSessionCallbacks.dataChannelMessageFunc = onSctpSessionDataChannelMessage;
     sctpSessionCallbacks.dataChannelOpenFunc = onSctpSessionDataChannelOpen;
     sctpSessionCallbacks.dataChannelAckFunc = onSctpSessionDataChannelAck;
+    sctpSessionCallbacks.dataChannelCloseFunc = onSctpSessionDataChannelClose;
     sctpSessionCallbacks.customData = (UINT64) pKvsPeerConnection;
     CHK_STATUS(
         createSctpSession(&sctpSessionCallbacks, pKvsPeerConnection->timerQueueHandle, maxSctpPacketSize, &(pKvsPeerConnection->pSctpSession)));
@@ -825,6 +826,44 @@ VOID onSctpSessionDataChannelAck(UINT64 customData, UINT32 channelId)
     MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
 }
 
+BOOL onSctpSessionDataChannelClose(UINT64 customData, UINT32 channelId)
+{
+    PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) customData;
+    PKvsDataChannel pKvsDataChannel = NULL;
+    UINT64 hashValue = 0;
+    RtcOnClose onClose = NULL;
+    UINT64 onCloseCustomData = 0;
+
+    if (pKvsPeerConnection == NULL) {
+        return FALSE;
+    }
+    // Out of the table, so that a new channel can take the stream id. The application may still hold the channel:
+    // it stays allocated, closed, until the peer connection is freed
+    MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
+    if (hashTableGet(pKvsPeerConnection->pDataChannels, channelId, &hashValue) == STATUS_SUCCESS && hashValue != 0 &&
+        STATUS_SUCCEEDED(hashTableRemove(pKvsPeerConnection->pDataChannels, channelId))) {
+        pKvsDataChannel = (PKvsDataChannel) hashValue;
+        pKvsDataChannel->rtcDataChannelDiagnostics.state = RTC_DATA_CHANNEL_STATE_CLOSED;
+        pKvsDataChannel->peerClosed = TRUE;
+        pKvsDataChannel->pNextClosed = pKvsPeerConnection->pClosedDataChannels;
+        pKvsPeerConnection->pClosedDataChannels = pKvsDataChannel;
+        if (pKvsDataChannel->onClose != NULL && !pKvsDataChannel->closeFired) {
+            pKvsDataChannel->closeFired = TRUE;
+            onClose = pKvsDataChannel->onClose;
+            onCloseCustomData = pKvsDataChannel->onCloseCustomData;
+        }
+    }
+    MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+    if (pKvsDataChannel != NULL) {
+        DLOGI("Peer closed data channel on stream %" PRIu32, channelId);
+    }
+    // Without the lock: the application may call back into the peer connection
+    if (onClose != NULL) {
+        onClose(onCloseCustomData, &pKvsDataChannel->dataChannel);
+    }
+    return pKvsDataChannel != NULL;
+}
+
 STATUS onSctpSessionDataChannelOpen(UINT64 customData, UINT32 channelId, PBYTE pName, UINT32 nameLen, PRtcDataChannelInit pRtcDataChannelInit)
 {
     ENTERS();
@@ -835,7 +874,7 @@ STATUS onSctpSessionDataChannelOpen(UINT64 customData, UINT32 channelId, PBYTE p
 
     CHK(pKvsPeerConnection != NULL && pRtcDataChannelInit != NULL, STATUS_NULL_ARG);
     // A stream already in use, by a local negotiated channel or an earlier OPEN, is not acknowledged, whether or not the
-    // application takes remote channels. Closing the peer's channel needs a stream reset, which is not supported.
+    // application takes remote channels. A channel the peer closed frees its stream (onSctpSessionDataChannelClose).
     MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
     retStatus = hashTableContains(pKvsPeerConnection->pDataChannels, channelId, &exists);
     MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
@@ -1424,6 +1463,11 @@ STATUS freePeerConnection(PRtcPeerConnection* ppPeerConnection)
     CHK_LOG_ERR(hashTableIterateEntries(pKvsPeerConnection->pDataChannels, 0, freeHashEntry));
     CHK_LOG_ERR(hashTableFree(pKvsPeerConnection->pDataChannels));
     pKvsPeerConnection->pDataChannels = NULL;
+    while (pKvsPeerConnection->pClosedDataChannels != NULL) {
+        PKvsDataChannel pClosed = pKvsPeerConnection->pClosedDataChannels;
+        pKvsPeerConnection->pClosedDataChannels = pClosed->pNextClosed;
+        MEMFREE(pClosed);
+    }
     if (IS_VALID_MUTEX_VALUE(pKvsPeerConnection->dataChannelsLock)) {
         MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
     }

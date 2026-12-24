@@ -1898,6 +1898,148 @@ TEST_F(DataChannelFunctionalityTest, inbandDataChannel_FailedOpenIsClosed)
     EXPECT_EQ(SCTP_MAX_STREAMS / 2, ATOMIC_LOAD(&opened.open));
 }
 
+// The data channel state as the SCTP thread writes it, under the data channel lock
+static RTC_DATA_CHANNEL_STATE dataChannelState(PRtcPeerConnection pPc, PRtcDataChannel pDataChannel)
+{
+    PKvsPeerConnection pKvsPeerConnection = (PKvsPeerConnection) pPc;
+    RTC_DATA_CHANNEL_STATE state;
+
+    MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
+    state = ((PKvsDataChannel) pDataChannel)->rtcDataChannelDiagnostics.state;
+    MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+    return state;
+}
+
+struct CloseCounter {
+    volatile SIZE_T count = 0;
+    volatile SIZE_T channel = 0;
+};
+
+static VOID closeCounterOnClose(UINT64 customData, PRtcDataChannel pDataChannel)
+{
+    CloseCounter* pCounter = (CloseCounter*) customData;
+
+    ATOMIC_STORE(&pCounter->channel, (SIZE_T) pDataChannel);
+    ATOMIC_INCREMENT(&pCounter->count);
+}
+
+// A peer closes a channel by resetting its outgoing stream (RFC 8831 section 6.7). Both sides then close the
+// channel, and a new channel can use the stream id
+TEST_F(DataChannelFunctionalityTest, dataChannelPeerReset_ClosesChannelAndFreesStreamId)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PRtcDataChannel pOfferNeg = NULL, pAnswerNeg = NULL, pOfferNew = NULL, pAnswerNew = NULL;
+    RtcDataChannelInit init;
+    NegotiatedCounters offer, answer, inband, offerNew, answerNew;
+    CloseCounter offerClose, answerClose, newClose;
+    UINT16 streamId = 20;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+    ASSERT_TRUE(connectWithAssociation(this, offerPc, answerPc, &offer, &answer, &inband));
+
+    initNegotiated(&init, 20);
+    EXPECT_EQ(createDataChannel(offerPc, (PCHAR) "closing", &init, &pOfferNeg), STATUS_SUCCESS);
+    initNegotiated(&init, 20);
+    EXPECT_EQ(createDataChannel(answerPc, (PCHAR) "closing", &init, &pAnswerNeg), STATUS_SUCCESS);
+    EXPECT_EQ(STATUS_SUCCESS, dataChannelOnClose(pAnswerNeg, (UINT64) &answerClose, closeCounterOnClose));
+
+    // The offerer closes the channel as a browser does: it drops the channel, then resets its outgoing stream
+    ASSERT_TRUE(onSctpSessionDataChannelClose((UINT64) offerPc, 20));
+    ASSERT_EQ(STATUS_SUCCESS, sctpSessionResetStreams(((PKvsPeerConnection) offerPc)->pSctpSession, &streamId, 1));
+
+    // The answerer closes the channel and resets its own stream. The offerer has no channel left on it, so it
+    // does not reply
+    // onClose runs after the state changes, so wait for both
+    for (auto i = 0; i <= 50 && (dataChannelState(answerPc, pAnswerNeg) != RTC_DATA_CHANNEL_STATE_CLOSED || ATOMIC_LOAD(&answerClose.count) == 0);
+         i++) {
+        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+    EXPECT_EQ(RTC_DATA_CHANNEL_STATE_CLOSED, dataChannelState(answerPc, pAnswerNeg));
+    EXPECT_EQ(RTC_DATA_CHANNEL_STATE_CLOSED, dataChannelState(offerPc, pOfferNeg));
+    EXPECT_EQ(STATUS_INVALID_OPERATION, dataChannelSend(pAnswerNeg, FALSE, (PBYTE) TEST_DATA_CHANNEL_MESSAGE, STRLEN(TEST_DATA_CHANNEL_MESSAGE)));
+
+    // onClose runs once, for the channel the peer closed
+    EXPECT_EQ(1, ATOMIC_LOAD(&answerClose.count));
+    EXPECT_EQ((SIZE_T) pAnswerNeg, ATOMIC_LOAD(&answerClose.channel));
+
+    // On a channel that is already closed, onClose runs before dataChannelOnClose() returns, and only once
+    EXPECT_EQ(STATUS_SUCCESS, dataChannelOnClose(pOfferNeg, (UINT64) &offerClose, closeCounterOnClose));
+    EXPECT_EQ(1, ATOMIC_LOAD(&offerClose.count));
+    EXPECT_EQ((SIZE_T) pOfferNeg, ATOMIC_LOAD(&offerClose.channel));
+    EXPECT_EQ(STATUS_SUCCESS, dataChannelOnClose(pOfferNeg, (UINT64) &offerClose, closeCounterOnClose));
+    EXPECT_EQ(1, ATOMIC_LOAD(&offerClose.count));
+
+    // The stream id is free again on both sides, and the new channel carries messages both ways
+    initNegotiated(&init, 20);
+    EXPECT_EQ(createDataChannel(offerPc, (PCHAR) "reopened", &init, &pOfferNew), STATUS_SUCCESS);
+    initNegotiated(&init, 20);
+    EXPECT_EQ(createDataChannel(answerPc, (PCHAR) "reopened", &init, &pAnswerNew), STATUS_SUCCESS);
+    if (pOfferNew != NULL && pAnswerNew != NULL) {
+        EXPECT_EQ(dataChannelOnMessage(pOfferNew, (UINT64) &offerNew, negotiatedOnMessage), STATUS_SUCCESS);
+        EXPECT_EQ(dataChannelOnMessage(pAnswerNew, (UINT64) &answerNew, negotiatedOnMessage), STATUS_SUCCESS);
+        EXPECT_EQ(dataChannelOnClose(pOfferNew, (UINT64) &newClose, closeCounterOnClose), STATUS_SUCCESS);
+        EXPECT_EQ(dataChannelOnClose(pAnswerNew, (UINT64) &newClose, closeCounterOnClose), STATUS_SUCCESS);
+        EXPECT_EQ(dataChannelSend(pOfferNew, FALSE, (PBYTE) TEST_DATA_CHANNEL_MESSAGE, STRLEN(TEST_DATA_CHANNEL_MESSAGE)), STATUS_SUCCESS);
+        EXPECT_EQ(dataChannelSend(pAnswerNew, FALSE, (PBYTE) TEST_DATA_CHANNEL_MESSAGE, STRLEN(TEST_DATA_CHANNEL_MESSAGE)), STATUS_SUCCESS);
+        for (auto i = 0; i <= 50 && ATOMIC_LOAD(&offerNew.msg) + ATOMIC_LOAD(&answerNew.msg) != 2; i++) {
+            THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+        }
+        // No reset is left in flight to close the new channels
+        THREAD_SLEEP(500 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+        EXPECT_NE(RTC_DATA_CHANNEL_STATE_CLOSED, dataChannelState(offerPc, pOfferNew));
+        EXPECT_NE(RTC_DATA_CHANNEL_STATE_CLOSED, dataChannelState(answerPc, pAnswerNew));
+    }
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+
+    EXPECT_EQ(1, ATOMIC_LOAD(&offerNew.msg));
+    EXPECT_EQ(1, ATOMIC_LOAD(&answerNew.msg));
+    // Only a peer close runs onClose: closing and freeing the peer connection does not
+    EXPECT_EQ(0, ATOMIC_LOAD(&newClose.count));
+    EXPECT_EQ(1, ATOMIC_LOAD(&answerClose.count));
+}
+
+// The peer resets its outgoing stream and keeps its channel: only our reset back can close it (RFC 8831 section 6.7)
+TEST_F(DataChannelFunctionalityTest, dataChannelPeerReset_RepliesWithItsOwnReset)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PRtcDataChannel pOfferNeg = NULL, pAnswerNeg = NULL;
+    RtcDataChannelInit init;
+    NegotiatedCounters offer, answer, inband;
+    UINT16 streamId = 20;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+    ASSERT_TRUE(connectWithAssociation(this, offerPc, answerPc, &offer, &answer, &inband));
+
+    initNegotiated(&init, 20);
+    EXPECT_EQ(createDataChannel(offerPc, (PCHAR) "closing", &init, &pOfferNeg), STATUS_SUCCESS);
+    initNegotiated(&init, 20);
+    EXPECT_EQ(createDataChannel(answerPc, (PCHAR) "closing", &init, &pAnswerNeg), STATUS_SUCCESS);
+
+    // The offerer resets its outgoing stream, and keeps its channel
+    ASSERT_EQ(STATUS_SUCCESS, sctpSessionResetStreams(((PKvsPeerConnection) offerPc)->pSctpSession, &streamId, 1));
+
+    for (auto i = 0; i <= 50 && dataChannelState(offerPc, pOfferNeg) != RTC_DATA_CHANNEL_STATE_CLOSED; i++) {
+        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+    EXPECT_EQ(RTC_DATA_CHANNEL_STATE_CLOSED, dataChannelState(offerPc, pOfferNeg));
+    EXPECT_EQ(RTC_DATA_CHANNEL_STATE_CLOSED, dataChannelState(answerPc, pAnswerNeg));
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+
 } // namespace webrtcclient
 } // namespace video
 } // namespace kinesis

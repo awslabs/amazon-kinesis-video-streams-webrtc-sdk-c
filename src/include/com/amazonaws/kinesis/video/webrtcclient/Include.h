@@ -553,6 +553,7 @@ extern "C" {
 #define STATUS_SCTP_SENDV_FAILED               STATUS_SCTP_BASE + 0x00000003
 #define STATUS_SCTP_STREAM_ID_IN_USE           STATUS_SCTP_BASE + 0x00000004
 #define STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE STATUS_SCTP_BASE + 0x00000005
+#define STATUS_SCTP_STREAM_RESET_FAILED        STATUS_SCTP_BASE + 0x00000006
 /*!@} */
 
 /////////////////////////////////////////////////////
@@ -1391,6 +1392,13 @@ typedef VOID (*RtcOnMessage)(UINT64, PRtcDataChannel, BOOL, PBYTE, UINT32);
  * Reference: https://www.w3.org/TR/webrtc/#dom-rtcdatachannel-onopen
  */
 typedef VOID (*RtcOnOpen)(UINT64, PRtcDataChannel);
+
+/**
+ * RtcOnClose is fired when the remote peer has closed the DataChannel
+ *
+ * Reference: https://www.w3.org/TR/webrtc/#dom-rtcdatachannel-onclose
+ */
+typedef VOID (*RtcOnClose)(UINT64, PRtcDataChannel);
 
 /**
  * @brief RtcOnDataChannel is fired when the remote PeerConnection
@@ -2518,6 +2526,25 @@ PUBLIC_API STATUS dataChannelOnMessage(PRtcDataChannel, UINT64, RtcOnMessage);
 PUBLIC_API STATUS dataChannelOnOpen(PRtcDataChannel, UINT64, RtcOnOpen);
 
 /**
+ * @brief Set a callback for data channel close
+ *
+ * It runs once, when the remote peer closes the channel by resetting its stream. From then on,
+ * dataChannelSend() on the channel fails with STATUS_INVALID_OPERATION. The channel stays allocated until the peer
+ * connection is freed. For a channel the peer has already closed, the callback runs before this function returns.
+ *
+ * The callback runs when the peer's reset arrives, before the SDK's own reset of the stream completes. Until then, a
+ * channel created on the same stream id cannot use the stream: its first messages go out on the closing stream, and
+ * then dataChannelSend() fails with STATUS_SCTP_SENDV_FAILED.
+ *
+ * @param[in] PRtcDataChannel Data channel struct created by createDataChannel()
+ * @param[in] UINT64 User customData that will be passed along when RtcOnClose is called
+ * @param[in] RtcOnClose User RtcOnClose callback
+ *
+ * @return STATUS code of the execution. STATUS_SUCCESS on success
+ */
+PUBLIC_API STATUS dataChannelOnClose(PRtcDataChannel, UINT64, RtcOnClose);
+
+/**
  * @brief Send data via the PRtcDataChannel
  *
  * Each call sends one message. For a single message of up to MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES, you do not
@@ -2532,7 +2559,8 @@ PUBLIC_API STATUS dataChannelOnOpen(PRtcDataChannel, UINT64, RtcOnOpen);
  * @param[in] UINT32 Length of the PBYTE you wish to send
  *
  * @return STATUS code of the execution. STATUS_SUCCESS on success. STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE if the message is
- *         larger than MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES; nothing is sent.
+ *         larger than MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES; nothing is sent. STATUS_INVALID_OPERATION if the peer
+ *         closed the channel, or an in-band channel failed to open.
  *
  */
 PUBLIC_API STATUS dataChannelSend(PRtcDataChannel, BOOL, PBYTE, UINT32);

@@ -129,6 +129,7 @@ STATUS dataChannelSend(PRtcDataChannel pRtcDataChannel, BOOL isBinary, PBYTE pMe
     PSctpSession pSctpSession = NULL;
     PKvsDataChannel pKvsDataChannel = (PKvsDataChannel) pRtcDataChannel;
     PKvsPeerConnection pKvsPeerConnection = NULL;
+    BOOL closed = FALSE;
 
     CHK(pKvsDataChannel != NULL && pMessage != NULL, STATUS_NULL_ARG);
     CHK_ERR(pMessageLen <= MAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES, STATUS_SCTP_OUTBOUND_MESSAGE_TOO_LARGE,
@@ -136,6 +137,12 @@ STATUS dataChannelSend(PRtcDataChannel pRtcDataChannel, BOOL isBinary, PBYTE pMe
 
     pKvsPeerConnection = (PKvsPeerConnection) pKvsDataChannel->pRtcPeerConnection;
     pSctpSession = pKvsPeerConnection->pSctpSession;
+    // Closed by the peer, or never opened. A new channel may already use its stream. The SCTP thread sets the state
+    // under this lock.
+    MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
+    closed = pKvsDataChannel->rtcDataChannelDiagnostics.state == RTC_DATA_CHANNEL_STATE_CLOSED;
+    MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+    CHK(!closed, STATUS_INVALID_OPERATION);
 
     CHK_STATUS(sctpSessionWriteMessage(pSctpSession, pKvsDataChannel->channelId, isBinary, pMessage, pMessageLen,
                                        &pKvsDataChannel->rtcDataChannelInit, ATOMIC_LOAD_BOOL(&pKvsDataChannel->awaitingDcepAck)));
@@ -194,6 +201,36 @@ STATUS dataChannelOnOpen(PRtcDataChannel pRtcDataChannel, UINT64 customData, Rtc
     MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
     if (fire) {
         rtcOnOpen(customData, &pKvsDataChannel->dataChannel);
+    }
+
+CleanUp:
+
+    LEAVES();
+    return retStatus;
+}
+
+STATUS dataChannelOnClose(PRtcDataChannel pRtcDataChannel, UINT64 customData, RtcOnClose rtcOnClose)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    PKvsDataChannel pKvsDataChannel = (PKvsDataChannel) pRtcDataChannel;
+    PKvsPeerConnection pKvsPeerConnection = NULL;
+    BOOL fire = FALSE;
+
+    CHK(pKvsDataChannel != NULL && rtcOnClose != NULL, STATUS_NULL_ARG);
+    pKvsPeerConnection = (PKvsPeerConnection) pKvsDataChannel->pRtcPeerConnection;
+
+    MUTEX_LOCK(pKvsPeerConnection->dataChannelsLock);
+    pKvsDataChannel->onClose = rtcOnClose;
+    pKvsDataChannel->onCloseCustomData = customData;
+    // A channel the peer has already closed gets its close event now
+    fire = pKvsDataChannel->peerClosed && !pKvsDataChannel->closeFired;
+    if (fire) {
+        pKvsDataChannel->closeFired = TRUE;
+    }
+    MUTEX_UNLOCK(pKvsPeerConnection->dataChannelsLock);
+    if (fire) {
+        rtcOnClose(customData, &pKvsDataChannel->dataChannel);
     }
 
 CleanUp:
