@@ -1361,6 +1361,44 @@ TEST_F(PeerConnectionFunctionalityTest, iceRestartTest)
     freePeerConnection(&answerPc);
 }
 
+// The ICE servers set while connected are not used until the ICE restart, and the restart gathers with them
+TEST_F(PeerConnectionFunctionalityTest, iceRestartGathersWithIceServersSetForIt)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PIceAgent pIceAgent;
+    RtcIceServer iceServer;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+    ASSERT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+    pIceAgent = ((PKvsPeerConnection) offerPc)->pIceAgent;
+
+    // A STUN server that doesn't answer: host candidates still connect the two peers
+    MEMSET(&iceServer, 0x00, SIZEOF(iceServer));
+    STRCPY(iceServer.urls, "stun:192.0.2.3:3478");
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionSetIceServers(offerPc, &iceServer, 1));
+    MUTEX_LOCK(pIceAgent->lock);
+    EXPECT_EQ(0u, pIceAgent->iceServersCount);
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    EXPECT_EQ(restartIce(offerPc), STATUS_SUCCESS);
+    MEMSET(&stateChangeCount, 0x00, SIZEOF(stateChangeCount));
+    EXPECT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+
+    MUTEX_LOCK(pIceAgent->lock);
+    EXPECT_TRUE(pIceAgent->pPendingIceServers == NULL);
+    ASSERT_EQ(1u, pIceAgent->iceServersCount);
+    EXPECT_STREQ("192.0.2.3", pIceAgent->iceServers[0].url);
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    closePeerConnection(offerPc);
+    closePeerConnection(answerPc);
+    freePeerConnection(&offerPc);
+    freePeerConnection(&answerPc);
+}
+
 TEST_F(PeerConnectionFunctionalityTest, iceRestartTestForcedTurn)
 {
     RtcConfiguration configuration;

@@ -768,6 +768,113 @@ TEST_F(PeerConnectionApiTest, onSetStunServerIpCopiesCompleteAddress)
     MUTEX_UNLOCK(pWebRtcClientContext->stunCtxlock);
 }
 
+TEST_F(PeerConnectionApiTest, setIceServersArguments)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection pc = NULL;
+    RtcIceServer iceServers[MAX_ICE_SERVERS_COUNT + 1];
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    MEMSET(iceServers, 0x00, SIZEOF(iceServers));
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pc));
+
+    EXPECT_EQ(STATUS_NULL_ARG, peerConnectionSetIceServers(NULL, iceServers, 1));
+    EXPECT_EQ(STATUS_NULL_ARG, peerConnectionSetIceServers(pc, NULL, 1));
+    EXPECT_EQ(STATUS_INVALID_ARG, peerConnectionSetIceServers(pc, iceServers, MAX_ICE_SERVERS_COUNT + 1));
+    // No ICE servers at all is a valid list
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionSetIceServers(pc, NULL, 0));
+
+    freePeerConnection(&pc);
+}
+
+// The servers set replace the current ones only when candidate gathering starts. Until then, the current ones stay.
+// A later call replaces an earlier one that hasn't taken effect, and servers that fail to parse are skipped.
+TEST_F(PeerConnectionApiTest, setIceServersTakeEffectWhenGatheringStarts)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection pc = NULL;
+    PIceAgent pIceAgent;
+    RtcIceServer iceServers[5];
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    STRCPY(configuration.iceServers[0].urls, "stun:192.0.2.1:3478");
+    STRCPY(configuration.iceServers[1].urls, "turn:192.0.2.2:3478?transport=udp");
+    STRCPY(configuration.iceServers[1].username, "user");
+    STRCPY(configuration.iceServers[1].credential, "password");
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pc));
+    pIceAgent = ((PKvsPeerConnection) pc)->pIceAgent;
+    ASSERT_EQ(2u, pIceAgent->iceServersCount);
+
+    // Replaced by the next call before it takes effect
+    MEMSET(iceServers, 0x00, SIZEOF(iceServers));
+    STRCPY(iceServers[0].urls, "stun:192.0.2.9:3478");
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionSetIceServers(pc, iceServers, 1));
+
+    // A STUN server, two TURN servers, and two servers that fail to parse: an IP literal for stuns:, and an unknown scheme
+    MEMSET(iceServers, 0x00, SIZEOF(iceServers));
+    STRCPY(iceServers[0].urls, "stun:192.0.2.3:3478");
+    STRCPY(iceServers[1].urls, "turn:192.0.2.4:3478?transport=udp");
+    STRCPY(iceServers[1].username, "new-user");
+    STRCPY(iceServers[1].credential, "new-password");
+    STRCPY(iceServers[2].urls, "stuns:192.0.2.5:443");
+    STRCPY(iceServers[3].urls, "turns:192.0.2.6:443?transport=tcp");
+    STRCPY(iceServers[3].username, "new-user");
+    STRCPY(iceServers[3].credential, "new-password");
+    STRCPY(iceServers[4].urls, "unknown:192.0.2.7:3478");
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionSetIceServers(pc, iceServers, ARRAY_SIZE(iceServers)));
+
+    MUTEX_LOCK(pIceAgent->lock);
+    EXPECT_EQ(2u, pIceAgent->iceServersCount);
+    EXPECT_STREQ("192.0.2.2", pIceAgent->iceServers[1].url);
+    EXPECT_STREQ("user", pIceAgent->iceServers[1].username);
+    EXPECT_EQ(3u, pIceAgent->pendingIceServersCount);
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    EXPECT_EQ(STATUS_SUCCESS, iceAgentStartGathering(pIceAgent));
+
+    MUTEX_LOCK(pIceAgent->lock);
+    EXPECT_TRUE(pIceAgent->pPendingIceServers == NULL);
+    ASSERT_EQ(3u, pIceAgent->iceServersCount);
+    EXPECT_STREQ("192.0.2.3", pIceAgent->iceServers[0].url);
+    EXPECT_FALSE(pIceAgent->iceServers[0].isTurn);
+    EXPECT_STREQ("192.0.2.4", pIceAgent->iceServers[1].url);
+    EXPECT_TRUE(pIceAgent->iceServers[1].isTurn);
+    EXPECT_EQ(KVS_SOCKET_PROTOCOL_UDP, pIceAgent->iceServers[1].transport);
+    EXPECT_STREQ("new-user", pIceAgent->iceServers[1].username);
+    EXPECT_STREQ("192.0.2.6", pIceAgent->iceServers[2].url);
+    EXPECT_TRUE(pIceAgent->iceServers[2].isTurn && pIceAgent->iceServers[2].isSecure);
+    EXPECT_EQ(KVS_SOCKET_PROTOCOL_TCP, pIceAgent->iceServers[2].transport);
+    // The server stats follow the new servers
+    if (pIceAgent->pRtcIceServerDiagnostics[1] != NULL) {
+        EXPECT_STREQ("192.0.2.4", pIceAgent->pRtcIceServerDiagnostics[1]->url);
+        EXPECT_EQ(3478, pIceAgent->pRtcIceServerDiagnostics[1]->port);
+    }
+    EXPECT_TRUE(pIceAgent->pRtcIceServerDiagnostics[3] == NULL);
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    freePeerConnection(&pc);
+}
+
+// peerConnectionUpdateIceServers() is not allowed once the servers are final, but the servers of the next gathering can
+// still be set
+TEST_F(PeerConnectionApiTest, setIceServersAllowedWithIceServersFinal)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection pc = NULL;
+    RtcIceServer iceServer;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    configuration.kvsRtcConfiguration.iceServersFinal = TRUE;
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pc));
+    MEMSET(&iceServer, 0x00, SIZEOF(iceServer));
+    STRCPY(iceServer.urls, "stun:192.0.2.3:3478");
+
+    EXPECT_EQ(STATUS_ICE_SERVERS_FINAL, peerConnectionUpdateIceServers(pc, &iceServer, 1));
+    EXPECT_EQ(STATUS_SUCCESS, peerConnectionSetIceServers(pc, &iceServer, 1));
+
+    freePeerConnection(&pc);
+}
+
 } // namespace webrtcclient
 } // namespace video
 } // namespace kinesis

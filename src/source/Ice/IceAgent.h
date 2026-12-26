@@ -259,6 +259,9 @@ struct __IceAgent {
 
     IceServer iceServers[MAX_ICE_SERVERS_COUNT];
     UINT32 iceServersCount;
+    // ICE servers set with iceAgentSetIceServers(), which replace iceServers when the next candidate gathering starts. NULL when none
+    PIceServer pPendingIceServers;
+    UINT32 pendingIceServersCount;
 
     KvsIpAddress localNetworkInterfaces[MAX_LOCAL_NETWORK_INTERFACE_COUNT];
     UINT32 localNetworkInterfaceCount;
@@ -320,6 +323,14 @@ STATUS freeIceAgent(PIceAgent*);
  * @return - STATUS - status of execution
  */
 STATUS iceAgentAddIceServers(PIceAgent pIceAgent, PRtcIceServer pIceServers, UINT32 iceServersCount);
+
+/**
+ * Sets the ICE servers that replace the current ones when the next candidate gathering starts: the first gathering,
+ * or the gathering of the next ICE restart. Candidates already gathered keep referring to the servers they were
+ * gathered with until then, so the current list isn't changed before that. Servers that fail to parse are skipped.
+ * A later call replaces the servers of an earlier one that hasn't taken effect yet.
+ */
+STATUS iceAgentSetIceServers(PIceAgent pIceAgent, PRtcIceServer pIceServers, UINT32 iceServersCount);
 
 /**
  * if PIceCandidate doesnt exist already in remoteCandidates, create a copy and add to remoteCandidates
