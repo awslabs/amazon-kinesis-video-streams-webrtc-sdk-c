@@ -83,6 +83,49 @@ TEST_F(MetricsApiTest, webRtcIceServerGetMetrics)
     EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
 }
 
+// createPeerConnection() skips an ICE server it cannot parse, here a TURN URL without credentials. The servers after it
+// move up one index, and their stats must move with them. The addresses are IP literals, so this needs no network.
+TEST_F(MetricsApiTest, webRtcIceServerGetMetricsAfterSkippedServer)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection pRtcPeerConnection = NULL;
+    RtcStats rtcIceMetrics;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+#ifdef ENABLE_STATS_CALCULATION_CONTROL
+    configuration.kvsRtcConfiguration.enableIceStats = TRUE;
+#endif
+    STRNCPY(configuration.iceServers[0].urls, (PCHAR) "turn:127.0.0.1:3478", MAX_ICE_CONFIG_URI_LEN);
+
+    STRNCPY(configuration.iceServers[1].urls, (PCHAR) "turn:127.0.0.1:3479?transport=tcp", MAX_ICE_CONFIG_URI_LEN);
+    STRNCPY(configuration.iceServers[1].credential, (PCHAR) "password", MAX_ICE_CONFIG_CREDENTIAL_LEN);
+    STRNCPY(configuration.iceServers[1].username, (PCHAR) "username", MAX_ICE_CONFIG_USER_NAME_LEN);
+
+    STRNCPY(configuration.iceServers[2].urls, (PCHAR) "stun:127.0.0.1:3480", MAX_ICE_CONFIG_URI_LEN);
+    ASSERT_EQ(STATUS_SUCCESS, createPeerConnection(&configuration, &pRtcPeerConnection));
+
+    MEMSET(&rtcIceMetrics, 0x00, SIZEOF(RtcStats));
+    rtcIceMetrics.requestedTypeOfStats = RTC_STATS_TYPE_ICE_SERVER;
+    rtcIceMetrics.rtcStatsObject.iceServerStats.iceServerIndex = 0;
+    EXPECT_EQ(STATUS_SUCCESS, rtcPeerConnectionGetMetrics(pRtcPeerConnection, NULL, &rtcIceMetrics));
+    EXPECT_STREQ(configuration.iceServers[1].urls, rtcIceMetrics.rtcStatsObject.iceServerStats.url);
+    EXPECT_STREQ("tcp", rtcIceMetrics.rtcStatsObject.iceServerStats.protocol);
+    EXPECT_EQ(3479, rtcIceMetrics.rtcStatsObject.iceServerStats.port);
+
+    MEMSET(&rtcIceMetrics.rtcStatsObject, 0x00, SIZEOF(rtcIceMetrics.rtcStatsObject));
+    rtcIceMetrics.rtcStatsObject.iceServerStats.iceServerIndex = 1;
+    EXPECT_EQ(STATUS_SUCCESS, rtcPeerConnectionGetMetrics(pRtcPeerConnection, NULL, &rtcIceMetrics));
+    EXPECT_STREQ(configuration.iceServers[2].urls, rtcIceMetrics.rtcStatsObject.iceServerStats.url);
+    EXPECT_STREQ("udp", rtcIceMetrics.rtcStatsObject.iceServerStats.protocol);
+    EXPECT_EQ(3480, rtcIceMetrics.rtcStatsObject.iceServerStats.port);
+
+    rtcIceMetrics.rtcStatsObject.iceServerStats.iceServerIndex = 2;
+    EXPECT_EQ(STATUS_ICE_SERVER_INDEX_INVALID, rtcPeerConnectionGetMetrics(pRtcPeerConnection, NULL, &rtcIceMetrics));
+
+    EXPECT_EQ(STATUS_SUCCESS, closePeerConnection(pRtcPeerConnection));
+    EXPECT_EQ(STATUS_SUCCESS, freePeerConnection(&pRtcPeerConnection));
+}
+
 TEST_F(MetricsApiTest, webRtcIceCandidateGetMetrics)
 {
     RtcConfiguration configuration;

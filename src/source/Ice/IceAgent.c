@@ -120,36 +120,40 @@ STATUS createIceAgent(PCHAR username, PCHAR password, PIceAgentCallbacks pIceAge
                 pIceAgent->iceAgentProfileDiagnostics.iceServerParsingTime[i], "ICE server parsing");
             if (STATUS_SUCCEEDED(retStatus)) {
                 if (doStatCalcs) {
-                    CHK(NULL != (pIceAgent->pRtcIceServerDiagnostics[i] = (PRtcIceServerDiagnostics) MEMCALLOC(1, SIZEOF(RtcIceServerDiagnostics))),
+                    CHK(NULL !=
+                            (pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount] =
+                                 (PRtcIceServerDiagnostics) MEMCALLOC(1, SIZEOF(RtcIceServerDiagnostics))),
                         STATUS_NOT_ENOUGH_MEMORY);
-                    pIceAgent->pRtcIceServerDiagnostics[i]->port = (INT32) getInt16(pIceAgent->iceServers[i].ipAddresses.ipv4Address.port);
+                    pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount]->port =
+                        (INT32) getInt16(pIceAgent->iceServers[pIceAgent->iceServersCount].ipAddresses.ipv4Address.port);
                     switch (pIceAgent->iceServers[pIceAgent->iceServersCount].scheme) {
                         case ICE_SERVER_SCHEME_STUN:
-                            STRCPY(pIceAgent->pRtcIceServerDiagnostics[i]->protocol, ICE_TRANSPORT_TYPE_UDP);
+                            STRCPY(pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount]->protocol, ICE_TRANSPORT_TYPE_UDP);
                             break;
                         case ICE_SERVER_SCHEME_STUNS:
-                            STRCPY(pIceAgent->pRtcIceServerDiagnostics[i]->protocol, ICE_TRANSPORT_TYPE_UDP);
+                            STRCPY(pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount]->protocol, ICE_TRANSPORT_TYPE_UDP);
                             break;
                         case ICE_SERVER_SCHEME_TURN:
                         case ICE_SERVER_SCHEME_TURNS:
                             switch (pIceAgent->iceServers[pIceAgent->iceServersCount].transport) {
                                 case KVS_SOCKET_PROTOCOL_UDP:
-                                    STRCPY(pIceAgent->pRtcIceServerDiagnostics[i]->protocol, ICE_TRANSPORT_TYPE_UDP);
+                                    STRCPY(pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount]->protocol, ICE_TRANSPORT_TYPE_UDP);
                                     break;
                                 case KVS_SOCKET_PROTOCOL_TCP:
-                                    STRCPY(pIceAgent->pRtcIceServerDiagnostics[i]->protocol, ICE_TRANSPORT_TYPE_TCP);
+                                    STRCPY(pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount]->protocol, ICE_TRANSPORT_TYPE_TCP);
                                     break;
                                 default:
-                                    MEMSET(pIceAgent->pRtcIceServerDiagnostics[i]->protocol, 0,
-                                           SIZEOF(pIceAgent->pRtcIceServerDiagnostics[i]->protocol));
+                                    MEMSET(pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount]->protocol, 0,
+                                           SIZEOF(pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount]->protocol));
                                     break;
                             }
                             break;
                         default:
-                            MEMSET(pIceAgent->pRtcIceServerDiagnostics[i]->protocol, 0, SIZEOF(pIceAgent->pRtcIceServerDiagnostics[i]->protocol));
+                            MEMSET(pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount]->protocol, 0,
+                                   SIZEOF(pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount]->protocol));
                             break;
                     }
-                    STRCPY(pIceAgent->pRtcIceServerDiagnostics[i]->url, pRtcConfiguration->iceServers[i].urls);
+                    STRCPY(pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount]->url, pRtcConfiguration->iceServers[i].urls);
                 }
                 pIceAgent->iceServersCount++;
             } else {
