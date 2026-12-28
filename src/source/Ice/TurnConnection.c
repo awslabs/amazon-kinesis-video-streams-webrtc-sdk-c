@@ -221,17 +221,27 @@ STATUS turnConnectionIncomingDataHandler(PTurnConnection pTurnConnection, PBYTE 
                                          PTurnChannelData channelDataList, PUINT32 pChannelDataCount)
 {
     ENTERS();
-    UNUSED_PARAM(pSrc);
     UNUSED_PARAM(pDest);
     STATUS retStatus = STATUS_SUCCESS;
     UINT32 remainingDataSize = 0, processedDataLen, channelDataCount = 0, totalChannelDataCount = 0, channelDataListSize;
     PBYTE pCurrent = NULL;
+    PKvsIpAddress pTurnServerIp = NULL;
 
     CHK(pTurnConnection != NULL && channelDataList != NULL && pChannelDataCount != NULL, STATUS_NULL_ARG);
-    CHK_WARN(bufferLen > 0 && pBuffer != NULL, retStatus, "Got empty buffer");
 
     /* initially pChannelDataCount contains size of channelDataList */
     channelDataListSize = *pChannelDataCount;
+    *pChannelDataCount = 0;
+
+    CHK_WARN(bufferLen > 0 && pBuffer != NULL, retStatus, "Got empty buffer");
+
+    // A UDP socket takes datagrams from any source, but the TURN server sends every message from the address and port
+    // that the requests go to (RFC 8656 section 3.2). Over TCP, the connection to the TURN server already ensures this
+    if (pTurnConnection->protocol == KVS_SOCKET_PROTOCOL_UDP) {
+        CHK_STATUS(getTurnConnectionIpAddress(pTurnConnection, &pTurnServerIp));
+        CHK_WARN(isSameIpAddress(pSrc, pTurnServerIp, TRUE), retStatus, "Dropping a datagram that does not come from the TURN server");
+    }
+
     remainingDataSize = bufferLen;
     pCurrent = pBuffer;
     while (remainingDataSize > 0 && totalChannelDataCount < channelDataListSize) {
@@ -353,6 +363,12 @@ STATUS turnConnectionHandleStun(PTurnConnection pTurnConnection, PBYTE pBuffer, 
             break;
 
         case STUN_PACKET_TYPE_CREATE_PERMISSION_SUCCESS_RESPONSE:
+            // The request is signed with the long-term key, so the response is discarded without MESSAGE-INTEGRITY
+            // (RFC 8489 section 9.2.5). deserializeStunPacket only checks MESSAGE-INTEGRITY when it is present
+            CHK_STATUS(deserializeStunPacket(pBuffer, bufferLen, pTurnConnection->longTermKey, KVS_MD5_DIGEST_LENGTH, &pStunPacket));
+            CHK_STATUS(getStunAttribute(pStunPacket, STUN_ATTRIBUTE_TYPE_MESSAGE_INTEGRITY, &pStunAttr));
+            CHK(pStunAttr != NULL, STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND);
+
             for (i = 0; i < pTurnConnection->turnPeerCount; ++i) {
                 pTurnPeer = &pTurnConnection->turnPeerList[i];
                 if (transactionIdStoreHasId(pTurnPeer->pTransactionIdStore, pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET)) {
@@ -375,6 +391,11 @@ STATUS turnConnectionHandleStun(PTurnConnection pTurnConnection, PBYTE pBuffer, 
             break;
 
         case STUN_PACKET_TYPE_CHANNEL_BIND_SUCCESS_RESPONSE:
+            // Same as the CreatePermission success response
+            CHK_STATUS(deserializeStunPacket(pBuffer, bufferLen, pTurnConnection->longTermKey, KVS_MD5_DIGEST_LENGTH, &pStunPacket));
+            CHK_STATUS(getStunAttribute(pStunPacket, STUN_ATTRIBUTE_TYPE_MESSAGE_INTEGRITY, &pStunAttr));
+            CHK(pStunAttr != NULL, STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND);
+
             for (i = 0; i < pTurnConnection->turnPeerCount; ++i) {
                 pTurnPeer = &pTurnConnection->turnPeerList[i];
                 if (pTurnPeer->connectionState == TURN_PEER_CONN_STATE_BIND_CHANNEL &&
@@ -440,6 +461,7 @@ STATUS turnConnectionHandleStunError(PTurnConnection pTurnConnection, PBYTE pBuf
     PStunPacket pStunPacket = NULL;
     BOOL locked = FALSE, iterate = TRUE;
     PTurnPeer pTurnPeer = NULL;
+    TURN_PEER_CONNECTION_STATE pendingState = TURN_PEER_CONN_STATE_CREATE_PERMISSION;
     CHAR profileDebugStr[MAX_TURN_PROFILE_LOG_DESC_LEN];
     UINT32 i;
 
@@ -541,11 +563,29 @@ STATUS turnConnectionHandleStunError(PTurnConnection pTurnConnection, PBYTE pBuf
             /* Remove peer for any other error */
             DLOGW("Received STUN error response. Error type: 0x%02x, Error Code: %u. attribute len %u, Error detail: %s.", stunPacketType,
                   pStunAttributeErrorCode->errorCode, pStunAttributeErrorCode->attribute.length, pStunAttributeErrorCode->errorPhrase);
+            // Only a CreatePermission or ChannelBind error is about a peer. It answers the request that the peer is waiting on,
+            // so a peer in any other state, FAILED included, is not matched
+            if (stunPacketType == STUN_PACKET_TYPE_CREATE_PERMISSION_ERROR_RESPONSE) {
+                pendingState = TURN_PEER_CONN_STATE_CREATE_PERMISSION;
+            } else if (stunPacketType == STUN_PACKET_TYPE_CHANNEL_BIND_ERROR_RESPONSE) {
+                pendingState = TURN_PEER_CONN_STATE_BIND_CHANNEL;
+            } else {
+                iterate = FALSE;
+            }
+
+            // CreatePermission and ChannelBind requests are signed with the long-term key, so an error response to them is
+            // discarded without MESSAGE-INTEGRITY (RFC 8489 section 9.2.5). The parse above checked it if present
+            if (iterate) {
+                CHK_STATUS(getStunAttribute(pStunPacket, STUN_ATTRIBUTE_TYPE_MESSAGE_INTEGRITY, &pStunAttr));
+                CHK(pStunAttr != NULL, STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND);
+            }
+
             BOOL found = FALSE;
             /* Find TurnPeer using transaction Id, then mark it as failed */
             for (i = 0; iterate && i < pTurnConnection->turnPeerCount; ++i) {
                 pTurnPeer = &pTurnConnection->turnPeerList[i];
-                if (transactionIdStoreHasId(pTurnPeer->pTransactionIdStore, pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET)) {
+                if (pTurnPeer->connectionState == pendingState &&
+                    transactionIdStoreHasId(pTurnPeer->pTransactionIdStore, pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET)) {
                     CHAR ipAddr[KVS_IP_ADDRESS_STRING_BUFFER_LEN];
                     pTurnPeer->connectionState = TURN_PEER_CONN_STATE_FAILED;
                     iterate = FALSE;

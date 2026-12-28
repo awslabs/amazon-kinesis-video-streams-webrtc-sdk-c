@@ -97,6 +97,102 @@ TEST_F(IceApiTest, IceUtilApiTest)
     EXPECT_EQ(STATUS_SUCCESS, freeStunPacket(&pStunPacket));
     EXPECT_EQ(STATUS_SUCCESS, freeTransactionIdStore(&pTransactionIdStore));
 }
+
+// The store matches only the ids it holds. Its free slots are zero-filled, so an all-zero id must not match them
+TEST_F(IceApiTest, transactionIdStoreMatchesOnlyStoredIds)
+{
+    PTransactionIdStore pTransactionIdStore = NULL;
+    BYTE zeroId[STUN_TRANSACTION_ID_LEN] = {0};
+    BYTE ids[3][STUN_TRANSACTION_ID_LEN];
+    UINT32 i;
+
+    EXPECT_EQ(STATUS_SUCCESS, createTransactionIdStore(DEFAULT_MAX_STORED_TRANSACTION_ID_COUNT, &pTransactionIdStore));
+    EXPECT_FALSE(transactionIdStoreHasId(pTransactionIdStore, zeroId));
+
+    for (i = 0; i < ARRAY_SIZE(ids); i++) {
+        MEMSET(ids[i], (INT32) i + 1, STUN_TRANSACTION_ID_LEN);
+        transactionIdStoreInsert(pTransactionIdStore, ids[i]);
+    }
+    for (i = 0; i < ARRAY_SIZE(ids); i++) {
+        EXPECT_TRUE(transactionIdStoreHasId(pTransactionIdStore, ids[i]));
+    }
+    EXPECT_FALSE(transactionIdStoreHasId(pTransactionIdStore, zeroId));
+
+    // Cleared ids no longer match
+    transactionIdStoreClear(pTransactionIdStore);
+    for (i = 0; i < ARRAY_SIZE(ids); i++) {
+        EXPECT_FALSE(transactionIdStoreHasId(pTransactionIdStore, ids[i]));
+    }
+    EXPECT_FALSE(transactionIdStoreHasId(pTransactionIdStore, zeroId));
+
+    EXPECT_EQ(STATUS_SUCCESS, freeTransactionIdStore(&pTransactionIdStore));
+}
+
+// A full store keeps the latest maxTransactionIdsCount ids
+TEST_F(IceApiTest, transactionIdStoreKeepsLatestIdsWhenFull)
+{
+    PTransactionIdStore pTransactionIdStore = NULL;
+    const UINT32 maxCount = 4, insertCount = 10;
+    BYTE ids[insertCount][STUN_TRANSACTION_ID_LEN];
+    UINT32 i, j;
+
+    EXPECT_EQ(STATUS_SUCCESS, createTransactionIdStore(maxCount, &pTransactionIdStore));
+    for (i = 0; i < insertCount; i++) {
+        MEMSET(ids[i], (INT32) i + 1, STUN_TRANSACTION_ID_LEN);
+        transactionIdStoreInsert(pTransactionIdStore, ids[i]);
+        for (j = 0; j <= i; j++) {
+            EXPECT_EQ((BOOL) (j + maxCount > i), transactionIdStoreHasId(pTransactionIdStore, ids[j]))
+                << "id " << j << " after " << i + 1 << " inserts";
+        }
+    }
+
+    EXPECT_EQ(STATUS_SUCCESS, freeTransactionIdStore(&pTransactionIdStore));
+}
+
+// Removing an id keeps the other ids and frees a slot, and leaves nothing that an all-zero id matches
+TEST_F(IceApiTest, transactionIdStoreRemoveKeepsOtherIds)
+{
+    PTransactionIdStore pTransactionIdStore = NULL;
+    BYTE zeroId[STUN_TRANSACTION_ID_LEN] = {0};
+    BYTE ids[5][STUN_TRANSACTION_ID_LEN];
+    UINT32 i;
+
+    for (i = 0; i < ARRAY_SIZE(ids); i++) {
+        MEMSET(ids[i], (INT32) i + 1, STUN_TRANSACTION_ID_LEN);
+    }
+
+    // Fill a store of 4 with ids 0 to 3, then remove id 1 in the middle
+    EXPECT_EQ(STATUS_SUCCESS, createTransactionIdStore(4, &pTransactionIdStore));
+    for (i = 0; i < 4; i++) {
+        transactionIdStoreInsert(pTransactionIdStore, ids[i]);
+    }
+    transactionIdStoreRemove(pTransactionIdStore, ids[1]);
+    EXPECT_FALSE(transactionIdStoreHasId(pTransactionIdStore, ids[1]));
+    EXPECT_TRUE(transactionIdStoreHasId(pTransactionIdStore, ids[0]));
+    EXPECT_TRUE(transactionIdStoreHasId(pTransactionIdStore, ids[2]));
+    EXPECT_TRUE(transactionIdStoreHasId(pTransactionIdStore, ids[3]));
+    EXPECT_FALSE(transactionIdStoreHasId(pTransactionIdStore, zeroId));
+
+    // The freed slot takes id 4 without dropping id 0. The next id then drops id 0, the earliest
+    transactionIdStoreInsert(pTransactionIdStore, ids[4]);
+    EXPECT_TRUE(transactionIdStoreHasId(pTransactionIdStore, ids[0]));
+    EXPECT_TRUE(transactionIdStoreHasId(pTransactionIdStore, ids[4]));
+    transactionIdStoreInsert(pTransactionIdStore, ids[1]);
+    EXPECT_FALSE(transactionIdStoreHasId(pTransactionIdStore, ids[0]));
+    EXPECT_TRUE(transactionIdStoreHasId(pTransactionIdStore, ids[1]));
+
+    // Remove the earliest id (2) and the latest one (1)
+    transactionIdStoreRemove(pTransactionIdStore, ids[2]);
+    transactionIdStoreRemove(pTransactionIdStore, ids[1]);
+    EXPECT_FALSE(transactionIdStoreHasId(pTransactionIdStore, ids[2]));
+    EXPECT_FALSE(transactionIdStoreHasId(pTransactionIdStore, ids[1]));
+    EXPECT_TRUE(transactionIdStoreHasId(pTransactionIdStore, ids[3]));
+    EXPECT_TRUE(transactionIdStoreHasId(pTransactionIdStore, ids[4]));
+    EXPECT_FALSE(transactionIdStoreHasId(pTransactionIdStore, zeroId));
+
+    EXPECT_EQ(STATUS_SUCCESS, freeTransactionIdStore(&pTransactionIdStore));
+}
+
 TEST_F(IceApiTest, createSocketConnectionNullArgument)
 {
     EXPECT_EQ(STATUS_NULL_ARG,
