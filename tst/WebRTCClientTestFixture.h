@@ -24,6 +24,9 @@
 #define TEST_FILE_CREDENTIALS_FILE_PATH (PCHAR) "credsFile"
 #define MAX_TEST_AWAIT_DURATION         (2 * HUNDREDS_OF_NANOS_IN_A_SECOND)
 #define TEST_CACHE_FILE_PATH            (PCHAR) "./.TestSignalingCache_v1"
+// How long connectTwoPeers waits for the answerer's first connectivity check when answererChecksFirst is set, and how often it checks
+#define TEST_ANSWERER_FIRST_CHECK_TIMEOUT       (5 * HUNDREDS_OF_NANOS_IN_A_SECOND)
+#define TEST_ANSWERER_FIRST_CHECK_POLL_INTERVAL (HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
 
 // gtest prints a peer connection state by name, so a failed sequence check reads like the expected sequence
 inline void PrintTo(RTC_PEER_CONNECTION_STATE state, std::ostream* os)
@@ -106,6 +109,8 @@ class WebRtcClientTestBase : public ::testing::Test {
     std::string offerIceUfragOverride;
     // How long connectTwoPeers waits for both peers to connect
     UINT32 connectTimeoutSeconds = 100;
+    // connectTwoPeers gives the offerer the answer only once the answerer sent a connectivity check
+    BOOL answererChecksFirst = FALSE;
 
     WebRtcClientTestBase();
 
@@ -335,6 +340,8 @@ class WebRtcClientTestBase : public ::testing::Test {
         return retStatus;
     }
 
+    // TRUE once the peer's ICE agent sent a connectivity check on a candidate pair
+    BOOL sentConnectivityCheck(PRtcPeerConnection pc);
     bool connectTwoPeers(PRtcPeerConnection offerPc, PRtcPeerConnection answerPc, PCHAR pOfferCertFingerprint = NULL,
                          PCHAR pAnswerCertFingerprint = NULL);
     // Waits up to timeout for the recorder to see state. Returns the states recorded up to and including the first

@@ -277,6 +277,24 @@ VOID WebRtcClientTestBase::clearJitterBufferForTest()
     }
 }
 
+BOOL WebRtcClientTestBase::sentConnectivityCheck(PRtcPeerConnection pc)
+{
+    PIceAgent pIceAgent = ((PKvsPeerConnection) pc)->pIceAgent;
+    PDoubleListNode pCurNode = NULL;
+    PIceCandidatePair pPair;
+    BOOL sent = FALSE;
+
+    MUTEX_LOCK(pIceAgent->lock);
+    doubleListGetHeadNode(pIceAgent->iceCandidatePairs, &pCurNode);
+    for (; pCurNode != NULL && !sent; pCurNode = pCurNode->pNext) {
+        pPair = (PIceCandidatePair) pCurNode->data;
+        sent = pPair->state == ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS || pPair->state == ICE_CANDIDATE_PAIR_STATE_SUCCEEDED ||
+            pPair->state == ICE_CANDIDATE_PAIR_STATE_FAILED;
+    }
+    MUTEX_UNLOCK(pIceAgent->lock);
+    return sent;
+}
+
 std::vector<RTC_PEER_CONNECTION_STATE> WebRtcClientTestBase::waitForState(PeerConnectionStateRecorder& recorder, RTC_PEER_CONNECTION_STATE state,
                                                                           UINT64 timeout)
 {
@@ -373,6 +391,15 @@ bool WebRtcClientTestBase::connectTwoPeers(PRtcPeerConnection offerPc, PRtcPeerC
 
     EXPECT_EQ(STATUS_SUCCESS, createAnswer(answerPc, &sdp));
     EXPECT_EQ(STATUS_SUCCESS, setLocalDescription(answerPc, &sdp));
+    // On Linux CI, sendto() can fail with EPERM when both peers send their first check at the same moment. The SDK then
+    // fails that pair for good, so the answerer sends first.
+    if (this->answererChecksFirst) {
+        UINT64 waitStart = GETTIME();
+        while (!sentConnectivityCheck(answerPc) && GETTIME() - waitStart < TEST_ANSWERER_FIRST_CHECK_TIMEOUT) {
+            THREAD_SLEEP(TEST_ANSWERER_FIRST_CHECK_POLL_INTERVAL);
+        }
+        DLOGD("Waited %" PRIu64 " ms for the answerer's first connectivity check", (GETTIME() - waitStart) / HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
     EXPECT_EQ(STATUS_SUCCESS, setRemoteDescription(offerPc, &sdp));
 
     if (pAnswerCertFingerprint != NULL) {
