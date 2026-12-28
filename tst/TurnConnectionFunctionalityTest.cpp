@@ -440,7 +440,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionOverUdpReachesReadyAndFail
     KvsIpAddress publicPeer, privatePeer;
     UINT64 turnReadyTimeout = GETTIME() + 10 * HUNDREDS_OF_NANOS_IN_A_SECOND;
 
-    initializeTestTurnConnection(KVS_SOCKET_PROTOCOL_UDP);
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection(KVS_SOCKET_PROTOCOL_UDP));
 
     // Keep the private peer, which the filter would skip, so that the server answers it with 403
     pTurnConnection->disableNonRoutablePeersFilterForRelay = TRUE;

@@ -239,7 +239,11 @@ STATUS turnConnectionIncomingDataHandler(PTurnConnection pTurnConnection, PBYTE 
     // that the requests go to (RFC 8656 section 3.2). Over TCP, the connection to the TURN server already ensures this
     if (pTurnConnection->protocol == KVS_SOCKET_PROTOCOL_UDP) {
         CHK_STATUS(getTurnConnectionIpAddress(pTurnConnection, &pTurnServerIp));
-        CHK_WARN(isSameIpAddress(pSrc, pTurnServerIp, TRUE), retStatus, "Dropping a datagram that does not come from the TURN server");
+        if (!isSameIpAddress(pSrc, pTurnServerIp, TRUE)) {
+            // Any host can send such datagrams, so a drop is not a warning
+            DLOGD("Dropping a datagram that does not come from the TURN server");
+            CHK(FALSE, retStatus);
+        }
     }
 
     remainingDataSize = bufferLen;
