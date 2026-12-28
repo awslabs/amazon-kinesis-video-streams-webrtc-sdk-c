@@ -73,8 +73,8 @@ jobs:
           TARGET_PACKAGES: ${{ matrix.compiler.install }}
         run: |
           set -f
-          apt-get update
-          apt-get install -y build-essential cmake git pkg-config file jq $TARGET_PACKAGES
+          ./scripts/retry.sh apt-get update --error-on=any
+          ./scripts/retry.sh apt-get install -y build-essential cmake git pkg-config file jq $TARGET_PACKAGES
         shell: bash
 
       # The matrix values come in through env, not ${{ }}, so quotes or $ in a
@@ -215,8 +215,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          apt-get update
-          apt-get install -y build-essential cmake git pkg-config file ${{ matrix.target.install }}
+          ./scripts/retry.sh apt-get update --error-on=any
+          ./scripts/retry.sh apt-get install -y build-essential cmake git pkg-config file ${{ matrix.target.install }}
 
       - name: Configure and build ${{ matrix.target.name }}, ${{ matrix.build-type.name }}, AWS-LC
         run: |

@@ -49,11 +49,11 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get -y install clang
+          ./scripts/retry.sh sudo apt-get update
+          ./scripts/retry.sh sudo apt-get -y install clang
 
           # AWS SDK CPP dependencies (for tests)
-          sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
+          ./scripts/retry.sh sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
 
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
@@ -101,11 +101,11 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get -y install clang
+          ./scripts/retry.sh sudo apt-get update
+          ./scripts/retry.sh sudo apt-get -y install clang
 
           # AWS SDK CPP dependencies (for tests)
-          sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
+          ./scripts/retry.sh sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
 
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
@@ -155,11 +155,11 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get -y install clang
+          ./scripts/retry.sh sudo apt-get update
+          ./scripts/retry.sh sudo apt-get -y install clang
 
           # AWS SDK CPP dependencies (for tests)
-          sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
+          ./scripts/retry.sh sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
 
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
@@ -211,11 +211,11 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get -y install clang
+          ./scripts/retry.sh sudo apt-get update
+          ./scripts/retry.sh sudo apt-get -y install clang
 
           # AWS SDK CPP dependencies (for tests)
-          sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
+          ./scripts/retry.sh sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
 
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
@@ -261,11 +261,11 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get -y install clang
+          ./scripts/retry.sh sudo apt-get update
+          ./scripts/retry.sh sudo apt-get -y install clang
 
           # AWS SDK CPP dependencies (for tests)
-          sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
+          ./scripts/retry.sh sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
 
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
@@ -328,11 +328,11 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get -y install clang
+          ./scripts/retry.sh sudo apt-get update
+          ./scripts/retry.sh sudo apt-get -y install clang
 
           # AWS SDK CPP dependencies (for tests)
-          sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
+          ./scripts/retry.sh sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
 
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
@@ -377,11 +377,11 @@ jobs:
         uses: actions/checkout@v6
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get -y install clang
+          ./scripts/retry.sh sudo apt-get update
+          ./scripts/retry.sh sudo apt-get -y install clang
 
           # AWS SDK CPP dependencies (for tests)
-          sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
+          ./scripts/retry.sh sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
 
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
