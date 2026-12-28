@@ -16,18 +16,25 @@ class TurnConnectionFunctionalityTest : public WebRtcClientTestBase {
     TurnChannelData turnChannelData[DEFAULT_TURN_CHANNEL_DATA_BUFFER_SIZE];
     UINT32 turnChannelDataCount = ARRAY_SIZE(turnChannelData);
 
+    // A failed ASSERT in a setup helper returns from the helper only, so every caller wraps the helper in ASSERT_NO_FATAL_FAILURE().
+    // Before a failing ASSERT, the helper frees the signaling client, the timer queue and the connection listener, if it created them.
     VOID initializeTestTurnConnection()
     {
-        UINT32 i, j, iceConfigCount, uriCount;
+        UINT32 i, j, iceConfigCount = 0, uriCount;
         IceServer iceServers[MAX_ICE_SERVERS_COUNT];
         PIceServer pTurnServer = NULL;
         KvsIpAddress localIpInterfaces[MAX_LOCAL_NETWORK_INTERFACE_COUNT];
         UINT32 localIpInterfaceCount = ARRAY_SIZE(localIpInterfaces);
         PKvsIpAddress pTurnSocketAddr = NULL;
         PSocketConnection pTurnSocket = NULL;
+        STATUS retStatus;
 
         // If this failed we will not be in the Connected state, need to bail out
-        ASSERT_EQ(STATUS_SUCCESS, initializeSignalingClient());
+        retStatus = initializeSignalingClient();
+        if (STATUS_FAILED(retStatus)) {
+            deinitializeSignalingClient();
+        }
+        ASSERT_EQ(STATUS_SUCCESS, retStatus);
 
         EXPECT_EQ(STATUS_SUCCESS, signalingClientGetIceConfigInfoCount(mSignalingClientHandle, &iceConfigCount));
 
@@ -46,9 +53,18 @@ class TurnConnectionFunctionalityTest : public WebRtcClientTestBase {
             }
         }
 
-        EXPECT_TRUE(pTurnServer != NULL);
+        if (pTurnServer == NULL) {
+            deinitializeSignalingClient();
+        }
+        ASSERT_TRUE(pTurnServer != NULL);
         EXPECT_EQ(STATUS_SUCCESS, timerQueueCreate(&timerQueueHandle));
         EXPECT_EQ(STATUS_SUCCESS, createConnectionListener(&pConnectionListener));
+        if (!IS_VALID_TIMER_QUEUE_HANDLE(timerQueueHandle) || pConnectionListener == NULL) {
+            EXPECT_EQ(STATUS_SUCCESS, freeConnectionListener(&pConnectionListener));
+            timerQueueFree(&timerQueueHandle);
+            deinitializeSignalingClient();
+        }
+        ASSERT_TRUE(IS_VALID_TIMER_QUEUE_HANDLE(timerQueueHandle) && pConnectionListener != NULL);
 
         EXPECT_EQ(STATUS_SUCCESS, getLocalhostIpAddresses(localIpInterfaces, &localIpInterfaceCount, NULL, 0));
         for (i = 0; i < localIpInterfaceCount; ++i) {
@@ -72,9 +88,15 @@ class TurnConnectionFunctionalityTest : public WebRtcClientTestBase {
                   createSocketConnection((KVS_IP_FAMILY_TYPE) pTurnServer->ipAddresses.ipv4Address.family, KVS_ICE_DEFAULT_TURN_PROTOCOL, NULL,
                                          &pTurnServer->ipAddresses.ipv4Address, (UINT64) this, onDataHandler, 0, &pTurnSocket));
         EXPECT_EQ(STATUS_SUCCESS, connectionListenerAddConnection(pConnectionListener, pTurnSocket));
-        ASSERT_EQ(STATUS_SUCCESS,
-                  createTurnConnection(pTurnServer, timerQueueHandle, TURN_CONNECTION_DATA_TRANSFER_MODE_DATA_CHANNEL, KVS_ICE_DEFAULT_TURN_PROTOCOL,
-                                       NULL, pTurnSocket, pConnectionListener, KVS_IP_FAMILY_TYPE_IPV4, &pTurnConnection));
+        retStatus =
+            createTurnConnection(pTurnServer, timerQueueHandle, TURN_CONNECTION_DATA_TRANSFER_MODE_DATA_CHANNEL, KVS_ICE_DEFAULT_TURN_PROTOCOL, NULL,
+                                 pTurnSocket, pConnectionListener, KVS_IP_FAMILY_TYPE_IPV4, &pTurnConnection);
+        if (STATUS_FAILED(retStatus)) {
+            EXPECT_EQ(STATUS_SUCCESS, freeConnectionListener(&pConnectionListener));
+            timerQueueFree(&timerQueueHandle);
+            deinitializeSignalingClient();
+        }
+        ASSERT_EQ(STATUS_SUCCESS, retStatus);
         EXPECT_EQ(STATUS_SUCCESS, connectionListenerStart(pConnectionListener));
     }
 
@@ -82,15 +104,20 @@ class TurnConnectionFunctionalityTest : public WebRtcClientTestBase {
     // turn connection so the TURN server rejects the authenticated Allocate with 401 UNAUTHORIZED.
     VOID initializeTestTurnConnectionWithBadCredential()
     {
-        UINT32 i, j, iceConfigCount, uriCount;
+        UINT32 i, j, iceConfigCount = 0, uriCount;
         IceServer iceServers[MAX_ICE_SERVERS_COUNT];
         PIceServer pTurnServer = NULL;
         KvsIpAddress localIpInterfaces[MAX_LOCAL_NETWORK_INTERFACE_COUNT];
         UINT32 localIpInterfaceCount = ARRAY_SIZE(localIpInterfaces);
         PKvsIpAddress pTurnSocketAddr = NULL;
         PSocketConnection pTurnSocket = NULL;
+        STATUS retStatus;
 
-        ASSERT_EQ(STATUS_SUCCESS, initializeSignalingClient());
+        retStatus = initializeSignalingClient();
+        if (STATUS_FAILED(retStatus)) {
+            deinitializeSignalingClient();
+        }
+        ASSERT_EQ(STATUS_SUCCESS, retStatus);
 
         EXPECT_EQ(STATUS_SUCCESS, signalingClientGetIceConfigInfoCount(mSignalingClientHandle, &iceConfigCount));
 
@@ -109,7 +136,10 @@ class TurnConnectionFunctionalityTest : public WebRtcClientTestBase {
             }
         }
 
-        EXPECT_TRUE(pTurnServer != NULL);
+        if (pTurnServer == NULL) {
+            deinitializeSignalingClient();
+        }
+        ASSERT_TRUE(pTurnServer != NULL);
 
         // Corrupt the credential: keep a valid username so the server issues a nonce/realm challenge,
         // but make the password wrong so the authenticated Allocate is rejected with 401 UNAUTHORIZED.
@@ -117,6 +147,12 @@ class TurnConnectionFunctionalityTest : public WebRtcClientTestBase {
 
         EXPECT_EQ(STATUS_SUCCESS, timerQueueCreate(&timerQueueHandle));
         EXPECT_EQ(STATUS_SUCCESS, createConnectionListener(&pConnectionListener));
+        if (!IS_VALID_TIMER_QUEUE_HANDLE(timerQueueHandle) || pConnectionListener == NULL) {
+            EXPECT_EQ(STATUS_SUCCESS, freeConnectionListener(&pConnectionListener));
+            timerQueueFree(&timerQueueHandle);
+            deinitializeSignalingClient();
+        }
+        ASSERT_TRUE(IS_VALID_TIMER_QUEUE_HANDLE(timerQueueHandle) && pConnectionListener != NULL);
 
         EXPECT_EQ(STATUS_SUCCESS, getLocalhostIpAddresses(localIpInterfaces, &localIpInterfaceCount, NULL, 0));
         for (i = 0; i < localIpInterfaceCount; ++i) {
@@ -140,9 +176,15 @@ class TurnConnectionFunctionalityTest : public WebRtcClientTestBase {
                   createSocketConnection((KVS_IP_FAMILY_TYPE) pTurnServer->ipAddresses.ipv4Address.family, KVS_ICE_DEFAULT_TURN_PROTOCOL, NULL,
                                          &pTurnServer->ipAddresses.ipv4Address, (UINT64) this, onDataHandler, 0, &pTurnSocket));
         EXPECT_EQ(STATUS_SUCCESS, connectionListenerAddConnection(pConnectionListener, pTurnSocket));
-        ASSERT_EQ(STATUS_SUCCESS,
-                  createTurnConnection(pTurnServer, timerQueueHandle, TURN_CONNECTION_DATA_TRANSFER_MODE_DATA_CHANNEL, KVS_ICE_DEFAULT_TURN_PROTOCOL,
-                                       NULL, pTurnSocket, pConnectionListener, KVS_IP_FAMILY_TYPE_IPV4, &pTurnConnection));
+        retStatus =
+            createTurnConnection(pTurnServer, timerQueueHandle, TURN_CONNECTION_DATA_TRANSFER_MODE_DATA_CHANNEL, KVS_ICE_DEFAULT_TURN_PROTOCOL, NULL,
+                                 pTurnSocket, pConnectionListener, KVS_IP_FAMILY_TYPE_IPV4, &pTurnConnection);
+        if (STATUS_FAILED(retStatus)) {
+            EXPECT_EQ(STATUS_SUCCESS, freeConnectionListener(&pConnectionListener));
+            timerQueueFree(&timerQueueHandle);
+            deinitializeSignalingClient();
+        }
+        ASSERT_EQ(STATUS_SUCCESS, retStatus);
         EXPECT_EQ(STATUS_SUCCESS, connectionListenerStart(pConnectionListener));
     }
 
@@ -167,7 +209,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionReceiveRelayedAddress)
     KvsIpAddress relayAddress;
     BOOL relayAddressReceived = FALSE;
 
-    initializeTestTurnConnection();
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection());
 
     MEMSET(&relayAddress, 0x00, SIZEOF(KvsIpAddress));
 
@@ -198,7 +240,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionFiltersNonRoutablePeers)
     KvsIpAddress nonRoutablePeer; // 192.168.1.1 (RFC 1918 private)
     KvsIpAddress routablePeer;    // 77.1.1.1 (public)
 
-    initializeTestTurnConnection();
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection());
 
     MEMSET(&nonRoutablePeer, 0x00, SIZEOF(KvsIpAddress));
     nonRoutablePeer.family = KVS_IP_FAMILY_TYPE_IPV4;
@@ -251,7 +293,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionRefreshPermissionTest)
     KvsIpAddress turnPeerAddr;
     UINT64 turnReadyTimeout = GETTIME() + 10 * HUNDREDS_OF_NANOS_IN_A_SECOND;
 
-    initializeTestTurnConnection();
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection());
 
     turnPeerAddr.port = (UINT16) getInt16(8080);
     turnPeerAddr.family = KVS_IP_FAMILY_TYPE_IPV4;
@@ -349,7 +391,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionBadCredentialFailsFast)
     // Overall wait can exceed the allocation timeout so a regression (loop-until-timeout) is still observed.
     UINT64 timeout = GETTIME() + 20 * HUNDREDS_OF_NANOS_IN_A_SECOND;
 
-    initializeTestTurnConnectionWithBadCredential();
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnectionWithBadCredential());
 
     turnPeerAddr.port = (UINT16) getInt16(8080);
     turnPeerAddr.family = KVS_IP_FAMILY_TYPE_IPV4;
@@ -399,7 +441,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionShutdownCompleteBeforeTime
     KvsIpAddress turnPeerAddr;
     UINT64 turnReadyTimeout = GETTIME() + 10 * HUNDREDS_OF_NANOS_IN_A_SECOND;
 
-    initializeTestTurnConnection();
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection());
 
     turnPeerAddr.port = (UINT16) getInt16(8080);
     turnPeerAddr.family = KVS_IP_FAMILY_TYPE_IPV4;
@@ -442,7 +484,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionShutdownAsync)
     UINT64 shutdownTimeout;
     UINT64 turnReadyTimeout = GETTIME() + 10 * HUNDREDS_OF_NANOS_IN_A_SECOND;
 
-    initializeTestTurnConnection();
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection());
 
     turnPeerAddr.port = (UINT16) getInt16(8080);
     turnPeerAddr.family = KVS_IP_FAMILY_TYPE_IPV4;
@@ -493,7 +535,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionShutdownWithAllocationRemo
     BOOL connectionRemovedFromListener = TRUE;
     UINT32 i;
 
-    initializeTestTurnConnection();
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection());
     pTurnSocketConnection = pTurnConnection->pControlChannel;
 
     EXPECT_EQ(STATUS_SUCCESS, turnConnectionStart(pTurnConnection));
@@ -553,7 +595,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionShutdownWithoutAllocationR
     BOOL connectionRemovedFromListener = TRUE;
     UINT32 i;
 
-    initializeTestTurnConnection();
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection());
     pTurnSocketConnection = pTurnConnection->pControlChannel;
 
     EXPECT_EQ(STATUS_SUCCESS, turnConnectionStart(pTurnConnection));
@@ -612,7 +654,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionShutdownAfterFailure)
     UINT32 i;
     BOOL connectionRemovedFromListener = TRUE;
 
-    initializeTestTurnConnection();
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection());
     pTurnSocketConnection = pTurnConnection->pControlChannel;
 
     EXPECT_EQ(STATUS_SUCCESS, turnConnectionStart(pTurnConnection));
@@ -715,7 +757,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionReceivePartialChannelMessa
     UINT64 turnReadyTimeout = GETTIME() + 10 * HUNDREDS_OF_NANOS_IN_A_SECOND;
     PBYTE pCurrent = NULL;
 
-    initializeTestTurnConnection();
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection());
 
     turnPeerAddr.port = (UINT16) getInt16(8080);
     turnPeerAddr.family = KVS_IP_FAMILY_TYPE_IPV4;
@@ -1076,7 +1118,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionReceiveChannelDataMixedWit
     UINT32 turnChannelDataCount = ARRAY_SIZE(turnChannelData);
     UINT64 turnReadyTimeout = GETTIME() + 10 * HUNDREDS_OF_NANOS_IN_A_SECOND;
 
-    initializeTestTurnConnection();
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection());
 
     turnPeerAddr.port = (UINT16) getInt16(8080);
     turnPeerAddr.family = KVS_IP_FAMILY_TYPE_IPV4;
@@ -1128,7 +1170,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionCallMultipleTurnSendDataIn
     UINT32 i, j;
     UINT64 turnReadyTimeout = GETTIME() + 10 * HUNDREDS_OF_NANOS_IN_A_SECOND;
 
-    initializeTestTurnConnection();
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection());
 
     turnPeerAddr.port = (UINT16) getInt16(8080);
     turnPeerAddr.family = KVS_IP_FAMILY_TYPE_IPV4;
