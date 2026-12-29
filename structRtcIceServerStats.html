@@ -142,7 +142,7 @@ Public Attributes</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>Ice server index to get stats from. Not available in spec! Needs to be populated by the application to get specific server stats </p>
+<p>Ice server index to get stats from. Not available in spec! Needs to be populated by the application to get specific server stats. It counts only the servers in use. Empty entries and servers that fail to parse are skipped, so it can be lower than the index in <a class="el" href="group__StatusCodes.html#gabfdc739c5ecb2b1e3ff01afc467d2605" title="A server that fails to parse is skipped and logged.">RtcConfiguration.iceServers</a>. url names the server. </p>
 
 </div>
 </div>

@@ -26,6 +26,5 @@ var searchData=
   ['availableoutgoingbitrate_23',['availableOutgoingBitrate',['../structRtcIceCandidatePairStats.html#aeae7374e6537fe6c578a08b803fe4475',1,'RtcIceCandidatePairStats::availableOutgoingBitrate'],['../structRtcIceCandidatePairDiagnostics.html#a80ff33884370d7f1f6fc322bdbb1a956',1,'RtcIceCandidatePairDiagnostics::availableOutgoingBitrate']]],
   ['averagertcpinterval_24',['averageRtcpInterval',['../structRtcOutboundRtpStreamStats.html#a314c0adc68d070905a9ace7d7c63422f',1,'RtcOutboundRtpStreamStats::averageRtcpInterval'],['../structRtcInboundRtpStreamStats.html#afe4c12d16c035ad3e5f3aea44874780f',1,'RtcInboundRtpStreamStats::averageRtcpInterval']]],
   ['await_25',['await',['../structThreadTracker.html#a8ffbec95013f948763acdf71e342931f',1,'ThreadTracker']]],
-  ['awaitingdcepack_26',['awaitingDcepAck',['../structKvsDataChannel.html#ab849e040b10c6c4804e65c3a6a4cd641',1,'KvsDataChannel']]],
-  ['awaitingofferaftericerestart_27',['awaitingOfferAfterIceRestart',['../structKvsPeerConnection.html#af7b8969ca0bc30a844cf4951410293f9',1,'KvsPeerConnection']]]
+  ['awaitingdcepack_26',['awaitingDcepAck',['../structKvsDataChannel.html#ab849e040b10c6c4804e65c3a6a4cd641',1,'KvsDataChannel']]]
 ];

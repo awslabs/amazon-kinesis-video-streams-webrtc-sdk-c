@@ -57,10 +57,9 @@ var searchData=
   ['await_54',['await',['../structThreadTracker.html#a8ffbec95013f948763acdf71e342931f',1,'ThreadTracker']]],
   ['awaitforthreadtermination_55',['awaitForThreadTermination',['../Signaling_8c.html#a653edfffd5d129d08f5971d91f16fc5e',1,'awaitForThreadTermination(PThreadTracker pThreadTracker, UINT64 timeout):&#160;Signaling.c'],['../Signaling_8h.html#a817fc607d9d5a4ecfad60cb0e4c73185',1,'awaitForThreadTermination(PThreadTracker, UINT64):&#160;Signaling.c']]],
   ['awaitingdcepack_56',['awaitingDcepAck',['../structKvsDataChannel.html#ab849e040b10c6c4804e65c3a6a4cd641',1,'KvsDataChannel']]],
-  ['awaitingofferaftericerestart_57',['awaitingOfferAfterIceRestart',['../structKvsPeerConnection.html#af7b8969ca0bc30a844cf4951410293f9',1,'KvsPeerConnection']]],
-  ['aws_5faccount_5fid_5flength_58',['AWS_ACCOUNT_ID_LENGTH',['../ChannelInfo_8c.html#a40af1f927e75758b31f06d8ff77ee58f',1,'ChannelInfo.c']]],
-  ['aws_5fkvs_5farn_5fcode_5flength_59',['AWS_KVS_ARN_CODE_LENGTH',['../ChannelInfo_8c.html#ad6f47732083d8e0f3c785fee249ac181',1,'ChannelInfo.c']]],
-  ['aws_5fsig_5fv4_5fheader_5fhost_60',['AWS_SIG_V4_HEADER_HOST',['../LwsApiCalls_8h.html#adf01bc0b645c345c66976fa48f390aea',1,'LwsApiCalls.h']]],
-  ['awslcchecklwstlslibrary_61',['awsLcCheckLwsTlsLibrary',['../LwsApiCalls__awslc_8c.html#abf03df96cf7d7e7d3ab75ad8803fcf0a',1,'LwsApiCalls_awslc.c']]],
-  ['awslcpqc_2eh_62',['AwsLcPqc.h',['../AwsLcPqc_8h.html',1,'']]]
+  ['aws_5faccount_5fid_5flength_57',['AWS_ACCOUNT_ID_LENGTH',['../ChannelInfo_8c.html#a40af1f927e75758b31f06d8ff77ee58f',1,'ChannelInfo.c']]],
+  ['aws_5fkvs_5farn_5fcode_5flength_58',['AWS_KVS_ARN_CODE_LENGTH',['../ChannelInfo_8c.html#ad6f47732083d8e0f3c785fee249ac181',1,'ChannelInfo.c']]],
+  ['aws_5fsig_5fv4_5fheader_5fhost_59',['AWS_SIG_V4_HEADER_HOST',['../LwsApiCalls_8h.html#adf01bc0b645c345c66976fa48f390aea',1,'LwsApiCalls.h']]],
+  ['awslcchecklwstlslibrary_60',['awsLcCheckLwsTlsLibrary',['../LwsApiCalls__awslc_8c.html#abf03df96cf7d7e7d3ab75ad8803fcf0a',1,'LwsApiCalls_awslc.c']]],
+  ['awslcpqc_2eh_61',['AwsLcPqc.h',['../AwsLcPqc_8h.html',1,'']]]
 ];

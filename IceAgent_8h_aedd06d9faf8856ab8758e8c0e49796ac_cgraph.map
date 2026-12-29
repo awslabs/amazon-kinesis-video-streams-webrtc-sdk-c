@@ -1,17 +1,15 @@
 <map id="iceAgentRestart" name="iceAgentRestart">
-<area shape="rect" id="Node000001" title=" " alt="" coords="5,315,131,342"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="5,289,131,317"/>
 <area shape="rect" id="Node000002" href="$ConnectionListener_8c.html#aadef069d7cf4137e975a3d91c8a46400" title=" " alt="" coords="427,169,625,214"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="77,313,117,267,145,243,178,223,235,203,296,190,356,184,414,183,409,186,356,189,296,195,237,208,180,228,149,247,121,271,82,316"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="82,287,123,254,149,237,178,223,236,206,297,194,414,187,410,189,298,200,237,211,180,228,152,241,126,258,86,291"/>
 <area shape="rect" id="Node000011" href="$IceAgent_8c.html#a76f0508cf719814537ce707e3f524407" title=" " alt="" coords="193,237,349,265"/>
-<area shape="poly" id="edge10_Node000001_Node000011" title=" " alt="" coords="96,312,178,275,203,269,199,272,180,280,99,316"/>
+<area shape="poly" id="edge10_Node000001_Node000011" title=" " alt="" coords="124,286,201,268,197,271,126,291"/>
 <area shape="rect" id="Node000013" href="$SocketConnection_8c.html#aeea1e134b1c24f7138c4784b9b146e6b" title=" " alt="" coords="444,357,608,385"/>
-<area shape="poly" id="edge12_Node000001_Node000013" title=" " alt="" coords="131,332,430,360,427,365,131,337"/>
+<area shape="poly" id="edge12_Node000001_Node000013" title=" " alt="" coords="126,315,179,326,310,346,432,361,427,363,309,351,178,331,127,320"/>
 <area shape="rect" id="Node000024" href="$TurnConnection_8c.html#aae1ee157e839fde1869e664af4424c6a" title=" " alt="" coords="197,289,344,317"/>
-<area shape="poly" id="edge24_Node000001_Node000024" title=" " alt="" coords="130,318,184,313,180,316,132,323"/>
-<area shape="rect" id="Node000027" href="$IceAgent_8c.html#a7c54f3d7361944befe17aa144bf3fc12" title=" " alt="" coords="179,392,362,436"/>
-<area shape="poly" id="edge30_Node000001_Node000027" title=" " alt="" coords="103,340,204,384,200,386,103,346"/>
-<area shape="rect" id="Node000028" href="$TurnConnection_8c.html#acafa7ed7d0b238b1a6b27a78280712f8" title=" " alt="" coords="179,460,363,488"/>
-<area shape="poly" id="edge31_Node000001_Node000028" title=" " alt="" coords="79,340,120,393,148,422,180,446,190,454,185,453,177,451,144,426,116,396,78,345"/>
+<area shape="poly" id="edge24_Node000001_Node000024" title=" " alt="" coords="130,301,184,302,180,305,132,306"/>
+<area shape="rect" id="Node000027" href="$TurnConnection_8c.html#acafa7ed7d0b238b1a6b27a78280712f8" title=" " alt="" coords="179,391,363,418"/>
+<area shape="poly" id="edge30_Node000001_Node000027" title=" " alt="" coords="89,315,131,342,180,370,210,384,205,385,177,375,128,347,89,320"/>
 <area shape="rect" id="Node000003" href="$SocketConnection_8c.html#ae1067d81a0037b1cb7e2275d55b554a4" title=" " alt="" coords="715,177,895,205"/>
 <area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="625,189,702,190,697,192,626,194"/>
 <area shape="rect" id="Node000004" href="$Dtls__openssl_8c.html#a1fc56b3d164da5001e7fdd9463e0a281" title=" " alt="" coords="969,109,1128,137"/>
