@@ -125,7 +125,7 @@ STATUS createIceAgent(PCHAR username, PCHAR password, PIceAgentCallbacks pIceAge
                                  (PRtcIceServerDiagnostics) MEMCALLOC(1, SIZEOF(RtcIceServerDiagnostics))),
                         STATUS_NOT_ENOUGH_MEMORY);
                     pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount]->port =
-                        (INT32) getInt16(pIceAgent->iceServers[pIceAgent->iceServersCount].ipAddresses.ipv4Address.port);
+                        (INT32) (UINT16) getInt16(pIceAgent->iceServers[pIceAgent->iceServersCount].ipAddresses.ipv4Address.port);
                     switch (pIceAgent->iceServers[pIceAgent->iceServersCount].scheme) {
                         case ICE_SERVER_SCHEME_STUN:
                             STRCPY(pIceAgent->pRtcIceServerDiagnostics[pIceAgent->iceServersCount]->protocol, ICE_TRANSPORT_TYPE_UDP);
