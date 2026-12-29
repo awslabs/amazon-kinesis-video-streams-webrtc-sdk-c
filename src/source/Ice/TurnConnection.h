@@ -138,6 +138,8 @@ struct __TurnConnection {
     // UDP allows stale challenge responses to arrive after we have already authenticated.
     // Note: retransmits of the authenticated Allocate reuse the same packet, hence the same transaction id,
     // so a single stored id correctly matches the 401 for any of those retransmits.
+    // An Allocate success response must also match this id: it answers the authenticated Allocate. The first one
+    // ends the Allocate and clears authTransactionIdSet, so a later copy is dropped.
     BYTE authTransactionId[STUN_TRANSACTION_ID_LEN];
     BOOL authTransactionIdSet;
     // Set by the receive path when the server rejects our authenticated credentials; read by the state
@@ -166,6 +168,8 @@ struct __TurnConnection {
     PStunPacket pTurnPacket;
     PStunPacket pTurnCreatePermissionPacket;
     PStunPacket pTurnChannelBindPacket;
+    // Refresh request, also sent with LIFETIME 0 as the deallocation. Its transaction id is the one of the Refresh in
+    // progress, or of the next Refresh
     PStunPacket pTurnAllocationRefreshPacket;
 
     KvsIpAddress hostAddress;

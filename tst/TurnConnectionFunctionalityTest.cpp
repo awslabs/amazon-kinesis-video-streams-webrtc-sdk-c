@@ -93,7 +93,8 @@ class TurnConnectionFunctionalityTest : public WebRtcClientTestBase {
     }
 
     // A TURN connection to a server at 127.0.0.1:3478 with two peers that wait on CreatePermission. It holds the
-    // long-term key, as after the 401 challenge. It is never started, so nothing is sent: the tests feed it responses
+    // long-term key, as after the 401 challenge. It is never started: the tests feed it responses. The Refresh tests
+    // send Refresh requests to that address, where no server listens
     VOID initializeOfflineTurnConnection(KVS_SOCKET_PROTOCOL protocol)
     {
         PSocketConnection pTurnSocket = NULL;
@@ -160,6 +161,77 @@ class TurnConnectionFunctionalityTest : public WebRtcClientTestBase {
         EXPECT_EQ(STATUS_SUCCESS, freeStunPacket(&pStunPacket));
 
         return size;
+    }
+
+    // Computes MESSAGE-INTEGRITY again for a serialized message that ends with it
+    static STATUS resignTurnResponse(PBYTE key, PBYTE pBuffer, UINT32 size)
+    {
+        STATUS retStatus = STATUS_SUCCESS;
+        UINT32 hmacLen = 0;
+
+        CHK(size >= STUN_HEADER_LEN + STUN_ATTRIBUTE_HEADER_LEN + STUN_HMAC_VALUE_LEN, STATUS_INVALID_ARG);
+        KVS_SHA1_HMAC(key, KVS_MD5_DIGEST_LENGTH, pBuffer, size - STUN_ATTRIBUTE_HEADER_LEN - STUN_HMAC_VALUE_LEN,
+                      pBuffer + size - STUN_HMAC_VALUE_LEN, &hmacLen);
+
+    CleanUp:
+        return retStatus;
+    }
+
+    // Serializes an Allocate or Refresh success response with LIFETIME, and with XOR-RELAYED-ADDRESS when pRelayAddress
+    // is not NULL. With sign, it carries MESSAGE-INTEGRITY computed with the long-term key, as the TURN server sends it
+    UINT32 packageAllocationResponse(STUN_PACKET_TYPE type, PBYTE transactionId, UINT32 lifetime, PKvsIpAddress pRelayAddress, BOOL sign,
+                                     PBYTE pBuffer, UINT32 bufferLen)
+    {
+        PStunPacket pStunPacket = NULL;
+        PBYTE key = sign ? pTurnConnection->longTermKey : NULL;
+        UINT32 size = 0, keyLen = sign ? KVS_MD5_DIGEST_LENGTH : 0;
+
+        EXPECT_EQ(STATUS_SUCCESS, createStunPacket(type, transactionId, &pStunPacket));
+        if (pRelayAddress != NULL) {
+            // The serializer does not write XOR-RELAYED-ADDRESS, which only a TURN server sends. XOR-MAPPED-ADDRESS has the same
+            // encoding (RFC 8656 section 18.5), so it is written first and gets the XOR-RELAYED-ADDRESS type below
+            EXPECT_EQ(STATUS_SUCCESS, appendStunAddressAttribute(pStunPacket, STUN_ATTRIBUTE_TYPE_XOR_MAPPED_ADDRESS, pRelayAddress));
+        }
+        EXPECT_EQ(STATUS_SUCCESS, appendStunLifetimeAttribute(pStunPacket, lifetime));
+        // Without FINGERPRINT, so MESSAGE-INTEGRITY is the last attribute. The first call gets the size
+        EXPECT_EQ(STATUS_SUCCESS, serializeStunPacket(pStunPacket, key, keyLen, sign, FALSE, NULL, &size));
+        if (size > bufferLen) {
+            ADD_FAILURE() << "A response of " << size << " bytes does not fit in " << bufferLen << " bytes";
+            EXPECT_EQ(STATUS_SUCCESS, freeStunPacket(&pStunPacket));
+            return 0;
+        }
+        EXPECT_EQ(STATUS_SUCCESS, serializeStunPacket(pStunPacket, key, keyLen, sign, FALSE, pBuffer, &size));
+        EXPECT_EQ(STATUS_SUCCESS, freeStunPacket(&pStunPacket));
+
+        if (pRelayAddress != NULL) {
+            // The address is the first attribute
+            putInt16((PINT16) (pBuffer + STUN_HEADER_LEN), (INT16) STUN_ATTRIBUTE_TYPE_XOR_RELAYED_ADDRESS);
+            if (sign) {
+                EXPECT_EQ(STATUS_SUCCESS, resignTurnResponse(pTurnConnection->longTermKey, pBuffer, size));
+            }
+        }
+
+        return size;
+    }
+
+    // Puts the offline connection in the state after the Allocate success: it holds an allocation that is due for a
+    // Refresh, and the Refresh packet that executeCreatePermissionTurnState creates
+    VOID giveOfflineTurnConnectionAnAllocation()
+    {
+        ASSERT_EQ(STATUS_SUCCESS, createStunPacket(STUN_PACKET_TYPE_REFRESH, NULL, &pTurnConnection->pTurnAllocationRefreshPacket));
+        ASSERT_EQ(STATUS_SUCCESS,
+                  appendStunLifetimeAttribute(pTurnConnection->pTurnAllocationRefreshPacket, DEFAULT_TURN_ALLOCATION_LIFETIME_SECONDS));
+        ASSERT_EQ(STATUS_SUCCESS, appendStunUsernameAttribute(pTurnConnection->pTurnAllocationRefreshPacket, offlineTurnServer.username));
+        ASSERT_EQ(STATUS_SUCCESS, appendStunRealmAttribute(pTurnConnection->pTurnAllocationRefreshPacket, (PCHAR) "realm"));
+        ASSERT_EQ(STATUS_SUCCESS, appendStunNonceAttribute(pTurnConnection->pTurnAllocationRefreshPacket, (PBYTE) "nonce", 5));
+        ATOMIC_STORE_BOOL(&pTurnConnection->hasAllocation, TRUE);
+        pTurnConnection->allocationExpirationTime = GETTIME();
+    }
+
+    // The transaction id that the next Refresh request goes out with
+    VOID getRefreshRequestId(PBYTE transactionId)
+    {
+        MEMCPY(transactionId, pTurnConnection->pTurnAllocationRefreshPacket->header.transactionId, STUN_TRANSACTION_ID_LEN);
     }
 
     // Passes one datagram from pSrc to the TURN connection, as the socket listener does
@@ -1634,6 +1706,227 @@ TEST_F(TurnConnectionFunctionalityTest, turnErrorFailsOnlyPeerWaitingOnThatReque
     EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
     EXPECT_EQ(TURN_PEER_CONN_STATE_FAILED, peerState(0));
 
+    freeOfflineTurnConnection();
+}
+
+// An Allocate success response sets up the allocation only when it answers the signed Allocate request and carries
+// MESSAGE-INTEGRITY (RFC 8489 sections 6.3 and 9.2.5). Before the signed Allocate is sent, no response matches, also not
+// one with the all-zero id that the unset authTransactionId holds
+TEST_F(TurnConnectionFunctionalityTest, turnAllocateSuccessMustAnswerSignedAllocate)
+{
+    BYTE zeroId[STUN_TRANSACTION_ID_LEN] = {0}, allocateId[STUN_TRANSACTION_ID_LEN], otherId[STUN_TRANSACTION_ID_LEN],
+         nearId[STUN_TRANSACTION_ID_LEN];
+    BYTE buffer[STUN_PACKET_ALLOCATION_SIZE];
+    KvsIpAddress relayAddress;
+    CHAR ipAddrStr[KVS_IP_ADDRESS_STRING_BUFFER_LEN];
+    UINT64 expirationTime;
+    UINT32 size;
+
+    setIpv4Address(&relayAddress, 198, 51, 100, 7, 4242);
+    MEMSET(allocateId, 0x5a, SIZEOF(allocateId));
+    MEMSET(otherId, 0xa5, SIZEOF(otherId));
+    // Differs from the Allocate's id only in the last byte
+    MEMCPY(nearId, allocateId, SIZEOF(nearId));
+    nearId[STUN_TRANSACTION_ID_LEN - 1] ^= 0x01;
+
+    for (KVS_SOCKET_PROTOCOL protocol : {KVS_SOCKET_PROTOCOL_UDP, KVS_SOCKET_PROTOCOL_TCP}) {
+        SCOPED_TRACE(protocol == KVS_SOCKET_PROTOCOL_UDP ? "UDP" : "TCP");
+        // Over TCP, the socket listener passes no source address
+        PKvsIpAddress pSrc = protocol == KVS_SOCKET_PROTOCOL_UDP ? &offlineTurnServer.ipAddresses.ipv4Address : NULL;
+        ASSERT_NO_FATAL_FAILURE(initializeOfflineTurnConnection(protocol));
+
+        // Before the signed Allocate
+        size = packageAllocationResponse(STUN_PACKET_TYPE_ALLOCATE_SUCCESS_RESPONSE, zeroId, 600, &relayAddress, TRUE, buffer, SIZEOF(buffer));
+        EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, pSrc));
+        EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pTurnConnection->hasAllocation));
+
+        // executeAllocationTurnState keeps the id of the signed Allocate
+        MEMCPY(pTurnConnection->authTransactionId, allocateId, STUN_TRANSACTION_ID_LEN);
+        pTurnConnection->authTransactionIdSet = TRUE;
+
+        // Signed responses with other ids
+        for (PBYTE id : {otherId, nearId}) {
+            size = packageAllocationResponse(STUN_PACKET_TYPE_ALLOCATE_SUCCESS_RESPONSE, id, 600, &relayAddress, TRUE, buffer, SIZEOF(buffer));
+            EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, pSrc));
+            EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pTurnConnection->hasAllocation));
+        }
+
+        // A response with the id but without MESSAGE-INTEGRITY
+        size = packageAllocationResponse(STUN_PACKET_TYPE_ALLOCATE_SUCCESS_RESPONSE, allocateId, 600, &relayAddress, FALSE, buffer, SIZEOF(buffer));
+        EXPECT_EQ(STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND, feedTurnConnection(buffer, size, pSrc));
+        EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pTurnConnection->hasAllocation));
+        EXPECT_FALSE(IS_VALID_TIMESTAMP(pTurnConnection->allocationExpirationTime));
+        EXPECT_EQ(0, pTurnConnection->relayAddress.family);
+
+        // The signed response to the signed Allocate
+        size = packageAllocationResponse(STUN_PACKET_TYPE_ALLOCATE_SUCCESS_RESPONSE, allocateId, 600, &relayAddress, TRUE, buffer, SIZEOF(buffer));
+        EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, pSrc));
+        EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pTurnConnection->hasAllocation));
+        EXPECT_TRUE(IS_VALID_TIMESTAMP(pTurnConnection->allocationExpirationTime));
+        EXPECT_EQ(STATUS_SUCCESS, getIpAddrStr(&pTurnConnection->relayAddress, ipAddrStr, ARRAY_SIZE(ipAddrStr)));
+        EXPECT_STREQ("198.51.100.7", ipAddrStr);
+        EXPECT_EQ(4242, (UINT16) getInt16(pTurnConnection->relayAddress.port));
+
+        // The Allocate is done, so the same response again answers no request in progress
+        expirationTime = pTurnConnection->allocationExpirationTime - HUNDREDS_OF_NANOS_IN_A_SECOND;
+        pTurnConnection->allocationExpirationTime = expirationTime;
+        EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, pSrc));
+        EXPECT_EQ(expirationTime, pTurnConnection->allocationExpirationTime);
+
+        freeOfflineTurnConnection();
+    }
+}
+
+// A Refresh success response changes the allocation only when it answers the Refresh request in progress and carries
+// MESSAGE-INTEGRITY. Each Refresh gets a new id, so a response to an earlier Refresh, or the same response again, does not
+// change it. Retransmissions of a Refresh keep its id
+TEST_F(TurnConnectionFunctionalityTest, turnRefreshSuccessMustAnswerRefreshInProgress)
+{
+    BYTE refreshId[STUN_TRANSACTION_ID_LEN], nextRefreshId[STUN_TRANSACTION_ID_LEN], otherId[STUN_TRANSACTION_ID_LEN],
+        nearId[STUN_TRANSACTION_ID_LEN];
+    BYTE buffer[STUN_PACKET_ALLOCATION_SIZE];
+    UINT64 sentinelExpirationTime;
+    UINT32 size;
+
+    MEMSET(otherId, 0xa5, SIZEOF(otherId));
+
+    for (KVS_SOCKET_PROTOCOL protocol : {KVS_SOCKET_PROTOCOL_UDP, KVS_SOCKET_PROTOCOL_TCP}) {
+        SCOPED_TRACE(protocol == KVS_SOCKET_PROTOCOL_UDP ? "UDP" : "TCP");
+        PKvsIpAddress pSrc = protocol == KVS_SOCKET_PROTOCOL_UDP ? &offlineTurnServer.ipAddresses.ipv4Address : NULL;
+        ASSERT_NO_FATAL_FAILURE(initializeOfflineTurnConnection(protocol));
+
+        // Before the allocation, the Refresh request does not exist yet
+        size = packageAllocationResponse(STUN_PACKET_TYPE_REFRESH_SUCCESS_RESPONSE, otherId, 600, NULL, TRUE, buffer, SIZEOF(buffer));
+        EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, pSrc));
+
+        ASSERT_NO_FATAL_FAILURE(giveOfflineTurnConnectionAnAllocation());
+
+        // The Refresh is due, so it is sent, and sent again a second later with the same id
+        getRefreshRequestId(refreshId);
+        EXPECT_EQ(STATUS_SUCCESS, turnConnectionRefreshAllocation(pTurnConnection));
+        EXPECT_NE(0u, pTurnConnection->nextAllocationRefreshTime);
+        pTurnConnection->nextAllocationRefreshTime = 0;
+        EXPECT_EQ(STATUS_SUCCESS, turnConnectionRefreshAllocation(pTurnConnection));
+        EXPECT_NE(0u, pTurnConnection->nextAllocationRefreshTime);
+        getRefreshRequestId(nextRefreshId);
+        EXPECT_EQ(0, MEMCMP(refreshId, nextRefreshId, STUN_TRANSACTION_ID_LEN));
+        sentinelExpirationTime = pTurnConnection->allocationExpirationTime;
+        // Differs from the Refresh's id only in the last byte
+        MEMCPY(nearId, refreshId, SIZEOF(nearId));
+        nearId[STUN_TRANSACTION_ID_LEN - 1] ^= 0x01;
+
+        // Signed responses with other ids, with a large LIFETIME and with LIFETIME 0
+        for (PBYTE id : {otherId, nearId}) {
+            for (UINT32 lifetime : {3600u, 0u}) {
+                size = packageAllocationResponse(STUN_PACKET_TYPE_REFRESH_SUCCESS_RESPONSE, id, lifetime, NULL, TRUE, buffer, SIZEOF(buffer));
+                EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, pSrc));
+                EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pTurnConnection->hasAllocation)) << "LIFETIME " << lifetime;
+                EXPECT_EQ(sentinelExpirationTime, pTurnConnection->allocationExpirationTime) << "LIFETIME " << lifetime;
+            }
+        }
+
+        // Responses with the id but without MESSAGE-INTEGRITY
+        for (UINT32 lifetime : {3600u, 0u}) {
+            size = packageAllocationResponse(STUN_PACKET_TYPE_REFRESH_SUCCESS_RESPONSE, refreshId, lifetime, NULL, FALSE, buffer, SIZEOF(buffer));
+            EXPECT_EQ(STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND, feedTurnConnection(buffer, size, pSrc));
+            EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pTurnConnection->hasAllocation)) << "LIFETIME " << lifetime;
+            EXPECT_EQ(sentinelExpirationTime, pTurnConnection->allocationExpirationTime) << "LIFETIME " << lifetime;
+        }
+
+        // The signed response to the Refresh extends the allocation, and the next Refresh gets a new id
+        size = packageAllocationResponse(STUN_PACKET_TYPE_REFRESH_SUCCESS_RESPONSE, refreshId, 600, NULL, TRUE, buffer, SIZEOF(buffer));
+        EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, pSrc));
+        EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pTurnConnection->hasAllocation));
+        EXPECT_GT(pTurnConnection->allocationExpirationTime, sentinelExpirationTime);
+        getRefreshRequestId(nextRefreshId);
+        EXPECT_NE(0, MEMCMP(refreshId, nextRefreshId, STUN_TRANSACTION_ID_LEN));
+
+        // The same response again does not change the allocation
+        pTurnConnection->allocationExpirationTime = sentinelExpirationTime;
+        EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, pSrc));
+        EXPECT_EQ(sentinelExpirationTime, pTurnConnection->allocationExpirationTime);
+
+        // The next Refresh goes out with its new id, and its signed response extends the allocation
+        pTurnConnection->nextAllocationRefreshTime = 0;
+        EXPECT_EQ(STATUS_SUCCESS, turnConnectionRefreshAllocation(pTurnConnection));
+        EXPECT_NE(0u, pTurnConnection->nextAllocationRefreshTime);
+        getRefreshRequestId(refreshId);
+        EXPECT_EQ(0, MEMCMP(refreshId, nextRefreshId, STUN_TRANSACTION_ID_LEN));
+        size = packageAllocationResponse(STUN_PACKET_TYPE_REFRESH_SUCCESS_RESPONSE, refreshId, 600, NULL, TRUE, buffer, SIZEOF(buffer));
+        EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, pSrc));
+        EXPECT_GT(pTurnConnection->allocationExpirationTime, sentinelExpirationTime);
+
+        freeOfflineTurnConnection();
+    }
+}
+
+// The deallocation is a Refresh with LIFETIME 0 and a new id, kept by its retransmissions. Only a signed success response
+// to it, or an error response to it, frees the allocation. A response to an earlier Refresh does not
+TEST_F(TurnConnectionFunctionalityTest, turnDeallocationEndsOnlyOnResponseToIt)
+{
+    BYTE refreshId[STUN_TRANSACTION_ID_LEN], deallocateId[STUN_TRANSACTION_ID_LEN], retransmitId[STUN_TRANSACTION_ID_LEN],
+        otherId[STUN_TRANSACTION_ID_LEN], nearId[STUN_TRANSACTION_ID_LEN];
+    BYTE buffer[STUN_PACKET_ALLOCATION_SIZE];
+    PStunAttributeLifetime pLifetime = NULL;
+    UINT32 size;
+
+    MEMSET(otherId, 0xa5, SIZEOF(otherId));
+
+    // Ends with a signed success response
+    ASSERT_NO_FATAL_FAILURE(initializeOfflineTurnConnection(KVS_SOCKET_PROTOCOL_UDP));
+    ASSERT_NO_FATAL_FAILURE(giveOfflineTurnConnectionAnAllocation());
+    getRefreshRequestId(refreshId);
+    EXPECT_EQ(STATUS_SUCCESS, turnConnectionRefreshAllocation(pTurnConnection));
+
+    EXPECT_EQ(STATUS_SUCCESS, executeCleanUpTurnState((UINT64) pTurnConnection, 0));
+    EXPECT_TRUE(pTurnConnection->deallocatePacketSent);
+    EXPECT_EQ(STATUS_SUCCESS,
+              getStunAttribute(pTurnConnection->pTurnAllocationRefreshPacket, STUN_ATTRIBUTE_TYPE_LIFETIME, (PStunAttributeHeader*) &pLifetime));
+    ASSERT_TRUE(pLifetime != NULL);
+    EXPECT_EQ(0u, pLifetime->lifetime);
+    getRefreshRequestId(deallocateId);
+    EXPECT_NE(0, MEMCMP(refreshId, deallocateId, STUN_TRANSACTION_ID_LEN));
+    EXPECT_EQ(STATUS_SUCCESS, executeCleanUpTurnState((UINT64) pTurnConnection, 0));
+    getRefreshRequestId(retransmitId);
+    EXPECT_EQ(0, MEMCMP(deallocateId, retransmitId, STUN_TRANSACTION_ID_LEN));
+
+    // A signed response to the earlier Refresh, and one with another id
+    for (PBYTE id : {refreshId, otherId}) {
+        size = packageAllocationResponse(STUN_PACKET_TYPE_REFRESH_SUCCESS_RESPONSE, id, 0, NULL, TRUE, buffer, SIZEOF(buffer));
+        EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+        EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pTurnConnection->hasAllocation));
+    }
+
+    // Error responses with other ids. One differs from the deallocation's id only in the last byte
+    MEMCPY(nearId, deallocateId, SIZEOF(nearId));
+    nearId[STUN_TRANSACTION_ID_LEN - 1] ^= 0x01;
+    for (PBYTE id : {otherId, nearId}) {
+        size = packageTurnResponse(STUN_PACKET_TYPE_REFRESH_ERROR_RESPONSE, id, 437, FALSE, buffer, SIZEOF(buffer));
+        EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+        EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pTurnConnection->hasAllocation));
+    }
+
+    // The response to the deallocation without MESSAGE-INTEGRITY, then with it
+    size = packageAllocationResponse(STUN_PACKET_TYPE_REFRESH_SUCCESS_RESPONSE, deallocateId, 0, NULL, FALSE, buffer, SIZEOF(buffer));
+    EXPECT_EQ(STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+    EXPECT_TRUE(ATOMIC_LOAD_BOOL(&pTurnConnection->hasAllocation));
+    size = packageAllocationResponse(STUN_PACKET_TYPE_REFRESH_SUCCESS_RESPONSE, deallocateId, 0, NULL, TRUE, buffer, SIZEOF(buffer));
+    EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pTurnConnection->hasAllocation));
+    freeOfflineTurnConnection();
+
+    // Ends with a 437 Allocation Mismatch to the deallocation, which is not signed: the allocation is gone (RFC 8656 section 8.3)
+    ASSERT_NO_FATAL_FAILURE(initializeOfflineTurnConnection(KVS_SOCKET_PROTOCOL_UDP));
+    ASSERT_NO_FATAL_FAILURE(giveOfflineTurnConnectionAnAllocation());
+    EXPECT_EQ(STATUS_SUCCESS, executeCleanUpTurnState((UINT64) pTurnConnection, 0));
+    getRefreshRequestId(deallocateId);
+    size = packageTurnResponse(STUN_PACKET_TYPE_REFRESH_ERROR_RESPONSE, deallocateId, 437, FALSE, buffer, SIZEOF(buffer));
+    EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pTurnConnection->hasAllocation));
+
+    // The clean-up state frees the Refresh packet once the allocation is gone. A late error response is dropped
+    EXPECT_EQ(STATUS_SUCCESS, turnConnectionFreePreAllocatedPackets(pTurnConnection));
+    EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
     freeOfflineTurnConnection();
 }
 

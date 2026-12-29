@@ -313,7 +313,17 @@ STATUS turnConnectionHandleStun(PTurnConnection pTurnConnection, PBYTE pBuffer, 
         case STUN_PACKET_TYPE_ALLOCATE_SUCCESS_RESPONSE:
             /* If shutdown has been initiated, ignore the allocation response */
             CHK(!ATOMIC_LOAD(&pTurnConnection->stopTurnConnection), retStatus);
+            // Only a response to the signed Allocate request counts, so it has the id of that request (RFC 8489 section 6.3)
+            if (!pTurnConnection->authTransactionIdSet ||
+                MEMCMP(pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET, pTurnConnection->authTransactionId, STUN_TRANSACTION_ID_LEN) != 0) {
+                DLOGD("Dropping an Allocate success response that does not answer the signed Allocate request");
+                CHK(FALSE, retStatus);
+            }
+            // The request is signed with the long-term key, so the response is discarded without MESSAGE-INTEGRITY
+            // (RFC 8489 section 9.2.5). deserializeStunPacket only checks MESSAGE-INTEGRITY when it is present
             CHK_STATUS(deserializeStunPacket(pBuffer, bufferLen, pTurnConnection->longTermKey, KVS_MD5_DIGEST_LENGTH, &pStunPacket));
+            CHK_STATUS(getStunAttribute(pStunPacket, STUN_ATTRIBUTE_TYPE_MESSAGE_INTEGRITY, &pStunAttr));
+            CHK(pStunAttr != NULL, STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND);
             CHK_STATUS(getStunAttribute(pStunPacket, STUN_ATTRIBUTE_TYPE_XOR_RELAYED_ADDRESS, &pStunAttr));
             CHK_WARN(pStunAttr != NULL, retStatus, "No relay address attribute found in TURN allocate response. Dropping Packet");
             CHK_STATUS(getStunAttribute(pStunPacket, STUN_ATTRIBUTE_TYPE_LIFETIME, (PStunAttributeHeader*) &pStunAttributeLifetime));
@@ -325,6 +335,8 @@ STATUS turnConnectionHandleStun(PTurnConnection pTurnConnection, PBYTE pBuffer, 
             pStunAttributeAddress = (PStunAttributeAddress) pStunAttr;
             pTurnConnection->relayAddress = pStunAttributeAddress->address;
             ATOMIC_STORE_BOOL(&pTurnConnection->hasAllocation, TRUE);
+            // This Allocate is done, so a later response with its id answers no request in progress (RFC 8489 section 6.3)
+            pTurnConnection->authTransactionIdSet = FALSE;
             getIpAddrStr(&pTurnConnection->relayAddress, ipAddrStr, ARRAY_SIZE(ipAddrStr));
             SNPRINTF(profileDebugStr, MAX_TURN_PROFILE_LOG_DESC_LEN, "%p - %s:%d - %s", (PVOID) pTurnConnection, ipAddrStr,
                      pTurnConnection->relayAddress.port, "TURN allocation");
@@ -348,7 +360,18 @@ STATUS turnConnectionHandleStun(PTurnConnection pTurnConnection, PBYTE pBuffer, 
             break;
 
         case STUN_PACKET_TYPE_REFRESH_SUCCESS_RESPONSE:
+            // Only a response to the Refresh request in progress counts (RFC 8489 section 6.3). Each Refresh, the deallocation
+            // too, gets a new id, so a response to an earlier Refresh does not match
+            if (pTurnConnection->pTurnAllocationRefreshPacket == NULL ||
+                MEMCMP(pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET, pTurnConnection->pTurnAllocationRefreshPacket->header.transactionId,
+                       STUN_TRANSACTION_ID_LEN) != 0) {
+                DLOGD("Dropping a Refresh success response that does not answer the Refresh request in progress");
+                CHK(FALSE, retStatus);
+            }
+            // Same as the Allocate success response
             CHK_STATUS(deserializeStunPacket(pBuffer, bufferLen, pTurnConnection->longTermKey, KVS_MD5_DIGEST_LENGTH, &pStunPacket));
+            CHK_STATUS(getStunAttribute(pStunPacket, STUN_ATTRIBUTE_TYPE_MESSAGE_INTEGRITY, &pStunAttr));
+            CHK(pStunAttr != NULL, STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND);
             CHK_STATUS(getStunAttribute(pStunPacket, STUN_ATTRIBUTE_TYPE_LIFETIME, (PStunAttributeHeader*) &pStunAttributeLifetime));
             CHK_WARN(pStunAttributeLifetime != NULL, retStatus, "No lifetime attribute found in TURN refresh response. Dropping Packet");
 
@@ -362,6 +385,10 @@ STATUS turnConnectionHandleStun(PTurnConnection pTurnConnection, PBYTE pBuffer, 
                 pTurnConnection->allocationExpirationTime = (pStunAttributeLifetime->lifetime * HUNDREDS_OF_NANOS_IN_A_SECOND) + currentTime;
                 DLOGD("Refreshed TURN allocation lifetime is %u seconds. Allocation expiration epoch %" PRIu64, pStunAttributeLifetime->lifetime,
                       pTurnConnection->allocationExpirationTime / DEFAULT_TIME_UNIT_IN_NANOS);
+                // This Refresh is done. The next one gets a new id, so a later response to this one answers no request in progress
+                // (RFC 8489 section 6.3)
+                CHK_STATUS(iceUtilsGenerateTransactionId(pTurnConnection->pTurnAllocationRefreshPacket->header.transactionId,
+                                                         ARRAY_SIZE(pTurnConnection->pTurnAllocationRefreshPacket->header.transactionId)));
             }
 
             break;
@@ -481,10 +508,14 @@ STATUS turnConnectionHandleStunError(PTurnConnection pTurnConnection, PBYTE pBuf
     stunPacketType = (UINT16) getInt16(*((PUINT16) pBuffer));
     /* we could get errors like expired nonce after sending the deallocation packet. The allocate would have been
      * deallocated even if the response is error response, and if we try to deallocate again we would get invalid
-     * allocation error. Therefore if we get an error after we've sent the deallocation packet, consider the
-     * deallocation process finished. */
+     * allocation error. Therefore if we get an error response to the deallocation packet, consider the
+     * deallocation process finished. An error with another transaction id does not answer it (RFC 8489 section 6.3). */
     if (pTurnConnection->deallocatePacketSent) {
-        ATOMIC_STORE_BOOL(&pTurnConnection->hasAllocation, FALSE);
+        if (pTurnConnection->pTurnAllocationRefreshPacket != NULL &&
+            MEMCMP(pBuffer + STUN_PACKET_TRANSACTION_ID_OFFSET, pTurnConnection->pTurnAllocationRefreshPacket->header.transactionId,
+                   STUN_TRANSACTION_ID_LEN) == 0) {
+            ATOMIC_STORE_BOOL(&pTurnConnection->hasAllocation, FALSE);
+        }
         CHK(FALSE, retStatus);
     }
 
