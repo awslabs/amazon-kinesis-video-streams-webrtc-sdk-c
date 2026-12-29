@@ -465,6 +465,8 @@ STATUS turnConnectionHandleStunError(PTurnConnection pTurnConnection, PBYTE pBuf
     PStunPacket pStunPacket = NULL;
     BOOL locked = FALSE, iterate = TRUE;
     PTurnPeer pTurnPeer = NULL;
+    // The default case below sets it before the failure loop reads it. The initial value is never read, and only keeps
+    // compilers from warning that it may be used uninitialized
     TURN_PEER_CONNECTION_STATE pendingState = TURN_PEER_CONN_STATE_CREATE_PERMISSION;
     CHAR profileDebugStr[MAX_TURN_PROFILE_LOG_DESC_LEN];
     UINT32 i;

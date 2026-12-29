@@ -433,7 +433,7 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionRefreshPermissionTest)
 TEST_F(TurnConnectionFunctionalityTest, turnConnectionOverUdpReachesReadyAndFailsRejectedPeer)
 {
     if (!mAccessKeyIdSet) {
-        return;
+        GTEST_SKIP() << "Skipping: AWS credentials not set";
     }
 
     BOOL turnReady = FALSE;
