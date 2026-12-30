@@ -1,13 +1,11 @@
 <map id="iceAgentStartAgent" name="iceAgentStartAgent">
-<area shape="rect" id="Node000001" title=" " alt="" coords="5,48,153,76"/>
-<area shape="rect" id="Node000002" href="$IceAgent_8c.html#a7c54f3d7361944befe17aa144bf3fc12" title=" " alt="" coords="216,5,399,50"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="152,49,203,43,198,45,154,54"/>
-<area shape="rect" id="Node000003" href="$IceAgent_8c.html#a2f522a35fb5fa170a4d14f5b7ae0d82b" title=" " alt="" coords="201,75,414,119"/>
-<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="153,71,188,78,183,79,153,76"/>
-<area shape="rect" id="Node000004" href="$IceAgent_8c.html#ae7e2880108aafbf93c4f092712d86500" title=" " alt="" coords="490,56,630,84"/>
-<area shape="poly" id="edge3_Node000003_Node000004" title=" " alt="" coords="414,83,477,79,471,80,415,88"/>
-<area shape="rect" id="Node000005" href="$IceAgentStateMachine_8c.html#ab2f128f30a07f8c52dde649654fc8ff7" title=" " alt="" coords="462,108,657,136"/>
-<area shape="poly" id="edge4_Node000003_Node000005" title=" " alt="" coords="415,105,449,111,444,111,414,110"/>
-<area shape="rect" id="Node000006" href="$IceAgentStateMachine_8c.html#ae29d420617b311b153823cf853b68d8e" title=" " alt="" coords="705,108,870,136"/>
-<area shape="poly" id="edge5_Node000005_Node000006" title=" " alt="" coords="658,120,692,122,687,122,658,125"/>
+<area shape="rect" id="Node000001" title=" " alt="" coords="5,32,153,60"/>
+<area shape="rect" id="Node000002" href="$IceAgent_8c.html#a2f522a35fb5fa170a4d14f5b7ae0d82b" title=" " alt="" coords="201,24,414,68"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="153,43,188,45,183,46,153,48"/>
+<area shape="rect" id="Node000003" href="$IceAgent_8c.html#ae7e2880108aafbf93c4f092712d86500" title=" " alt="" coords="490,5,630,33"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="414,32,477,28,471,28,415,37"/>
+<area shape="rect" id="Node000004" href="$IceAgentStateMachine_8c.html#ab2f128f30a07f8c52dde649654fc8ff7" title=" " alt="" coords="462,57,657,85"/>
+<area shape="poly" id="edge3_Node000002_Node000004" title=" " alt="" coords="415,54,449,60,444,60,414,59"/>
+<area shape="rect" id="Node000005" href="$IceAgentStateMachine_8c.html#ae29d420617b311b153823cf853b68d8e" title=" " alt="" coords="705,57,870,85"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="658,69,692,71,687,71,658,74"/>
 </map>

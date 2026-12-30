@@ -1,7 +1,0 @@
-<map id="dtlsSessionGetMaxRecordPayloadSize" name="dtlsSessionGetMaxRecordPayloadSize">
-<area shape="rect" id="Node000001" title=" " alt="" coords="5,32,275,60"/>
-<area shape="rect" id="Node000002" href="$Dtls__openssl_8c.html#af3bfcfebc77d873de4356b748060a048" title=" " alt="" coords="323,5,468,33"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="275,29,310,28,305,29,275,34"/>
-<area shape="rect" id="Node000003" href="$Dtls__openssl_8c.html#a7098126d6dad351545fc6aea9afc2668" title=" " alt="" coords="323,57,468,85"/>
-<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="275,57,310,62,305,63,275,62"/>
-</map>
