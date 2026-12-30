@@ -12,9 +12,13 @@ extern "C" {
 
 #define SOCKET_SEND_RETRY_TIMEOUT_MILLI_SECOND 500
 #define MAX_SOCKET_WRITE_RETRY                 3
+// Wait before a retry when the send buffer is full (ENOBUFS, ENOMEM)
+#define SOCKET_SEND_NO_BUFFER_RETRY_DELAY (1 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
 
+// A full send queue keeps a UDP socket open. A TCP stream (TURN over TLS) that lost part of a buffer cannot continue.
 #define CLOSE_SOCKET_IF_CANT_RETRY(e, ps)                                                                                                            \
-    if ((e) != EAGAIN && (e) != EWOULDBLOCK && (e) != EINTR && (e) != EINPROGRESS && (e) != EPERM && (e) != EALREADY && (e) != ENETUNREACH) {        \
+    if ((e) != EAGAIN && (e) != EWOULDBLOCK && (e) != EINTR && (e) != EINPROGRESS && (e) != EPERM && (e) != EALREADY && (e) != ENETUNREACH &&        \
+        !(((e) == ENOBUFS || (e) == ENOMEM) && (ps)->protocol == KVS_SOCKET_PROTOCOL_UDP)) {                                                         \
         DLOGD("Close socket %d", (ps)->localSocket);                                                                                                 \
         ATOMIC_STORE_BOOL(&(ps)->connectionClosed, TRUE);                                                                                            \
     }

@@ -1591,6 +1591,82 @@ TEST_F(IceFunctionalityTest, IceAgentSkipsIceServerThatFailsToParse)
     EXPECT_EQ(STATUS_SUCCESS, timerQueueFree(&timerQueueHandle));
 }
 
+// A failed STUN send keeps the data sending pair, and still fails a pair that is not in use.
+// A relayed candidate without a TURN connection fails the send and leaves the socket open, like a full send queue.
+TEST_F(IceFunctionalityTest, failedStunSendKeepsDataSendingPair)
+{
+    PIceAgent pIceAgent = NULL;
+    CHAR localIceUfrag[LOCAL_ICE_UFRAG_LEN + 1];
+    CHAR localIcePwd[LOCAL_ICE_PWD_LEN + 1];
+    RtcConfiguration configuration;
+    IceAgentCallbacks iceAgentCallbacks;
+    PConnectionListener pConnectionListener = NULL;
+    TIMER_QUEUE_HANDLE timerQueueHandle = INVALID_TIMER_QUEUE_HANDLE_VALUE;
+    KvsIpAddress localhost;
+    PSocketConnection pSocketConnection = NULL;
+    IceCandidate localCandidate, remoteCandidates[2];
+    IceCandidatePair candidatePairs[2];
+    UINT32 i;
+
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    MEMSET(localIceUfrag, 0x00, SIZEOF(localIceUfrag));
+    MEMSET(localIcePwd, 0x00, SIZEOF(localIcePwd));
+    MEMSET(&iceAgentCallbacks, 0x00, SIZEOF(IceAgentCallbacks));
+    MEMSET(&localhost, 0x00, SIZEOF(KvsIpAddress));
+    MEMSET(&localCandidate, 0x00, SIZEOF(IceCandidate));
+    MEMSET(remoteCandidates, 0x00, SIZEOF(remoteCandidates));
+    MEMSET(candidatePairs, 0x00, SIZEOF(candidatePairs));
+
+    EXPECT_EQ(STATUS_SUCCESS, generateJSONSafeString(localIceUfrag, LOCAL_ICE_UFRAG_LEN));
+    EXPECT_EQ(STATUS_SUCCESS, generateJSONSafeString(localIcePwd, LOCAL_ICE_PWD_LEN));
+    EXPECT_EQ(STATUS_SUCCESS, createConnectionListener(&pConnectionListener));
+    EXPECT_EQ(STATUS_SUCCESS, timerQueueCreate(&timerQueueHandle));
+    EXPECT_EQ(STATUS_SUCCESS,
+              createIceAgent(localIceUfrag, localIcePwd, &iceAgentCallbacks, &configuration, timerQueueHandle, pConnectionListener, &pIceAgent));
+    ASSERT_TRUE(pIceAgent != NULL);
+
+    localhost.family = KVS_IP_FAMILY_TYPE_IPV4;
+    localhost.address[0] = 127;
+    localhost.address[3] = 1;
+    ASSERT_EQ(STATUS_SUCCESS,
+              createSocketConnection(KVS_IP_FAMILY_TYPE_IPV4, KVS_SOCKET_PROTOCOL_UDP, &localhost, NULL, 0, NULL, 0, &pSocketConnection));
+
+    localCandidate.iceCandidateType = ICE_CANDIDATE_TYPE_RELAYED;
+    localCandidate.pSocketConnection = pSocketConnection;
+    for (i = 0; i < 2; i++) {
+        remoteCandidates[i].isRemote = TRUE;
+        remoteCandidates[i].ipAddress = localhost;
+        remoteCandidates[i].ipAddress.port = (UINT16) getInt16(9000 + i);
+        candidatePairs[i].local = &localCandidate;
+        candidatePairs[i].remote = &remoteCandidates[i];
+        candidatePairs[i].state = ICE_CANDIDATE_PAIR_STATE_SUCCEEDED;
+    }
+
+    MUTEX_LOCK(pIceAgent->lock);
+    for (i = 0; i < 2; i++) {
+        EXPECT_EQ(STATUS_SUCCESS, doubleListInsertItemHead(pIceAgent->iceCandidatePairs, (UINT64) &candidatePairs[i]));
+    }
+    pIceAgent->pDataSendingIceCandidatePair = &candidatePairs[0];
+
+    for (i = 0; i < 2; i++) {
+        EXPECT_EQ(STATUS_SUCCESS,
+                  iceAgentSendStunPacket(pIceAgent->pBindingIndication, NULL, 0, pIceAgent, &localCandidate, &remoteCandidates[i].ipAddress));
+    }
+    EXPECT_EQ(ICE_CANDIDATE_PAIR_STATE_SUCCEEDED, candidatePairs[0].state);
+    EXPECT_EQ(ICE_CANDIDATE_PAIR_STATE_FAILED, candidatePairs[1].state);
+    EXPECT_FALSE(ATOMIC_LOAD_BOOL(&pSocketConnection->connectionClosed));
+
+    pIceAgent->pDataSendingIceCandidatePair = NULL;
+    EXPECT_EQ(STATUS_SUCCESS, doubleListClear(pIceAgent->iceCandidatePairs, FALSE));
+    MUTEX_UNLOCK(pIceAgent->lock);
+
+    EXPECT_EQ(STATUS_SUCCESS, freeSocketConnection(&pSocketConnection));
+    EXPECT_EQ(STATUS_SUCCESS, iceAgentShutdown(pIceAgent));
+    EXPECT_EQ(STATUS_SUCCESS, timerQueueShutdown(timerQueueHandle));
+    EXPECT_EQ(STATUS_SUCCESS, freeIceAgent(&pIceAgent));
+    EXPECT_EQ(STATUS_SUCCESS, timerQueueFree(&timerQueueHandle));
+}
+
 } // namespace webrtcclient
 } // namespace video
 } // namespace kinesis
