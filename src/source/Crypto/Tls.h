@@ -14,8 +14,8 @@ typedef enum {
     TLS_SESSION_STATE_CLOSED,     /* The transport has been closed intentionally as the result of receipt of a close_notify alert */
 } TLS_SESSION_STATE;
 
-/* Callback that is fired when Tls session wishes to send packet */
-typedef STATUS (*TlsSessionOutboundPacketFunc)(UINT64, PBYTE, UINT32);
+/* If pBytesSent is supplied, report the number of bytes accepted by the transport, including on failure. */
+typedef STATUS (*TlsSessionOutboundPacketFunc)(UINT64 customData, PBYTE pBuffer, UINT32 bufferLen, PUINT32 pBytesSent);
 
 /*  Callback that is fired when Tls state has changed */
 typedef VOID (*TlsSessionOnStateChange)(UINT64, TLS_SESSION_STATE);

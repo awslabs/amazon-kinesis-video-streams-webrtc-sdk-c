@@ -70,10 +70,13 @@ TEST_F(CryptoBackendTest, libwebsocketsUsesSdkTlsLibrary)
     EXPECT_EQ(STATUS_SUCCESS, awsLcCheckLwsTlsLibrary());
 }
 
-static STATUS captureTlsOutput(UINT64 customData, PBYTE pBuffer, UINT32 bufferLen)
+static STATUS captureTlsOutput(UINT64 customData, PBYTE pBuffer, UINT32 bufferLen, PUINT32 pBytesSent)
 {
     std::vector<BYTE>* pOut = (std::vector<BYTE>*) customData;
     pOut->insert(pOut->end(), pBuffer, pBuffer + bufferLen);
+    if (pBytesSent != NULL) {
+        *pBytesSent = bufferLen;
+    }
     return STATUS_SUCCESS;
 }
 
