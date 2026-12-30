@@ -1,4 +1,5 @@
 #include "WebRTCClientTestFixture.h"
+#include <atomic>
 
 #ifdef ENABLE_DATA_CHANNEL
 namespace com {
@@ -327,6 +328,76 @@ TEST_F(DataChannelFunctionalityTest, createDataChannel_RecoverFromFullSendBuffer
 
     // The stalled, buffered data should have fully recovered once the network came back
     ASSERT_EQ(ATOMIC_LOAD(&answerMsgCount), expected);
+}
+
+// All sessions share one SCTP clock, and a session's timer can hand it a time older than the last tick.
+// Pending retransmissions must still fire afterwards.
+TEST_F(DataChannelFunctionalityTest, sctpRetransmitsAfterTimerGetsOlderTime)
+{
+    RtcConfiguration configuration;
+    PRtcPeerConnection offerPc = NULL, answerPc = NULL;
+    PRtcDataChannel pOfferDataChannel = nullptr;
+    SIZE_T answerMsgCount = 0;
+    BYTE msg[] = "retransmit me";
+    static std::atomic<bool> dropInbound;
+    static std::atomic<UINT32> droppedCount;
+    static IceInboundPacketFunc inboundPacketFn;
+
+    dropInbound = false;
+    droppedCount = 0;
+    MEMSET(&configuration, 0x00, SIZEOF(RtcConfiguration));
+    EXPECT_EQ(createPeerConnection(&configuration, &offerPc), STATUS_SUCCESS);
+    EXPECT_EQ(createPeerConnection(&configuration, &answerPc), STATUS_SUCCESS);
+
+    PIceAgent pAnswerIceAgent = ((PKvsPeerConnection) answerPc)->pIceAgent;
+    inboundPacketFn = pAnswerIceAgent->iceAgentCallbacks.inboundPacketFn;
+    pAnswerIceAgent->iceAgentCallbacks.inboundPacketFn = [](UINT64 customData, PBYTE pBuffer, UINT32 bufferLen) {
+        if (dropInbound) {
+            droppedCount++;
+        } else {
+            inboundPacketFn(customData, pBuffer, bufferLen);
+        }
+    };
+
+    auto onDataChannel = [](UINT64 customData, PRtcDataChannel pRtcDataChannel) {
+        auto onMessage = [](UINT64 customData, PRtcDataChannel, BOOL, PBYTE, UINT32) { ATOMIC_INCREMENT((PSIZE_T) customData); };
+        EXPECT_EQ(dataChannelOnMessage(pRtcDataChannel, customData, onMessage), STATUS_SUCCESS);
+    };
+    EXPECT_EQ(peerConnectionOnDataChannel(answerPc, (UINT64) &answerMsgCount, onDataChannel), STATUS_SUCCESS);
+    EXPECT_EQ(createDataChannel(offerPc, (PCHAR) "Offer PeerConnection", nullptr, &pOfferDataChannel), STATUS_SUCCESS);
+    EXPECT_EQ(connectTwoPeers(offerPc, answerPc), TRUE);
+
+    auto waitForMessages = [&answerMsgCount](SIZE_T count) {
+        for (auto i = 0; i < 100 && ATOMIC_LOAD(&answerMsgCount) < count; i++) {
+            THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+        }
+        return ATOMIC_LOAD(&answerMsgCount);
+    };
+
+    // The channel works
+    EXPECT_EQ(dataChannelSend(pOfferDataChannel, TRUE, msg, SIZEOF(msg)), STATUS_SUCCESS);
+    EXPECT_EQ(waitForMessages(1), 1);
+
+    // Lose a message, so that only the retransmission timer can deliver it
+    dropInbound = true;
+    EXPECT_EQ(dataChannelSend(pOfferDataChannel, TRUE, msg, SIZEOF(msg)), STATUS_SUCCESS);
+    for (auto i = 0; i < 100 && droppedCount == 0; i++) {
+        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+    }
+    EXPECT_GT(droppedCount, 0u);
+
+    UINT64 now = GETTIME();
+    UINT64 sctpSession = (UINT64) ((PKvsPeerConnection) offerPc)->pSctpSession;
+    EXPECT_EQ(sctpTimerCallback(0, now, sctpSession), STATUS_SUCCESS);
+    EXPECT_EQ(sctpTimerCallback(0, now - 10 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND, sctpSession), STATUS_SUCCESS);
+    dropInbound = false;
+
+    EXPECT_EQ(waitForMessages(2), 2) << "the lost message was not retransmitted";
+
+    closePeerConnection(offerPc);
+    freePeerConnection(&offerPc);
+    closePeerConnection(answerPc);
+    freePeerConnection(&answerPc);
 }
 
 TEST_F(DataChannelFunctionalityTest, dataChannelSendRecvMessageAfterDtlsCompleted)
