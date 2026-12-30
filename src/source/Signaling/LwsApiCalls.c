@@ -319,6 +319,15 @@ CleanUp:
     return retValue;
 }
 
+static STATUS reportLwsReceiveError(PSignalingClient pSignalingClient, STATUS status, PCHAR message, UINT32 messageLen)
+{
+    if (pSignalingClient->signalingClientCallbacks.errorReportFn != NULL) {
+        return pSignalingClient->signalingClientCallbacks.errorReportFn(pSignalingClient->signalingClientCallbacks.customData, status, message,
+                                                                        messageLen);
+    }
+    return status;
+}
+
 INT32 lwsWssCallbackRoutine(PVOID wsi, INT32 reason, PVOID user, PVOID pDataIn, size_t dataSize)
 {
     UNUSED_PARAM(user);
@@ -414,7 +423,7 @@ INT32 lwsWssCallbackRoutine(PVOID wsi, INT32 reason, PVOID user, PVOID pDataIn, 
             ATOMIC_STORE(&pSignalingClient->result, (SIZE_T) callResult);
 
             if (connected && !ATOMIC_LOAD_BOOL(&pSignalingClient->shutdown)) {
-                // Handle re-connection in a reconnect handler thread
+                // Handle the drop outside the WebSocket service loop.
                 CHK_STATUS(startReconnectHandler(pSignalingClient));
             }
 
@@ -452,7 +461,7 @@ INT32 lwsWssCallbackRoutine(PVOID wsi, INT32 reason, PVOID user, PVOID pDataIn, 
                 // Set the result failed
                 ATOMIC_STORE(&pSignalingClient->result, (SIZE_T) SERVICE_CALL_UNKNOWN);
 
-                // Handle re-connection in a reconnect handler thread
+                // Handle the drop outside the WebSocket service loop.
                 CHK_STATUS(startReconnectHandler(pSignalingClient));
             }
 
@@ -2162,10 +2171,10 @@ CleanUp:
     return (PVOID) (ULONG_PTR) retStatus;
 }
 
-// Accounts for one reconnectHandler() thread ending (or failing to start). Publishes
+// Accounts for one close handler thread ending (or failing to start). Publishes
 // reconnecterTracker.terminated only when the last one is gone, so freeSignaling()'s wait in
 // terminateOngoingOperations() cannot be satisfied by one thread exiting while another is
-// still inside reconnectHandler(). The exiting thread's node (NULL when the thread never
+// still running. The exiting thread's node (NULL when the thread never
 // started) is unlinked in the same critical section, so isSignalingOwnedThread() stops
 // matching its id the moment it is no longer counted.
 //
@@ -2192,6 +2201,39 @@ static VOID reconnectThreadExited(PSignalingClient pSignalingClient, PSignalingT
     MUTEX_UNLOCK(pSignalingClient->reconnecterTracker.lock);
 }
 
+static VOID registerReconnectThread(PSignalingClient pSignalingClient, PSignalingThreadNode pThreadNode)
+{
+    // Keep callbacks on this thread identifiable to freeSignaling() until reconnectThreadExited().
+    pThreadNode->tid = SIGNALING_CURRENT_THREAD_ID();
+    MUTEX_LOCK(pSignalingClient->reconnecterTracker.lock);
+    pThreadNode->pNext = pSignalingClient->pActiveReconnectThreads;
+    pSignalingClient->pActiveReconnectThreads = pThreadNode;
+    MUTEX_UNLOCK(pSignalingClient->reconnecterTracker.lock);
+}
+
+static PVOID reportWebSocketClose(PVOID args)
+{
+    PSignalingClient pSignalingClient = (PSignalingClient) args;
+    SignalingThreadNode threadNode;
+
+    registerReconnectThread(pSignalingClient, &threadNode);
+
+    // A timer can close the WebSocket before lws_service() starts waiting for I/O.
+    lws_cancel_service((struct lws_context*) pSignalingClient->pWebsocketContext);
+
+    // Wait for the listener to leave the WebSocket service loop before reporting the loss.
+    MUTEX_LOCK(pSignalingClient->listenerTracker.lock);
+    MUTEX_UNLOCK(pSignalingClient->listenerTracker.lock);
+
+    if (!ATOMIC_LOAD_BOOL(&pSignalingClient->shutdown)) {
+        CHAR message[] = "Signaling WebSocket connection lost";
+        (void) reportLwsReceiveError(pSignalingClient, STATUS_SIGNALING_WEBSOCKET_CONNECTION_LOST, message, (UINT32) (SIZEOF(message) - 1));
+    }
+
+    reconnectThreadExited(pSignalingClient, &threadNode);
+    return NULL;
+}
+
 STATUS startReconnectHandler(PSignalingClient pSignalingClient)
 {
     STATUS retStatus = STATUS_SUCCESS;
@@ -2205,7 +2247,8 @@ STATUS startReconnectHandler(PSignalingClient pSignalingClient)
     ATOMIC_STORE_BOOL(&pSignalingClient->reconnecterTracker.terminated, FALSE);
     MUTEX_UNLOCK(pSignalingClient->reconnecterTracker.lock);
 
-    retStatus = THREAD_CREATE(&pSignalingClient->reconnecterTracker.threadId, reconnectHandler, (PVOID) pSignalingClient);
+    retStatus = THREAD_CREATE(&pSignalingClient->reconnecterTracker.threadId,
+                              pSignalingClient->pChannelInfo->reconnect ? reconnectHandler : reportWebSocketClose, (PVOID) pSignalingClient);
     if (STATUS_FAILED(retStatus)) {
         reconnectThreadExited(pSignalingClient, NULL);
         CHK(FALSE, retStatus);
@@ -2232,13 +2275,7 @@ PVOID reconnectHandler(PVOID args)
 
     CHK(pSignalingClient != NULL, STATUS_NULL_ARG);
 
-    // Register this thread so freeSignaling() can refuse to run from a callback on it, for as long as it runs.
-    // The node lives on this stack and is unlinked in reconnectThreadExited() before the function returns.
-    threadNode.tid = SIGNALING_CURRENT_THREAD_ID();
-    MUTEX_LOCK(pSignalingClient->reconnecterTracker.lock);
-    threadNode.pNext = pSignalingClient->pActiveReconnectThreads;
-    pSignalingClient->pActiveReconnectThreads = &threadNode;
-    MUTEX_UNLOCK(pSignalingClient->reconnecterTracker.lock);
+    registerReconnectThread(pSignalingClient, &threadNode);
 
     // Await for the listener to clear
     MUTEX_LOCK(pSignalingClient->listenerTracker.lock);
@@ -2784,10 +2821,7 @@ CleanUp:
 
     if (pSignalingClient != NULL && STATUS_FAILED(retStatus)) {
         ATOMIC_INCREMENT(&pSignalingClient->diagnostics.numberOfRuntimeErrors);
-        if (pSignalingClient->signalingClientCallbacks.errorReportFn != NULL) {
-            retStatus = pSignalingClient->signalingClientCallbacks.errorReportFn(pSignalingClient->signalingClientCallbacks.customData, retStatus,
-                                                                                 pMessage, messageLen);
-        }
+        retStatus = reportLwsReceiveError(pSignalingClient, retStatus, pMessage, messageLen);
 
         // Only reached before the worker was created; afterwards the wrapper pointer is NULL and the worker frees it.
         if (pSignalingMessageWrapper != NULL) {
