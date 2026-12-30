@@ -697,6 +697,11 @@ STATUS executeCleanUpTurnState(UINT64 customData, UINT64 time)
                                     (PStunAttributeHeader*) &pStunAttributeLifetime));
         CHK(pStunAttributeLifetime != NULL, STATUS_INTERNAL_ERROR);
         pStunAttributeLifetime->lifetime = 0;
+        // The deallocation is a new transaction, so it gets a new id (RFC 8489 section 5). Its retransmissions keep that id
+        if (!pTurnConnection->deallocatePacketSent) {
+            CHK_STATUS(iceUtilsGenerateTransactionId(pTurnConnection->pTurnAllocationRefreshPacket->header.transactionId,
+                                                     ARRAY_SIZE(pTurnConnection->pTurnAllocationRefreshPacket->header.transactionId)));
+        }
         getTurnConnectionIpAddress(pTurnConnection, &pTurnServerIp);
         CHK_STATUS(iceUtilsSendStunPacket(pTurnConnection->pTurnAllocationRefreshPacket, pTurnConnection->longTermKey,
                                           ARRAY_SIZE(pTurnConnection->longTermKey), pTurnServerIp, pTurnConnection->pControlChannel, NULL, FALSE));
