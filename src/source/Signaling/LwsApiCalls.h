@@ -148,6 +148,9 @@ extern "C" {
 
 #define MIN_CLOCK_SKEW_TIME_TO_CORRECT (5 * HUNDREDS_OF_NANOS_IN_A_MINUTE)
 
+// Immediate (no backoff) re-signed retries each API call gets after a clock skew rejection
+#define MAX_CLOCK_SKEW_RETRIES_PER_CALL 1
+
 // Defining max bloat size per item in the JSON template
 #define ICE_SERVER_INFO_TEMPLATE_BLOAT_SIZE 128
 
@@ -184,6 +187,10 @@ extern "C" {
 // Service loop iteration wait time when there is an already servicing thread
 #define LWS_SERVICE_LOOP_ITERATION_WAIT (50 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
 
+// Wait between attempts to take lwsServiceLock in lwsCompleteSync()'s exit block after waking the
+// thread that holds it out of lws_service(); short, so the completion is not delayed noticeably
+#define LWS_SERVICE_LOCK_RETRY_WAIT (1 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND)
+
 // Check for the stale credentials
 #define CHECK_SIGNALING_CREDENTIALS_EXPIRATION(p)                                                                                                    \
     do {                                                                                                                                             \
@@ -216,6 +223,9 @@ struct __LwsCallInfo {
 
     // Call info object
     CallInfo callInfo;
+
+    // Whether the response Date shows the request was signed with a correction that re-signing can fix
+    BOOL clockSkewCorrectable;
 
     // Back reference to the signaling client
     PSignalingClient pSignalingClient;
@@ -253,12 +263,20 @@ PVOID lwsListenerHandler(PVOID);
 // Retry thread
 PVOID reconnectHandler(PVOID);
 
+// Starts a detached reconnectHandler() thread and accounts for it in reconnecterTracker.
+// Called from the WSS callback with lwsServiceLock held.
+STATUS startReconnectHandler(PSignalingClient);
+
 // LWS callback routine
 INT32 lwsHttpCallbackRoutine(PVOID, INT32, PVOID, PVOID, size_t);
 INT32 lwsWssCallbackRoutine(PVOID, INT32, PVOID, PVOID, size_t);
 
 BOOL isCallResultSignatureExpired(PCallInfo);
 BOOL isCallResultSignatureNotYetCurrent(PCallInfo);
+
+// Clock skew correction shared by the HTTPS and WSS requests
+INT64 recordClockSkewCorrection(PSignalingClient, UINT64, UINT64);
+SERVICE_CALL_RESULT getWssUpgradeFailureResult(PSignalingClient, PVOID);
 
 STATUS describeChannelLws(PSignalingClient, UINT64);
 STATUS createChannelLws(PSignalingClient, UINT64);
@@ -283,6 +301,16 @@ PCHAR getMessageTypeInString(SIGNALING_MESSAGE_TYPE);
 STATUS wakeLwsServiceEventLoop(PSignalingClient, UINT32);
 STATUS terminateConnectionWithStatus(PSignalingClient, SERVICE_CALL_RESULT);
 STATUS configureLwsLogging(UINT32 kvsLogLevel);
+
+#ifdef KVS_USE_AWS_LC
+/*
+ * Returns STATUS_AWS_LC_TLS_LIBRARY_MISMATCH when the loaded libwebsockets
+ * creates its SSL_CTX with a different libssl than the SDK's AWS-LC. Passes
+ * when libwebsockets is linked into the same file as the SDK, and on platforms
+ * other than Linux and macOS. In LwsApiCalls_awslc.c.
+ */
+STATUS awsLcCheckLwsTlsLibrary(VOID);
+#endif
 
 /**
  * Parses ICE configuration from a JSON response string.

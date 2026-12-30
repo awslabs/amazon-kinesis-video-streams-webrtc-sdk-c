@@ -93,13 +93,13 @@ VOID transactionIdStoreInsert(PTransactionIdStore pTransactionIdStore, PBYTE tra
 
     pTransactionIdStore->nextTransactionIdIndex = (pTransactionIdStore->nextTransactionIdIndex + 1) % pTransactionIdStore->maxTransactionIdsCount;
 
-    if (pTransactionIdStore->nextTransactionIdIndex == pTransactionIdStore->earliestTransactionIdIndex) {
+    // A full store keeps the latest maxTransactionIdsCount ids: the new id took the slot of the earliest one
+    if (pTransactionIdStore->transactionIdCount == pTransactionIdStore->maxTransactionIdsCount) {
         pTransactionIdStore->earliestTransactionIdIndex =
             (pTransactionIdStore->earliestTransactionIdIndex + 1) % pTransactionIdStore->maxTransactionIdsCount;
-        return;
+    } else {
+        pTransactionIdStore->transactionIdCount++;
     }
-
-    pTransactionIdStore->transactionIdCount = MIN(pTransactionIdStore->transactionIdCount + 1, pTransactionIdStore->maxTransactionIdsCount);
 }
 
 BOOL transactionIdStoreHasId(PTransactionIdStore pTransactionIdStore, PBYTE transactionId)
@@ -109,7 +109,9 @@ BOOL transactionIdStoreHasId(PTransactionIdStore pTransactionIdStore, PBYTE tran
 
     CHECK(pTransactionIdStore != NULL);
 
-    for (i = pTransactionIdStore->earliestTransactionIdIndex, j = 0; j < pTransactionIdStore->maxTransactionIdsCount && !idFound; ++j) {
+    // Only the transactionIdCount slots from the earliest one hold an id. The other slots are not compared: they are
+    // zero-filled or stale, and a zero-filled slot would match an all-zero id that was never sent
+    for (i = pTransactionIdStore->earliestTransactionIdIndex, j = 0; j < pTransactionIdStore->transactionIdCount && !idFound; ++j) {
         if (MEMCMP(transactionId, pTransactionIdStore->transactionIds + i * STUN_TRANSACTION_ID_LEN, STUN_TRANSACTION_ID_LEN) == 0) {
             idFound = TRUE;
         }
@@ -122,13 +124,23 @@ BOOL transactionIdStoreHasId(PTransactionIdStore pTransactionIdStore, PBYTE tran
 
 VOID transactionIdStoreRemove(PTransactionIdStore pTransactionIdStore, PBYTE transactionId)
 {
-    UINT32 i, j;
+    UINT32 i, j, next;
 
     CHECK(pTransactionIdStore != NULL);
 
-    for (i = pTransactionIdStore->earliestTransactionIdIndex, j = 0; j < pTransactionIdStore->maxTransactionIdsCount; ++j) {
+    for (i = pTransactionIdStore->earliestTransactionIdIndex, j = 0; j < pTransactionIdStore->transactionIdCount; ++j) {
         if (MEMCMP(transactionId, pTransactionIdStore->transactionIds + i * STUN_TRANSACTION_ID_LEN, STUN_TRANSACTION_ID_LEN) == 0) {
-            MEMSET(pTransactionIdStore->transactionIds + i * STUN_TRANSACTION_ID_LEN, 0x00, STUN_TRANSACTION_ID_LEN);
+            // Move each later id one slot back, so the stored ids stay in order and next to each other
+            for (++j; j < pTransactionIdStore->transactionIdCount; ++j) {
+                next = (i + 1) % pTransactionIdStore->maxTransactionIdsCount;
+                MEMCPY(pTransactionIdStore->transactionIds + i * STUN_TRANSACTION_ID_LEN,
+                       pTransactionIdStore->transactionIds + next * STUN_TRANSACTION_ID_LEN, STUN_TRANSACTION_ID_LEN);
+                i = next;
+            }
+
+            // The last used slot is now free
+            pTransactionIdStore->nextTransactionIdIndex = i;
+            pTransactionIdStore->transactionIdCount--;
             return;
         }
 
@@ -208,6 +220,9 @@ STATUS iceUtilsSendStunPacket(PStunPacket pStunPacket, PBYTE password, UINT32 pa
             break;
         case STUN_PACKET_TYPE_BINDING_RESPONSE_SUCCESS:
             DLOGD("Sending BINDING_RESPONSE_SUCCESS on socket id: %d to %s", pSocketConnection->localSocket, ipAddrStr);
+            break;
+        case STUN_PACKET_TYPE_BINDING_RESPONSE_ERROR:
+            DLOGD("Sending BINDING_RESPONSE_ERROR on socket id: %d to %s", pSocketConnection->localSocket, ipAddrStr);
             break;
         default:
             break;

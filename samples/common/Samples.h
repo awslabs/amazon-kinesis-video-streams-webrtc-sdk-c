@@ -249,9 +249,12 @@ typedef struct {
 
 struct __SampleStreamingSession {
     volatile ATOMIC_BOOL terminateFlag;
+    // DISCONNECTED and not yet recovered. A new offer from the peer then replaces the session, as for a terminated one
+    volatile ATOMIC_BOOL disconnected;
     volatile ATOMIC_BOOL candidateGatheringDone;
     volatile ATOMIC_BOOL peerIdReceived;
     volatile ATOMIC_BOOL firstFrame;
+    volatile ATOMIC_BOOL firstVideoFrame;
     volatile SIZE_T frameIndex;
     volatile SIZE_T correlationIdPostFix;
     PRtcPeerConnection pPeerConnection;

@@ -15,8 +15,21 @@ class TurnConnectionFunctionalityTest : public WebRtcClientTestBase {
     PTurnConnection pTurnConnection = NULL;
     TurnChannelData turnChannelData[DEFAULT_TURN_CHANNEL_DATA_BUFFER_SIZE];
     UINT32 turnChannelDataCount = ARRAY_SIZE(turnChannelData);
+    IceServer offlineTurnServer;
+    BYTE lastRequestIdByte = 0;
 
-    VOID initializeTestTurnConnection()
+    static VOID setIpv4Address(PKvsIpAddress pAddress, BYTE a, BYTE b, BYTE c, BYTE d, UINT16 port)
+    {
+        MEMSET(pAddress, 0x00, SIZEOF(KvsIpAddress));
+        pAddress->family = KVS_IP_FAMILY_TYPE_IPV4;
+        pAddress->port = (UINT16) getInt16(port);
+        pAddress->address[0] = a;
+        pAddress->address[1] = b;
+        pAddress->address[2] = c;
+        pAddress->address[3] = d;
+    }
+
+    VOID initializeTestTurnConnection(KVS_SOCKET_PROTOCOL protocol = KVS_ICE_DEFAULT_TURN_PROTOCOL)
     {
         UINT32 i, j, iceConfigCount, uriCount;
         IceServer iceServers[MAX_ICE_SERVERS_COUNT];
@@ -40,13 +53,14 @@ class TurnConnectionFunctionalityTest : public WebRtcClientTestBase {
             }
         }
 
+        // Over UDP, use a TURN server that takes UDP
         for (i = 0; i < uriCount && pTurnServer == NULL; ++i) {
-            if (iceServers[i].isTurn) {
+            if (iceServers[i].isTurn && (protocol != KVS_SOCKET_PROTOCOL_UDP || iceServers[i].transport == KVS_SOCKET_PROTOCOL_UDP)) {
                 pTurnServer = &iceServers[i];
             }
         }
 
-        EXPECT_TRUE(pTurnServer != NULL);
+        ASSERT_TRUE(pTurnServer != NULL);
         EXPECT_EQ(STATUS_SUCCESS, timerQueueCreate(&timerQueueHandle));
         EXPECT_EQ(STATUS_SUCCESS, createConnectionListener(&pConnectionListener));
 
@@ -69,13 +83,95 @@ class TurnConnectionFunctionalityTest : public WebRtcClientTestBase {
             return STATUS_SUCCESS;
         };
         EXPECT_EQ(STATUS_SUCCESS,
-                  createSocketConnection((KVS_IP_FAMILY_TYPE) pTurnServer->ipAddresses.ipv4Address.family, KVS_ICE_DEFAULT_TURN_PROTOCOL, NULL,
+                  createSocketConnection((KVS_IP_FAMILY_TYPE) pTurnServer->ipAddresses.ipv4Address.family, protocol, NULL,
                                          &pTurnServer->ipAddresses.ipv4Address, (UINT64) this, onDataHandler, 0, &pTurnSocket));
         EXPECT_EQ(STATUS_SUCCESS, connectionListenerAddConnection(pConnectionListener, pTurnSocket));
         ASSERT_EQ(STATUS_SUCCESS,
-                  createTurnConnection(pTurnServer, timerQueueHandle, TURN_CONNECTION_DATA_TRANSFER_MODE_DATA_CHANNEL, KVS_ICE_DEFAULT_TURN_PROTOCOL,
-                                       NULL, pTurnSocket, pConnectionListener, KVS_IP_FAMILY_TYPE_IPV4, &pTurnConnection));
+                  createTurnConnection(pTurnServer, timerQueueHandle, TURN_CONNECTION_DATA_TRANSFER_MODE_DATA_CHANNEL, protocol, NULL, pTurnSocket,
+                                       pConnectionListener, KVS_IP_FAMILY_TYPE_IPV4, &pTurnConnection));
         EXPECT_EQ(STATUS_SUCCESS, connectionListenerStart(pConnectionListener));
+    }
+
+    // A TURN connection to a server at 127.0.0.1:3478 with two peers that wait on CreatePermission. It holds the
+    // long-term key, as after the 401 challenge. It is never started, so nothing is sent: the tests feed it responses
+    VOID initializeOfflineTurnConnection(KVS_SOCKET_PROTOCOL protocol)
+    {
+        PSocketConnection pTurnSocket = NULL;
+        KvsIpAddress peerAddress;
+
+        MEMSET(&offlineTurnServer, 0x00, SIZEOF(IceServer));
+        offlineTurnServer.isTurn = TRUE;
+        offlineTurnServer.transport = protocol;
+        STRCPY(offlineTurnServer.url, "turn:127.0.0.1:3478");
+        STRCPY(offlineTurnServer.username, "username");
+        STRCPY(offlineTurnServer.credential, "password");
+        setIpv4Address(&offlineTurnServer.ipAddresses.ipv4Address, 127, 0, 0, 1, 3478);
+
+        ASSERT_EQ(STATUS_SUCCESS, timerQueueCreate(&timerQueueHandle));
+        // A UDP socket for both protocols: creating a TCP one would connect to the server
+        ASSERT_EQ(STATUS_SUCCESS,
+                  createSocketConnection(KVS_IP_FAMILY_TYPE_IPV4, KVS_SOCKET_PROTOCOL_UDP, NULL, &offlineTurnServer.ipAddresses.ipv4Address, 0, NULL,
+                                         0, &pTurnSocket));
+        ASSERT_EQ(STATUS_SUCCESS,
+                  createTurnConnection(&offlineTurnServer, timerQueueHandle, TURN_CONNECTION_DATA_TRANSFER_MODE_DATA_CHANNEL, protocol, NULL,
+                                       pTurnSocket, NULL, KVS_IP_FAMILY_TYPE_IPV4, &pTurnConnection));
+
+        setIpv4Address(&peerAddress, 77, 1, 1, 1, 8080);
+        ASSERT_EQ(STATUS_SUCCESS, turnConnectionAddPeer(pTurnConnection, &peerAddress));
+        setIpv4Address(&peerAddress, 77, 1, 1, 2, 8080);
+        ASSERT_EQ(STATUS_SUCCESS, turnConnectionAddPeer(pTurnConnection, &peerAddress));
+        ASSERT_EQ((UINT32) 2, pTurnConnection->turnPeerCount);
+
+        ASSERT_EQ(STATUS_SUCCESS,
+                  turnConnectionGetLongTermKey(offlineTurnServer.username, (PCHAR) "realm", offlineTurnServer.credential,
+                                               pTurnConnection->longTermKey, SIZEOF(pTurnConnection->longTermKey)));
+        pTurnConnection->credentialObtained = TRUE;
+    }
+
+    VOID freeOfflineTurnConnection()
+    {
+        // freeTurnConnection frees the TURN socket too
+        EXPECT_EQ(STATUS_SUCCESS, freeTurnConnection(&pTurnConnection));
+        EXPECT_EQ(STATUS_SUCCESS, timerQueueFree(&timerQueueHandle));
+    }
+
+    // Records a request to the peer as checkTurnPeerConnections does: its transaction id goes in the peer's store.
+    // Each id is new and never all-zero
+    VOID storeRequestId(UINT32 peerIndex, PBYTE transactionId)
+    {
+        MEMSET(transactionId, ++lastRequestIdByte, STUN_TRANSACTION_ID_LEN);
+        transactionIdStoreInsert(pTurnConnection->turnPeerList[peerIndex].pTransactionIdStore, transactionId);
+    }
+
+    // Serializes a TURN response, with an ERROR-CODE attribute when errorCode is not 0. With sign, it carries
+    // MESSAGE-INTEGRITY computed with the long-term key, as the TURN server sends it
+    UINT32 packageTurnResponse(STUN_PACKET_TYPE type, PBYTE transactionId, UINT16 errorCode, BOOL sign, PBYTE pBuffer, UINT32 bufferLen)
+    {
+        PStunPacket pStunPacket = NULL;
+        UINT32 size = bufferLen;
+
+        EXPECT_EQ(STATUS_SUCCESS, createStunPacket(type, transactionId, &pStunPacket));
+        if (errorCode != 0) {
+            EXPECT_EQ(STATUS_SUCCESS, appendStunErrorCodeAttribute(pStunPacket, (PCHAR) "Error", errorCode));
+        }
+        EXPECT_EQ(
+            STATUS_SUCCESS,
+            iceUtilsPackageStunPacket(pStunPacket, sign ? pTurnConnection->longTermKey : NULL, sign ? KVS_MD5_DIGEST_LENGTH : 0, pBuffer, &size));
+        EXPECT_EQ(STATUS_SUCCESS, freeStunPacket(&pStunPacket));
+
+        return size;
+    }
+
+    // Passes one datagram from pSrc to the TURN connection, as the socket listener does
+    STATUS feedTurnConnection(PBYTE pBuffer, UINT32 bufferLen, PKvsIpAddress pSrc)
+    {
+        turnChannelDataCount = ARRAY_SIZE(turnChannelData);
+        return turnConnectionIncomingDataHandler(pTurnConnection, pBuffer, bufferLen, pSrc, NULL, turnChannelData, &turnChannelDataCount);
+    }
+
+    TURN_PEER_CONNECTION_STATE peerState(UINT32 peerIndex)
+    {
+        return pTurnConnection->turnPeerList[peerIndex].connectionState;
     }
 
     // Same as initializeTestTurnConnection, but corrupts the TURN credential before creating the
@@ -184,6 +280,60 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionReceiveRelayedAddress)
 }
 
 /*
+ * turnConnectionAddPeer should skip non-routable peer addresses (which a public TURN server would
+ * reject with 403 Forbidden IP): the peer is not added, turnPeerCount is unchanged, and the
+ * diagnostic counter is bumped. Routable peers are added normally, and setting
+ * disableNonRoutablePeersFilterForRelay turns the filter off so non-routable peers are added too.
+ */
+TEST_F(TurnConnectionFunctionalityTest, turnConnectionFiltersNonRoutablePeers)
+{
+    if (!mAccessKeyIdSet) {
+        return;
+    }
+
+    KvsIpAddress nonRoutablePeer; // 192.168.1.1 (RFC 1918 private)
+    KvsIpAddress routablePeer;    // 77.1.1.1 (public)
+
+    initializeTestTurnConnection();
+
+    MEMSET(&nonRoutablePeer, 0x00, SIZEOF(KvsIpAddress));
+    nonRoutablePeer.family = KVS_IP_FAMILY_TYPE_IPV4;
+    nonRoutablePeer.port = (UINT16) getInt16(8080);
+    nonRoutablePeer.address[0] = 192;
+    nonRoutablePeer.address[1] = 168;
+    nonRoutablePeer.address[2] = 1;
+    nonRoutablePeer.address[3] = 1;
+
+    MEMSET(&routablePeer, 0x00, SIZEOF(KvsIpAddress));
+    routablePeer.family = KVS_IP_FAMILY_TYPE_IPV4;
+    routablePeer.port = (UINT16) getInt16(8080);
+    routablePeer.address[0] = 0x4d; // 77.1.1.1
+    routablePeer.address[1] = 0x01;
+    routablePeer.address[2] = 0x01;
+    routablePeer.address[3] = 0x01;
+
+    // Filter enabled by default: non-routable peer is skipped (successful no-op), not added,
+    // and the diagnostic counter is incremented.
+    EXPECT_EQ(STATUS_SUCCESS, turnConnectionAddPeer(pTurnConnection, &nonRoutablePeer));
+    EXPECT_EQ((UINT32) 0, pTurnConnection->turnPeerCount);
+    EXPECT_EQ((UINT32) 1, pTurnConnection->nonRoutablePeersFilteredCount);
+
+    // A routable peer is added normally.
+    EXPECT_EQ(STATUS_SUCCESS, turnConnectionAddPeer(pTurnConnection, &routablePeer));
+    EXPECT_EQ((UINT32) 1, pTurnConnection->turnPeerCount);
+    EXPECT_EQ((UINT32) 1, pTurnConnection->nonRoutablePeersFilteredCount);
+
+    // With the filter disabled (e.g. an on-prem/LAN TURN that relays to private peers), the
+    // non-routable peer is added and the counter does not change.
+    pTurnConnection->disableNonRoutablePeersFilterForRelay = TRUE;
+    EXPECT_EQ(STATUS_SUCCESS, turnConnectionAddPeer(pTurnConnection, &nonRoutablePeer));
+    EXPECT_EQ((UINT32) 2, pTurnConnection->turnPeerCount);
+    EXPECT_EQ((UINT32) 1, pTurnConnection->nonRoutablePeersFilteredCount);
+
+    freeTestTurnConnection();
+}
+
+/*
  * Given a valid turn endpoint and credentials, turnConnection should successfully allocate,
  * create permission, and create channel. Then manually trigger permission refresh and allocation refresh
  */
@@ -270,6 +420,47 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionRefreshPermissionTest)
     // allocation should be refreshed.
     MUTEX_LOCK(pTurnConnection->lock);
     EXPECT_GE(pTurnConnection->allocationExpirationTime, GETTIME());
+    MUTEX_UNLOCK(pTurnConnection->lock);
+
+    freeTestTurnConnection();
+}
+
+/*
+ * Over UDP, the connection only takes datagrams from the TURN server, and only signed CreatePermission and ChannelBind
+ * responses. The real TURN server meets both: the public peer becomes ready. The server rejects the private peer with a
+ * signed 403 Forbidden IP, so that peer fails at once instead of holding the connection until the state timeouts.
+ */
+TEST_F(TurnConnectionFunctionalityTest, turnConnectionOverUdpReachesReadyAndFailsRejectedPeer)
+{
+    if (!mAccessKeyIdSet) {
+        GTEST_SKIP() << "Skipping: AWS credentials not set";
+    }
+
+    BOOL turnReady = FALSE;
+    KvsIpAddress publicPeer, privatePeer;
+    UINT64 turnReadyTimeout = GETTIME() + 10 * HUNDREDS_OF_NANOS_IN_A_SECOND;
+
+    ASSERT_NO_FATAL_FAILURE(initializeTestTurnConnection(KVS_SOCKET_PROTOCOL_UDP));
+
+    // Keep the private peer, which the filter would skip, so that the server answers it with 403
+    pTurnConnection->disableNonRoutablePeersFilterForRelay = TRUE;
+    setIpv4Address(&publicPeer, 77, 1, 1, 1, 8080);
+    setIpv4Address(&privatePeer, 192, 168, 1, 1, 8080);
+    EXPECT_EQ(STATUS_SUCCESS, turnConnectionAddPeer(pTurnConnection, &publicPeer));
+    EXPECT_EQ(STATUS_SUCCESS, turnConnectionAddPeer(pTurnConnection, &privatePeer));
+    EXPECT_EQ(STATUS_SUCCESS, turnConnectionStart(pTurnConnection));
+
+    while (!turnReady && GETTIME() < turnReadyTimeout) {
+        THREAD_SLEEP(100 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+        MUTEX_LOCK(pTurnConnection->lock);
+        turnReady = pTurnConnection->state == TURN_STATE_READY;
+        MUTEX_UNLOCK(pTurnConnection->lock);
+    }
+
+    EXPECT_TRUE(turnReady);
+    MUTEX_LOCK(pTurnConnection->lock);
+    EXPECT_EQ(TURN_PEER_CONN_STATE_READY, peerState(0));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_FAILED, peerState(1));
     MUTEX_UNLOCK(pTurnConnection->lock);
 
     freeTestTurnConnection();
@@ -1121,6 +1312,329 @@ TEST_F(TurnConnectionFunctionalityTest, turnConnectionCallMultipleTurnSendDataIn
     MUTEX_UNLOCK(pTurnConnection->lock);
 
     freeTestTurnConnection();
+}
+
+// ---------------------------------------------------------------------------
+// Unit tests for the "FAILED peers are terminal" fix (issue #2386 / PR #2387).
+//
+// A TURN peer whose CreatePermission is rejected (e.g. 403 Forbidden IP) is
+// marked TURN_PEER_CONN_STATE_FAILED but stays in turnPeerList. Before the fix,
+// the CREATE_PERMISSION and BIND_CHANNEL advance conditions only fired when the
+// ready-side count equalled turnPeerCount, so a single failed peer stalled the
+// whole state machine until the ~5s per-state timeout. The fix counts FAILED
+// peers alongside the ready ones so the machine advances as soon as every peer
+// is accounted for, as long as at least one peer actually succeeded.
+//
+// These exercise the pure transition predicates directly, with no network or
+// credentials, so they always run (no mAccessKeyIdSet gate). The per-state
+// timeout is disabled (stateTimeoutTime = MAX_UINT64) so each assertion reflects
+// peer-state counting, not a timeout fallthrough. Nothing here sleeps or waits:
+// each test is a handful of synchronous predicate calls.
+
+static PTurnConnection buildTurnConnectionWithPeers(UINT64 currentState, const TURN_PEER_CONNECTION_STATE* pStates, UINT32 peerCount)
+{
+    PTurnConnection pTurnConnection = (PTurnConnection) MEMCALLOC(1, SIZEOF(TurnConnection));
+    EXPECT_TRUE(pTurnConnection != NULL);
+    pTurnConnection->lock = MUTEX_CREATE(FALSE);
+    pTurnConnection->state = currentState;
+    // Disable the per-state timeout. The transition predicates only compare GETTIME() against
+    // stateTimeoutTime with '>', so MAX_UINT64 guarantees the timeout branch is never taken.
+    pTurnConnection->stateTimeoutTime = MAX_UINT64;
+    pTurnConnection->turnPeerCount = peerCount;
+    for (UINT32 i = 0; i < peerCount; ++i) {
+        pTurnConnection->turnPeerList[i].connectionState = pStates[i];
+    }
+    return pTurnConnection;
+}
+
+static VOID freeUnitTestTurnConnection(PTurnConnection pTurnConnection)
+{
+    if (pTurnConnection != NULL) {
+        MUTEX_FREE(pTurnConnection->lock);
+        MEMFREE(pTurnConnection);
+    }
+}
+
+// A peer with permission/bind plus a FAILED peer: every peer is accounted for and
+// one succeeded, so CREATE_PERMISSION advances to BIND_CHANNEL instead of stalling.
+TEST_F(TurnConnectionFunctionalityTest, fromCreatePermissionAdvancesPastFailedPeer)
+{
+    TURN_PEER_CONNECTION_STATE states[] = {TURN_PEER_CONN_STATE_READY, TURN_PEER_CONN_STATE_FAILED};
+    PTurnConnection pTurnConnection = buildTurnConnectionWithPeers(TURN_STATE_CREATE_PERMISSION, states, ARRAY_SIZE(states));
+
+    UINT64 nextState = TURN_STATE_NONE;
+    EXPECT_EQ(STATUS_SUCCESS, fromCreatePermissionTurnState((UINT64) pTurnConnection, &nextState));
+    EXPECT_EQ(TURN_STATE_BIND_CHANNEL, nextState)
+        << "CREATE_PERMISSION did not advance with peers {READY, FAILED}. FAILED peers must count toward the "
+           "advance condition (#2386 / #2387); otherwise the state machine stalls until the 5s timeout.";
+
+    // A peer in BIND_CHANNEL already has its permission, so it also counts as "with permission".
+    pTurnConnection->turnPeerList[0].connectionState = TURN_PEER_CONN_STATE_BIND_CHANNEL;
+    nextState = TURN_STATE_NONE;
+    EXPECT_EQ(STATUS_SUCCESS, fromCreatePermissionTurnState((UINT64) pTurnConnection, &nextState));
+    EXPECT_EQ(TURN_STATE_BIND_CHANNEL, nextState)
+        << "CREATE_PERMISSION did not advance with peers {BIND_CHANNEL, FAILED}. A peer already in BIND_CHANNEL "
+           "has its permission and must count as succeeded.";
+
+    freeUnitTestTurnConnection(pTurnConnection);
+}
+
+// While a peer is still pending (neither succeeded nor failed) and the timeout has
+// not elapsed, CREATE_PERMISSION must not advance early.
+TEST_F(TurnConnectionFunctionalityTest, fromCreatePermissionWaitsForPendingPeer)
+{
+    TURN_PEER_CONNECTION_STATE states[] = {TURN_PEER_CONN_STATE_READY, TURN_PEER_CONN_STATE_FAILED, TURN_PEER_CONN_STATE_CREATE_PERMISSION};
+    PTurnConnection pTurnConnection = buildTurnConnectionWithPeers(TURN_STATE_CREATE_PERMISSION, states, ARRAY_SIZE(states));
+
+    UINT64 nextState = TURN_STATE_NONE;
+    EXPECT_EQ(STATUS_SUCCESS, fromCreatePermissionTurnState((UINT64) pTurnConnection, &nextState));
+    EXPECT_EQ(TURN_STATE_CREATE_PERMISSION, nextState)
+        << "CREATE_PERMISSION advanced while a peer was still pending (CREATE_PERMISSION) and the timeout "
+           "had not elapsed. Counting FAILED peers must not cause a premature transition.";
+
+    freeUnitTestTurnConnection(pTurnConnection);
+}
+
+// If every peer failed, CREATE_PERMISSION fails fast (no ready peer to relay to)
+// rather than sitting idle until the timeout.
+TEST_F(TurnConnectionFunctionalityTest, fromCreatePermissionFailsWhenAllPeersFailed)
+{
+    TURN_PEER_CONNECTION_STATE states[] = {TURN_PEER_CONN_STATE_FAILED, TURN_PEER_CONN_STATE_FAILED};
+    PTurnConnection pTurnConnection = buildTurnConnectionWithPeers(TURN_STATE_CREATE_PERMISSION, states, ARRAY_SIZE(states));
+
+    UINT64 nextState = TURN_STATE_NONE;
+    EXPECT_EQ(STATUS_TURN_CONNECTION_FAILED_TO_CREATE_PERMISSION, fromCreatePermissionTurnState((UINT64) pTurnConnection, &nextState))
+        << "CREATE_PERMISSION did not fail fast when every peer is FAILED; there is no peer left to relay to.";
+
+    freeUnitTestTurnConnection(pTurnConnection);
+}
+
+// A READY peer plus a FAILED peer: every peer is accounted for and one is ready,
+// so BIND_CHANNEL advances to READY instead of stalling.
+TEST_F(TurnConnectionFunctionalityTest, fromBindChannelAdvancesPastFailedPeer)
+{
+    TURN_PEER_CONNECTION_STATE states[] = {TURN_PEER_CONN_STATE_READY, TURN_PEER_CONN_STATE_FAILED};
+    PTurnConnection pTurnConnection = buildTurnConnectionWithPeers(TURN_STATE_BIND_CHANNEL, states, ARRAY_SIZE(states));
+
+    UINT64 nextState = TURN_STATE_NONE;
+    EXPECT_EQ(STATUS_SUCCESS, fromBindChannelTurnState((UINT64) pTurnConnection, &nextState));
+    EXPECT_EQ(TURN_STATE_READY, nextState) << "BIND_CHANNEL did not advance with peers {READY, FAILED}. FAILED peers must count toward the "
+                                              "advance condition (#2386 / #2387); otherwise the state machine stalls until the 5s timeout.";
+
+    freeUnitTestTurnConnection(pTurnConnection);
+}
+
+// While a peer is still binding its channel and the timeout has not elapsed,
+// BIND_CHANNEL must not advance early.
+TEST_F(TurnConnectionFunctionalityTest, fromBindChannelWaitsForPendingPeer)
+{
+    TURN_PEER_CONNECTION_STATE states[] = {TURN_PEER_CONN_STATE_READY, TURN_PEER_CONN_STATE_FAILED, TURN_PEER_CONN_STATE_BIND_CHANNEL};
+    PTurnConnection pTurnConnection = buildTurnConnectionWithPeers(TURN_STATE_BIND_CHANNEL, states, ARRAY_SIZE(states));
+
+    UINT64 nextState = TURN_STATE_NONE;
+    EXPECT_EQ(STATUS_SUCCESS, fromBindChannelTurnState((UINT64) pTurnConnection, &nextState));
+    EXPECT_EQ(TURN_STATE_BIND_CHANNEL, nextState)
+        << "BIND_CHANNEL advanced while a peer was still binding its channel and the timeout had not elapsed.";
+
+    freeUnitTestTurnConnection(pTurnConnection);
+}
+
+// If every peer failed, BIND_CHANNEL fails fast rather than sitting idle until the timeout.
+TEST_F(TurnConnectionFunctionalityTest, fromBindChannelFailsWhenAllPeersFailed)
+{
+    TURN_PEER_CONNECTION_STATE states[] = {TURN_PEER_CONN_STATE_FAILED};
+    PTurnConnection pTurnConnection = buildTurnConnectionWithPeers(TURN_STATE_BIND_CHANNEL, states, ARRAY_SIZE(states));
+
+    UINT64 nextState = TURN_STATE_NONE;
+    EXPECT_EQ(STATUS_TURN_CONNECTION_FAILED_TO_BIND_CHANNEL, fromBindChannelTurnState((UINT64) pTurnConnection, &nextState))
+        << "BIND_CHANNEL did not fail fast when every peer is FAILED; there is no peer left to relay to.";
+
+    freeUnitTestTurnConnection(pTurnConnection);
+}
+
+// ---------------------------------------------------------------------------
+// Checks on the TURN responses that a connection accepts. They need no network or credentials: the connection from
+// initializeOfflineTurnConnection is never started, and each test feeds it responses.
+
+// The connection never sends an all-zero transaction id, so an error response with one fails no peer, whether the
+// peers' id stores are empty, partly filled or full
+TEST_F(TurnConnectionFunctionalityTest, turnErrorWithAllZeroTransactionIdFailsNoPeer)
+{
+    BYTE zeroId[STUN_TRANSACTION_ID_LEN] = {0}, id[STUN_TRANSACTION_ID_LEN];
+    BYTE buffer[STUN_PACKET_ALLOCATION_SIZE];
+    UINT32 size, i;
+
+    ASSERT_NO_FATAL_FAILURE(initializeOfflineTurnConnection(KVS_SOCKET_PROTOCOL_UDP));
+    size = packageTurnResponse(STUN_PACKET_TYPE_CREATE_PERMISSION_ERROR_RESPONSE, zeroId, 403, TRUE, buffer, SIZEOF(buffer));
+
+    // Both stores empty
+    EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_CREATE_PERMISSION, peerState(0));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_CREATE_PERMISSION, peerState(1));
+
+    // Peer 0 has sent a few requests, as early in a session
+    for (i = 0; i < 3; i++) {
+        storeRequestId(0, id);
+    }
+    EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_CREATE_PERMISSION, peerState(0));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_CREATE_PERMISSION, peerState(1));
+
+    // Peer 0's store is full and peer 1 has sent a few requests
+    for (i = 0; i < DEFAULT_MAX_STORED_TRANSACTION_ID_COUNT; i++) {
+        storeRequestId(0, id);
+    }
+    for (i = 0; i < 3; i++) {
+        storeRequestId(1, id);
+    }
+    EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_CREATE_PERMISSION, peerState(0));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_CREATE_PERMISSION, peerState(1));
+
+    // The same error with the id of peer 1's last request fails peer 1
+    size = packageTurnResponse(STUN_PACKET_TYPE_CREATE_PERMISSION_ERROR_RESPONSE, id, 403, TRUE, buffer, SIZEOF(buffer));
+    EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_CREATE_PERMISSION, peerState(0));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_FAILED, peerState(1));
+
+    freeOfflineTurnConnection();
+}
+
+// Over UDP, the TURN server sends from the address and port that the requests go to. A datagram from any other source
+// is dropped, even a signed response with a matching transaction id, and so is relayed channel data. Over TCP, the
+// socket listener passes no source address, and the connection to the server ensures it
+TEST_F(TurnConnectionFunctionalityTest, turnDatagramNotFromTurnServerIsDropped)
+{
+    BYTE id[STUN_TRANSACTION_ID_LEN];
+    BYTE buffer[STUN_PACKET_ALLOCATION_SIZE];
+    // ChannelData on peer 0's channel (0x4001) with 4 bytes of data
+    BYTE channelData[] = {0x40, 0x01, 0x00, 0x04, 0x01, 0x02, 0x03, 0x04};
+    KvsIpAddress otherHost, otherPort;
+    UINT32 size;
+
+    ASSERT_NO_FATAL_FAILURE(initializeOfflineTurnConnection(KVS_SOCKET_PROTOCOL_UDP));
+    setIpv4Address(&otherHost, 203, 0, 113, 1, 3478);
+    setIpv4Address(&otherPort, 127, 0, 0, 1, 3479);
+    storeRequestId(0, id);
+    size = packageTurnResponse(STUN_PACKET_TYPE_CREATE_PERMISSION_ERROR_RESPONSE, id, 403, TRUE, buffer, SIZEOF(buffer));
+
+    for (PKvsIpAddress pSrc : {&otherHost, &otherPort, (PKvsIpAddress) NULL}) {
+        EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, pSrc));
+        EXPECT_EQ(TURN_PEER_CONN_STATE_CREATE_PERMISSION, peerState(0));
+        EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(channelData, SIZEOF(channelData), pSrc));
+        EXPECT_EQ((UINT32) 0, turnChannelDataCount);
+    }
+
+    // From the TURN server, the channel data is delivered and the error fails the peer
+    EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(channelData, SIZEOF(channelData), &offlineTurnServer.ipAddresses.ipv4Address));
+    EXPECT_EQ((UINT32) 1, turnChannelDataCount);
+    EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_FAILED, peerState(0));
+    freeOfflineTurnConnection();
+
+    ASSERT_NO_FATAL_FAILURE(initializeOfflineTurnConnection(KVS_SOCKET_PROTOCOL_TCP));
+    storeRequestId(0, id);
+    size = packageTurnResponse(STUN_PACKET_TYPE_CREATE_PERMISSION_ERROR_RESPONSE, id, 403, TRUE, buffer, SIZEOF(buffer));
+    EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, NULL));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_FAILED, peerState(0));
+    freeOfflineTurnConnection();
+}
+
+// CreatePermission and ChannelBind requests are signed, so an error response to them is discarded without
+// MESSAGE-INTEGRITY (RFC 8489 section 9.2.5), and the peer keeps waiting
+TEST_F(TurnConnectionFunctionalityTest, turnErrorWithoutMessageIntegrityIsDiscarded)
+{
+    BYTE permissionId[STUN_TRANSACTION_ID_LEN], bindId[STUN_TRANSACTION_ID_LEN];
+    BYTE buffer[STUN_PACKET_ALLOCATION_SIZE];
+    UINT32 size;
+
+    ASSERT_NO_FATAL_FAILURE(initializeOfflineTurnConnection(KVS_SOCKET_PROTOCOL_UDP));
+    // Peer 0 waits on a CreatePermission, peer 1 on a ChannelBind
+    storeRequestId(0, permissionId);
+    pTurnConnection->turnPeerList[1].connectionState = TURN_PEER_CONN_STATE_BIND_CHANNEL;
+    storeRequestId(1, bindId);
+
+    // Without MESSAGE-INTEGRITY first, then with it: only the second error fails the peer
+    for (BOOL withIntegrity : {FALSE, TRUE}) {
+        size = packageTurnResponse(STUN_PACKET_TYPE_CREATE_PERMISSION_ERROR_RESPONSE, permissionId, 403, withIntegrity, buffer, SIZEOF(buffer));
+        EXPECT_EQ(withIntegrity ? STATUS_SUCCESS : STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND,
+                  feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+        EXPECT_EQ(withIntegrity ? TURN_PEER_CONN_STATE_FAILED : TURN_PEER_CONN_STATE_CREATE_PERMISSION, peerState(0))
+            << (withIntegrity ? "with" : "without") << " MESSAGE-INTEGRITY";
+
+        size = packageTurnResponse(STUN_PACKET_TYPE_CHANNEL_BIND_ERROR_RESPONSE, bindId, 403, withIntegrity, buffer, SIZEOF(buffer));
+        EXPECT_EQ(withIntegrity ? STATUS_SUCCESS : STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND,
+                  feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+        EXPECT_EQ(withIntegrity ? TURN_PEER_CONN_STATE_FAILED : TURN_PEER_CONN_STATE_BIND_CHANNEL, peerState(1))
+            << (withIntegrity ? "with" : "without") << " MESSAGE-INTEGRITY";
+    }
+
+    freeOfflineTurnConnection();
+}
+
+// CreatePermission and ChannelBind success responses are discarded without MESSAGE-INTEGRITY (RFC 8489 section 9.2.5)
+TEST_F(TurnConnectionFunctionalityTest, turnSuccessWithoutMessageIntegrityIsDiscarded)
+{
+    BYTE id[STUN_TRANSACTION_ID_LEN];
+    BYTE buffer[STUN_PACKET_ALLOCATION_SIZE];
+    UINT32 size;
+
+    ASSERT_NO_FATAL_FAILURE(initializeOfflineTurnConnection(KVS_SOCKET_PROTOCOL_UDP));
+
+    // Without MESSAGE-INTEGRITY first, then with it: only the second response moves the peer on
+    storeRequestId(0, id);
+    for (BOOL withIntegrity : {FALSE, TRUE}) {
+        size = packageTurnResponse(STUN_PACKET_TYPE_CREATE_PERMISSION_SUCCESS_RESPONSE, id, 0, withIntegrity, buffer, SIZEOF(buffer));
+        EXPECT_EQ(withIntegrity ? STATUS_SUCCESS : STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND,
+                  feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+        EXPECT_EQ(withIntegrity ? TURN_PEER_CONN_STATE_BIND_CHANNEL : TURN_PEER_CONN_STATE_CREATE_PERMISSION, peerState(0))
+            << (withIntegrity ? "with" : "without") << " MESSAGE-INTEGRITY";
+    }
+
+    storeRequestId(0, id);
+    for (BOOL withIntegrity : {FALSE, TRUE}) {
+        size = packageTurnResponse(STUN_PACKET_TYPE_CHANNEL_BIND_SUCCESS_RESPONSE, id, 0, withIntegrity, buffer, SIZEOF(buffer));
+        EXPECT_EQ(withIntegrity ? STATUS_SUCCESS : STATUS_STUN_MESSAGE_INTEGRITY_NOT_FOUND,
+                  feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+        EXPECT_EQ(withIntegrity ? TURN_PEER_CONN_STATE_READY : TURN_PEER_CONN_STATE_BIND_CHANNEL, peerState(0))
+            << (withIntegrity ? "with" : "without") << " MESSAGE-INTEGRITY";
+        EXPECT_EQ(withIntegrity, pTurnConnection->turnPeerList[0].ready);
+    }
+
+    freeOfflineTurnConnection();
+}
+
+// An error fails only a peer that waits on the request it answers: a CreatePermission error a peer in
+// CREATE_PERMISSION, and a ChannelBind error a peer in BIND_CHANNEL. Allocate and Refresh errors are not about a peer
+TEST_F(TurnConnectionFunctionalityTest, turnErrorFailsOnlyPeerWaitingOnThatRequest)
+{
+    BYTE id[STUN_TRANSACTION_ID_LEN];
+    BYTE buffer[STUN_PACKET_ALLOCATION_SIZE];
+    UINT32 size;
+
+    ASSERT_NO_FATAL_FAILURE(initializeOfflineTurnConnection(KVS_SOCKET_PROTOCOL_UDP));
+    storeRequestId(0, id);
+
+    // Peer 0 waits on a CreatePermission: other errors with that id do not fail it
+    for (STUN_PACKET_TYPE type :
+         {STUN_PACKET_TYPE_CHANNEL_BIND_ERROR_RESPONSE, STUN_PACKET_TYPE_ALLOCATE_ERROR_RESPONSE, STUN_PACKET_TYPE_REFRESH_ERROR_RESPONSE}) {
+        size = packageTurnResponse(type, id, 403, TRUE, buffer, SIZEOF(buffer));
+        EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+        EXPECT_EQ(TURN_PEER_CONN_STATE_CREATE_PERMISSION, peerState(0)) << "error response type 0x" << std::hex << type;
+    }
+
+    // Once the peer has its permission, a late error to an earlier CreatePermission does not fail it
+    pTurnConnection->turnPeerList[0].connectionState = TURN_PEER_CONN_STATE_BIND_CHANNEL;
+    size = packageTurnResponse(STUN_PACKET_TYPE_CREATE_PERMISSION_ERROR_RESPONSE, id, 403, TRUE, buffer, SIZEOF(buffer));
+    EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_BIND_CHANNEL, peerState(0));
+
+    // The same error fails the peer while it waits on the CreatePermission
+    pTurnConnection->turnPeerList[0].connectionState = TURN_PEER_CONN_STATE_CREATE_PERMISSION;
+    EXPECT_EQ(STATUS_SUCCESS, feedTurnConnection(buffer, size, &offlineTurnServer.ipAddresses.ipv4Address));
+    EXPECT_EQ(TURN_PEER_CONN_STATE_FAILED, peerState(0));
+
+    freeOfflineTurnConnection();
 }
 
 } // namespace webrtcclient

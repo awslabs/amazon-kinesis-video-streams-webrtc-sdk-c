@@ -55,6 +55,7 @@ VOID onConnectionStateChange(UINT64 customData, RTC_PEER_CONNECTION_STATE newSta
 
     switch (newState) {
         case RTC_PEER_CONNECTION_STATE_CONNECTED:
+            ATOMIC_STORE_BOOL(&pSampleStreamingSession->disconnected, FALSE);
             ATOMIC_STORE_BOOL(&pSampleConfiguration->connected, TRUE);
             CVAR_BROADCAST(pSampleConfiguration->cvar);
 
@@ -68,14 +69,19 @@ VOID onConnectionStateChange(UINT64 customData, RTC_PEER_CONNECTION_STATE newSta
             }
             logIceCandidateSummary(pSampleStreamingSession);
             break;
+        case RTC_PEER_CONNECTION_STATE_DISCONNECTED:
+            // The peer connection reports CONNECTED if it recovers, or FAILED if it does not. Keep the session until then.
+            DLOGI("p2p connection disconnected, waiting for it to recover or fail");
+            ATOMIC_STORE_BOOL(&pSampleStreamingSession->disconnected, TRUE);
+            ATOMIC_STORE_BOOL(&pSampleConfiguration->connected, FALSE);
+            CVAR_BROADCAST(pSampleConfiguration->cvar);
+            break;
         case RTC_PEER_CONNECTION_STATE_FAILED:
             DLOGW("p2p connection failed");
             logIceCandidateSummary(pSampleStreamingSession);
             // explicit fallthrough
         case RTC_PEER_CONNECTION_STATE_CLOSED:
-            // explicit fallthrough
-        case RTC_PEER_CONNECTION_STATE_DISCONNECTED:
-            DLOGD("p2p connection disconnected");
+            DLOGD("p2p connection ended");
             ATOMIC_STORE_BOOL(&pSampleStreamingSession->terminateFlag, TRUE);
             CVAR_BROADCAST(pSampleConfiguration->cvar);
             // explicit fallthrough
@@ -340,6 +346,12 @@ STATUS respondWithAnswer(PSampleStreamingSession pSampleStreamingSession)
     SignalingMessage message = {0};
     UINT32 buffLen = MAX_SIGNALING_MESSAGE_LEN;
 
+#ifdef DYNAMIC_SIGNALING_PAYLOAD
+    /* MEMCALLOC so the +1 NULL-terminator byte is zeroed even if
+     * serializeSessionDescriptionInit doesn't write that last byte. */
+    message.payload = (PCHAR) MEMCALLOC(1, MAX_SIGNALING_MESSAGE_LEN + 1);
+    CHK(message.payload != NULL, STATUS_NOT_ENOUGH_MEMORY);
+#endif
     CHK_STATUS(serializeSessionDescriptionInit(&pSampleStreamingSession->answerSessionDescriptionInit, message.payload, &buffLen));
 
     message.version = SIGNALING_MESSAGE_CURRENT_VERSION;
@@ -353,6 +365,10 @@ STATUS respondWithAnswer(PSampleStreamingSession pSampleStreamingSession)
     CHK_STATUS(sendSignalingMessage(pSampleStreamingSession, &message));
 
 CleanUp:
+
+#ifdef DYNAMIC_SIGNALING_PAYLOAD
+    SAFE_MEMFREE(message.payload);
+#endif
 
     CHK_LOG_ERR(retStatus);
     return retStatus;
@@ -400,12 +416,23 @@ VOID onIceCandidateHandler(UINT64 customData, PCHAR candidateJson)
         message.messageType = SIGNALING_MESSAGE_TYPE_ICE_CANDIDATE;
         STRNCPY(message.peerClientId, pSampleStreamingSession->peerId, MAX_SIGNALING_CLIENT_ID_LEN);
         message.payloadLen = (UINT32) STRNLEN(candidateJson, MAX_SIGNALING_MESSAGE_LEN);
+#ifdef DYNAMIC_SIGNALING_PAYLOAD
+        /* MEMCALLOC so payload[payloadLen] is guaranteed '\0' — STRNCPY
+         * below copies exactly payloadLen bytes and does not write the
+         * terminator. */
+        message.payload = (PCHAR) MEMCALLOC(1, message.payloadLen + 1);
+        CHK(message.payload != NULL, STATUS_NOT_ENOUGH_MEMORY);
+#endif
         STRNCPY(message.payload, candidateJson, message.payloadLen);
         message.correlationId[0] = '\0';
         CHK_STATUS(sendSignalingMessage(pSampleStreamingSession, &message));
     }
 
 CleanUp:
+
+#ifdef DYNAMIC_SIGNALING_PAYLOAD
+    SAFE_MEMFREE(message.payload);
+#endif
 
     CHK_LOG_ERR(retStatus);
 }
@@ -565,6 +592,7 @@ STATUS createSampleStreamingSession(PSampleConfiguration pSampleConfiguration, P
 
     pSampleStreamingSession = (PSampleStreamingSession) MEMCALLOC(1, SIZEOF(SampleStreamingSession));
     pSampleStreamingSession->firstFrame = TRUE;
+    pSampleStreamingSession->firstVideoFrame = TRUE;
     pSampleStreamingSession->offerReceiveTime = GETTIME();
     CHK(pSampleStreamingSession != NULL, STATUS_NOT_ENOUGH_MEMORY);
 
@@ -588,6 +616,7 @@ STATUS createSampleStreamingSession(PSampleConfiguration pSampleConfiguration, P
     pSampleStreamingSession->remoteCanTrickleIce = !isMaster && pSampleConfiguration->trickleIce;
 
     ATOMIC_STORE_BOOL(&pSampleStreamingSession->terminateFlag, FALSE);
+    ATOMIC_STORE_BOOL(&pSampleStreamingSession->disconnected, FALSE);
     ATOMIC_STORE_BOOL(&pSampleStreamingSession->candidateGatheringDone, FALSE);
     pSampleStreamingSession->peerConnectionMetrics.peerConnectionStats.peerConnectionStartTime = GETTIME() / HUNDREDS_OF_NANOS_IN_A_MILLISECOND;
 
@@ -1634,7 +1663,15 @@ STATUS sessionCleanupWait(PSampleConfiguration pSampleConfiguration)
                 ATOMIC_STORE_BOOL(&pSampleConfiguration->recreateSignalingClient, FALSE);
             } else if (signalingCallFailed(retStatus)) {
                 printf("[KVS Common] recreating Signaling Client\n");
+                // freeSignalingClient() waits for in-flight signaling callbacks to return, and
+                // signalingMessageReceived() takes sampleConfigurationObjLock. Holding the lock
+                // across the free would deadlock with a message that is being delivered, so
+                // release it for the duration of the free and take it back before recreating.
+                MUTEX_UNLOCK(pSampleConfiguration->sampleConfigurationObjLock);
+                sampleConfigurationObjLockLocked = FALSE;
                 freeSignalingClient(&pSampleConfiguration->signalingClientHandle);
+                MUTEX_LOCK(pSampleConfiguration->sampleConfigurationObjLock);
+                sampleConfigurationObjLockLocked = TRUE;
                 createSignalingClientSync(&pSampleConfiguration->clientInfo, &pSampleConfiguration->channelInfo,
                                           &pSampleConfiguration->signalingClientCallbacks, pSampleConfiguration->pCredentialProvider,
                                           &pSampleConfiguration->signalingClientHandle);
@@ -1693,6 +1730,7 @@ STATUS submitPendingIceCandidate(PPendingMessageQueue pPendingMessageQueue, PSam
             if (pReceivedSignalingMessage->signalingMessage.messageType == SIGNALING_MESSAGE_TYPE_ICE_CANDIDATE) {
                 CHK_STATUS(handleRemoteCandidate(pSampleStreamingSession, &pReceivedSignalingMessage->signalingMessage));
             }
+            freeSignalingMessagePayload(&pReceivedSignalingMessage->signalingMessage);
             SAFE_MEMFREE(pReceivedSignalingMessage);
         }
     } while (!noPendingSignalingMessageForClient);
@@ -1701,6 +1739,9 @@ STATUS submitPendingIceCandidate(PPendingMessageQueue pPendingMessageQueue, PSam
 
 CleanUp:
 
+    if (pReceivedSignalingMessage != NULL) {
+        freeSignalingMessagePayload(&pReceivedSignalingMessage->signalingMessage);
+    }
     SAFE_MEMFREE(pReceivedSignalingMessage);
     CHK_LOG_ERR(retStatus);
     return retStatus;
@@ -1738,14 +1779,15 @@ STATUS signalingMessageReceived(UINT64 customData, PReceivedSignalingMessage pRe
                 /*
                  * Re-offer / re-negotiation handling: a second offer arrived from the same client_id.
                  * Decide between true re-negotiation (reuse existing PeerConnection) and session
-                 * replacement (tear down old, create new) based on the session's terminate flag.
+                 * replacement (tear down old, create new) based on the session's terminate and disconnected flags.
                  *
                  * Note: WebRTC ingestion (media-storage) mode does not support re-negotiation today —
                  * a second offer there is the JoinStorageSession retry-with-new-ICE path, which expects
                  * a fresh PeerConnection. Gate re-negotiation on p2p mode (!useMediaStorage) and let the
                  * ingestion case fall through to session replacement below.
                  */
-                if (!ATOMIC_LOAD_BOOL(&pSampleStreamingSession->terminateFlag) && !pSampleConfiguration->channelInfo.useMediaStorage) {
+                if (!ATOMIC_LOAD_BOOL(&pSampleStreamingSession->terminateFlag) && !ATOMIC_LOAD_BOOL(&pSampleStreamingSession->disconnected) &&
+                    !pSampleConfiguration->channelInfo.useMediaStorage) {
                     /* True re-negotiation: connection is still active. Re-use existing PeerConnection
                      * and process the new offer on it. DTLS/SRTP stay alive, ICE restarts only if
                      * the remote ICE credentials changed. */
@@ -1872,6 +1914,13 @@ STATUS signalingMessageReceived(UINT64 customData, PReceivedSignalingMessage pRe
                 pReceivedSignalingMessageCopy = (PReceivedSignalingMessage) MEMCALLOC(1, SIZEOF(ReceivedSignalingMessage));
 
                 *pReceivedSignalingMessageCopy = *pReceivedSignalingMessage;
+#ifdef DYNAMIC_SIGNALING_PAYLOAD
+                pReceivedSignalingMessageCopy->signalingMessage.payload =
+                    (PCHAR) MEMALLOC(pReceivedSignalingMessage->signalingMessage.payloadLen + 1);
+                CHK(pReceivedSignalingMessageCopy->signalingMessage.payload != NULL, STATUS_NOT_ENOUGH_MEMORY);
+                STRNCPY(pReceivedSignalingMessageCopy->signalingMessage.payload, pReceivedSignalingMessage->signalingMessage.payload,
+                        pReceivedSignalingMessage->signalingMessage.payloadLen + 1);
+#endif
 
                 CHK_STATUS(stackQueueEnqueue(pPendingMessageQueue->messageQueue, (UINT64) pReceivedSignalingMessageCopy));
 
@@ -1908,7 +1957,12 @@ STATUS signalingMessageReceived(UINT64 customData, PReceivedSignalingMessage pRe
 
 CleanUp:
 
-    SAFE_MEMFREE(pReceivedSignalingMessageCopy);
+    if (pReceivedSignalingMessageCopy != NULL) {
+        /* Release the copy's own payload before the struct — under
+         * DYNAMIC_SIGNALING_PAYLOAD the copy owns a distinct heap buffer. */
+        freeSignalingMessagePayload(&pReceivedSignalingMessageCopy->signalingMessage);
+        SAFE_MEMFREE(pReceivedSignalingMessageCopy);
+    }
     if (pPendingMessageQueue != NULL) {
         freeMessageQueue(pPendingMessageQueue);
     }
@@ -1954,12 +2008,27 @@ CleanUp:
 STATUS freeMessageQueue(PPendingMessageQueue pPendingMessageQueue)
 {
     STATUS retStatus = STATUS_SUCCESS;
+    BOOL isEmpty = FALSE;
+    UINT64 item = 0;
+    PReceivedSignalingMessage pReceivedSignalingMessage = NULL;
 
     // free is idempotent
     CHK(pPendingMessageQueue != NULL, retStatus);
 
     if (pPendingMessageQueue->messageQueue != NULL) {
-        stackQueueClear(pPendingMessageQueue->messageQueue, TRUE);
+        // Drain any still-queued messages, releasing each one's dynamically-allocated
+        // payload (DYNAMIC_SIGNALING_PAYLOAD) before freeing the struct. A plain
+        // stackQueueClear(TRUE) would free the struct but leak the inner payload.
+        while (stackQueueIsEmpty(pPendingMessageQueue->messageQueue, &isEmpty) == STATUS_SUCCESS && !isEmpty) {
+            item = 0;
+            CHK_STATUS(stackQueueDequeue(pPendingMessageQueue->messageQueue, &item));
+            pReceivedSignalingMessage = (PReceivedSignalingMessage) item;
+            if (pReceivedSignalingMessage != NULL) {
+                freeSignalingMessagePayload(&pReceivedSignalingMessage->signalingMessage);
+                MEMFREE(pReceivedSignalingMessage);
+            }
+        }
+        stackQueueClear(pPendingMessageQueue->messageQueue, FALSE);
         stackQueueFree(pPendingMessageQueue->messageQueue);
     }
 

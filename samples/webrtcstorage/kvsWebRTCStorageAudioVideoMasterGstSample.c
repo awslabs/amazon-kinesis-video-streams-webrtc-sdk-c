@@ -64,9 +64,6 @@ CleanUp:
             THREAD_JOIN(pSampleConfiguration->mediaSenderTid, NULL);
         }
 
-        if (pSampleConfiguration->enableFileLogging) {
-            freeFileLogger();
-        }
         retStatus = freeSignalingClient(&pSampleConfiguration->signalingClientHandle);
         if (retStatus != STATUS_SUCCESS) {
             DLOGE("[KVS GStreamer Master] freeSignalingClient(): operation returned status code: 0x%08x", retStatus);

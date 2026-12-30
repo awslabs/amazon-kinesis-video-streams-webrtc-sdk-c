@@ -10,12 +10,26 @@ on:
     branches:
       - develop
       - main
+      - 'release-*'
+
+# Cancel an in-progress PR run when a newer commit is pushed to the same PR.
+# Push runs get a unique group (run_id), so they are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   AWS_KVS_LOG_LEVEL: 7
   DEBIAN_FRONTEND: noninteractive
 
 jobs:
+  ecr-login:
+    uses: ./.github/workflows/ecr-public-login.yml
+    permissions:
+      id-token: write
+      contents: read
+    secrets: inherit
+
   check-aws-credentials:
     runs-on: ubuntu-latest
     permissions:
@@ -78,6 +92,7 @@ jobs:
         config:
           - name: Shared OpenSSL
             cmake_flags: "-DBUILD_TEST=ON -DPARALLEL_BUILD=ON"
+            cmake_version: '3.x'
           - name: Static OpenSSL
             cmake_flags: "-DBUILD_TEST=ON -DBUILD_STATIC_LIBS=ON -DPARALLEL_BUILD=ON"
           - name: Shared MbedTLS
@@ -90,6 +105,14 @@ jobs:
             cmake_flags: "-DBUILD_TEST=ON -DUSE_OPENSSL3=ON -DPARALLEL_BUILD=ON"
           - name: Shared MbedTLS libsrtp3 mbedTLS4
             cmake_flags: "-DBUILD_TEST=ON -DUSE_OPENSSL=OFF -DUSE_MBEDTLS=ON -DUSE_LIBSRTP3=ON -DUSE_MBEDTLS4=ON -DPARALLEL_BUILD=ON"
+          - name: Shared AWS-LC
+            cmake_flags: "-DBUILD_TEST=ON -DUSE_AWS_LC=ON -DPARALLEL_BUILD=ON"
+          - name: Static AWS-LC
+            cmake_flags: "-DBUILD_TEST=ON -DBUILD_STATIC_LIBS=ON -DUSE_AWS_LC=ON -DPARALLEL_BUILD=ON"
+          # AWS-LC static FIPS builds are Linux-only, so macOS
+          # exercises the shared FIPS path only. The Linux matrix covers static FIPS.
+          - name: Shared AWS-LC FIPS
+            cmake_flags: "-DBUILD_TEST=ON -DUSE_AWS_LC=ON -DUSE_AWS_LC_FIPS=ON -DPARALLEL_BUILD=ON"
           - name: Shared OpenSSL System Deps
             # Tests disabled (due to dependency issues): 
             # - GCC: Homebrew's libgtest is built with
@@ -99,6 +122,36 @@ jobs:
             #   which causes certain test failure (HMAC() returns NULL)
             cmake_flags: "-DBUILD_TEST=OFF -DBUILD_DEPENDENCIES=OFF -DPARALLEL_BUILD=ON"
             system_deps: true
+        # AWS-LC does not build with gcc on macOS, so clang covers AWS-LC there.
+        # Two separate upstream failures, both inside AWS-LC's own build:
+        #   - gcc-14 rejects the Apple blocks syntax in the system MDItem.h,
+        #     which third_party/jitterentropy includes.
+        #   - AWS-LC passes --noexecstack when assembling its .S files, and the
+        #     clang that drives them rejects that argument.
+        # Every clang AWS-LC config on both macOS runners passes.
+        exclude:
+          - compiler: gcc
+            config:
+              name: Shared AWS-LC
+              cmake_flags: "-DBUILD_TEST=ON -DUSE_AWS_LC=ON -DPARALLEL_BUILD=ON"
+          - compiler: gcc
+            config:
+              name: Static AWS-LC
+              cmake_flags: "-DBUILD_TEST=ON -DBUILD_STATIC_LIBS=ON -DUSE_AWS_LC=ON -DPARALLEL_BUILD=ON"
+          - compiler: gcc
+            config:
+              name: Shared AWS-LC FIPS
+              cmake_flags: "-DBUILD_TEST=ON -DUSE_AWS_LC=ON -DUSE_AWS_LC_FIPS=ON -DPARALLEL_BUILD=ON"
+          # Homebrew no longer builds bottles for macOS on Intel. On the Intel
+          # runner, `brew install` of the system dependencies fails at
+          # `brew link`. The Apple Silicon jobs still cover this config.
+          - os:
+              name: Mac Intel
+              runner: macos-15-intel
+            config:
+              name: Shared OpenSSL System Deps
+              cmake_flags: "-DBUILD_TEST=OFF -DBUILD_DEPENDENCIES=OFF -DPARALLEL_BUILD=ON"
+              system_deps: true
       fail-fast: false
 
     permissions:
@@ -107,7 +160,9 @@ jobs:
 
     runs-on: ${{ matrix.os.runner }}
     name: ${{ matrix.os.name }}, ${{ matrix.compiler }}, ${{ matrix.config.name }}
-    timeout-minutes: 60
+    # Passing Mac Intel jobs have taken up to 59.7 minutes, so a 60-minute
+    # limit cancelled slow runs while their tests were still making progress.
+    timeout-minutes: 75
 
     steps:
       - name: Checkout repository
@@ -116,7 +171,7 @@ jobs:
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
         with:
-          cmake-version: '3.x'
+          cmake-version: ${{ matrix.config.cmake_version || '4.x' }}
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v6
@@ -124,7 +179,12 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
           aws-region: ${{ secrets.AWS_REGION }}
 
+      # Homebrew no longer builds bottles for macOS on Intel, so on the Intel
+      # runner `brew install gstreamer` can build its dependencies from source
+      # and use up the job's time limit. GStreamer is only needed to build the
+      # GStreamer samples, so the Intel jobs skip it.
       - name: Install GStreamer
+        if: ${{ matrix.os.runner != 'macos-15-intel' }}
         run: |
           brew install gstreamer
 
@@ -145,6 +205,16 @@ jobs:
         if: ${{ contains(matrix.config.cmake_flags, 'USE_MBEDTLS4') }}
         run: pip install jsonschema jinja2
 
+      # AWS-LC hard-requires Go and Perl for a FIPS build and refuses to
+      # configure without them. Perl ships with the macOS runners; Go does not.
+      # Non-FIPS AWS-LC builds degrade gracefully (portable C instead of
+      # optimised assembly) so they do not need this step.
+      - name: Set up Go (AWS-LC FIPS)
+        if: ${{ contains(matrix.config.cmake_flags, 'USE_AWS_LC_FIPS') }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
       - name: Configure and build ${{ matrix.config.name }}
         run: |
           if [[ "${{ matrix.compiler }}" == "gcc" ]]; then
@@ -159,12 +229,22 @@ jobs:
           mkdir -p build
           cd build
 
+          # CMake 4 leaves CMAKE_OSX_SYSROOT empty, so the compiler gets no
+          # -isysroot. On the Intel runner, Homebrew puts OpenSSL 3 headers in
+          # /usr/local/include, and the test files then compile against them
+          # instead of the SDK's own crypto headers. Setting the sysroot gives
+          # the CMake 3 behavior, which builds the tests.
+          SYSROOT_FLAG=""
+          if [[ "${{ matrix.os.name }}" == "Mac Intel" ]]; then
+            SYSROOT_FLAG="-DCMAKE_OSX_SYSROOT=macosx"
+          fi
+
           if [[ "${{ matrix.compiler }}" == "gcc" ]]; then
             # Skip building the tests for Mac with GCC
             # https://github.com/awslabs/aws-crt-cpp/issues/605
-            cmake .. ${{ matrix.config.cmake_flags }} -DENABLE_AWS_SDK_IN_TESTS=OFF
+            cmake .. ${{ matrix.config.cmake_flags }} $SYSROOT_FLAG -DENABLE_AWS_SDK_IN_TESTS=OFF
           else
-            cmake .. ${{ matrix.config.cmake_flags }}
+            cmake .. ${{ matrix.config.cmake_flags }} $SYSROOT_FLAG
           fi
           make -j$(sysctl -n hw.ncpu)
         shell: bash
@@ -244,13 +324,16 @@ jobs:
           make -j
 
   mbedtls-ubuntu-gcc-4-4:
-    needs: cleanup-old-resources
+    needs: [cleanup-old-resources, ecr-login]
     permissions:
       id-token: write
       contents: read
 
     runs-on: ubuntu-latest
-    container: public.ecr.aws/ubuntu/ubuntu:20.04_stable
+    container:
+      image: public.ecr.aws/ubuntu/ubuntu:20.04_stable
+      # Authenticated pull; see ecr-public-login.yml.
+      credentials: ${{ fromJSON(needs.ecr-login.outputs.attempt == github.run_attempt && needs.ecr-login.outputs.credentials || '{}') }}
     timeout-minutes: 60
 
     env:
@@ -273,7 +356,7 @@ jobs:
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
         with:
-          cmake-version: '3.x'
+          cmake-version: '4.x'
 
       - name: Build repository
         run: |
@@ -294,7 +377,7 @@ jobs:
           timeout --signal=SIGABRT 60m ./tst/webrtc_client_test
 
   ubuntu:
-    needs: cleanup-old-resources
+    needs: [cleanup-old-resources, ecr-login]
     strategy:
       matrix:
         container:
@@ -309,10 +392,28 @@ jobs:
         build-configuration:
           - name: curl
             cmake-args: "-DUSE_OPENSSL=ON -DUSE_MBEDTLS=OFF"
+            cmake-version: '3.x'
           - name: lws
             cmake-args: "-DUSE_OPENSSL=OFF -DUSE_MBEDTLS=ON"
           - name: openssl3
             cmake-args: "-DUSE_OPENSSL3=ON -DUSE_MBEDTLS=OFF"
+          - name: aws-lc
+            cmake-args: "-DUSE_AWS_LC=ON"
+          - name: aws-lc-static
+            cmake-args: "-DUSE_AWS_LC=ON -DBUILD_STATIC_LIBS=ON"
+          # Linux is the only platform where AWS-LC supports a static FIPS build,
+          # so this combination is covered here and nowhere else.
+          - name: aws-lc-fips-static
+            cmake-args: "-DUSE_AWS_LC=ON -DUSE_AWS_LC_FIPS=ON -DBUILD_STATIC_LIBS=ON"
+            needs_go: true
+          - name: aws-lc-fips-shared
+            cmake-args: "-DUSE_AWS_LC=ON -DUSE_AWS_LC_FIPS=ON"
+            needs_go: true
+          # ENABLE_KVS_THREADPOOL also enables early STUN DNS resolution and pool-dispatched DTLS handshakes.
+          # cross-compilation.yml only compiles this configuration; this entry (and address-sanitizer-threadpool
+          # in sanitizers.yaml) runs the tests under it.
+          - name: threadpool-openssl
+            cmake-args: "-DENABLE_KVS_THREADPOOL=ON -DUSE_OPENSSL=ON -DUSE_MBEDTLS=OFF"
           - name: system-deps-openssl
             # build libwebsockets from source as apt versions are not compatible
             cmake-args: "-DBUILD_DEPENDENCIES=OFF -DBUILD_WEBSOCKETS=ON -DUSE_OPENSSL=ON -DUSE_MBEDTLS=OFF"
@@ -322,6 +423,8 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ${{ matrix.container.image }}
+      # Authenticated pull; see ecr-public-login.yml.
+      credentials: ${{ fromJSON(needs.ecr-login.outputs.attempt == github.run_attempt && needs.ecr-login.outputs.credentials || '{}') }}
 
     permissions:
       id-token: write
@@ -363,7 +466,21 @@ jobs:
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
         with:
-          cmake-version: '3.x'
+          cmake-version: ${{ matrix.build-configuration.cmake-version || '4.x' }}
+
+      # AWS-LC refuses to configure a FIPS build without Go and Perl. The bare
+      # ubuntu images carry neither. Non-FIPS AWS-LC builds only lose the
+      # optimised assembly without Perl, so install it for every AWS-LC config
+      # to keep them representative of a real deployment.
+      - name: Install Perl and NASM (AWS-LC)
+        if: ${{ contains(matrix.build-configuration.cmake-args, 'USE_AWS_LC') }}
+        run: apt-get install -y perl nasm
+
+      - name: Set up Go (AWS-LC FIPS)
+        if: ${{ matrix.build-configuration.needs_go }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
 
       - name: Build repository
         shell: bash
@@ -390,12 +507,199 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
           aws-region: ${{ secrets.AWS_REGION }}
 
+      - name: Check the AWS-LC backend
+        # The suite does not run on the build-only container, so run the offline
+        # backend tests on their own there. Where the suite runs, it includes them.
+        if: ${{ contains(matrix.build-configuration.cmake-args, 'USE_AWS_LC') && matrix.container.test != 'ON' }}
+        working-directory: ./build
+        run: ./tst/webrtc_client_test --gtest_filter='CryptoBackendTest.*'
+
       - name: Run tests
         # Don't run all the tests multiple times for each configuration (duplicate)
         if: ${{ matrix.container.test == 'ON' }}
         working-directory: ./build
         run: |
           ./tst/webrtc_client_test
+
+      # With -DBUILD_WEBSOCKETS=OFF or -DBUILD_SRTP=OFF, CMake checks that the
+      # prebuilt library is built against the same AWS-LC. Ubuntu's
+      # libwebsockets-dev links the system OpenSSL 3, so CMake must refuse it.
+      # Ubuntu's libsrtp2-dev uses NSS and links no libcrypto, so CMake must warn,
+      # and refuse it in a FIPS build. Each configure uses a copy of the
+      # dependency folder without the library under test, so AWS-LC and the other
+      # dependencies are already built and only CMake runs. Runs after the tests
+      # because it installs the two packages.
+      - name: Check prebuilt libwebsockets and libsrtp against AWS-LC
+        if: ${{ (matrix.build-configuration.name == 'aws-lc' || matrix.build-configuration.name == 'aws-lc-fips-shared') && matrix.container.test == 'ON' && matrix.compiler == 'gcc' }}
+        shell: bash
+        run: |
+          apt-get install -y libwebsockets-dev libsrtp2-dev
+
+          # configure_without <option> <library>: configures with -D<option>=OFF and
+          # a dependency folder without lib<library>. Leaves the output in
+          # /tmp/configure.log and returns the CMake exit code.
+          configure_without() {
+            local option="$1" library="$2"
+            rm -rf /tmp/prefix /tmp/build-check /tmp/configure.log
+            cp -a open-source /tmp/prefix
+            rm -f /tmp/prefix/lib/lib${library}.* /tmp/prefix/lib/pkgconfig/lib${library}*.pc
+            mkdir /tmp/build-check
+            (cd /tmp/build-check && cmake "$GITHUB_WORKSPACE" ${{ matrix.build-configuration.cmake-args }} \
+              "-D${option}=OFF" -DOPEN_SRC_INSTALL_PREFIX=/tmp/prefix > /tmp/configure.log 2>&1)
+          }
+          fail() {
+            cat /tmp/configure.log
+            echo "FAIL: $1"
+            exit 1
+          }
+          # CMake wraps long message lines, so search with the whitespace squeezed.
+          reported() {
+            tr -s '[:space:]' ' ' < /tmp/configure.log | grep -q "$1"
+          }
+          show_check() {
+            grep -A 10 -E "^CMake (Error|Warning) at CMake/Utilities.cmake" /tmp/configure.log || true
+          }
+
+          if configure_without BUILD_WEBSOCKETS websockets; then
+            fail "CMake accepted the system libwebsockets"
+          fi
+          reported "is not built against the AWS-LC this build uses" ||
+            fail "CMake stopped, but not because libwebsockets is not built against AWS-LC"
+          show_check
+
+          if configure_without BUILD_SRTP srtp2; then
+            srtp_configured=true
+          else
+            srtp_configured=false
+          fi
+          reported "links no libcrypto" || fail "CMake did not report that libsrtp2 links no libcrypto"
+          show_check
+          if [[ "${{ matrix.build-configuration.name }}" == "aws-lc-fips-shared" ]]; then
+            [[ $srtp_configured == false ]] || fail "A FIPS build accepted a libsrtp2 that links no libcrypto"
+          else
+            [[ $srtp_configured == true ]] || fail "A non-FIPS build refused a libsrtp2 that links no libcrypto"
+          fi
+
+  # mbedTLS 4 built with an external PSA RNG, so MBEDTLS_ENTROPY_C and the entropy module are
+  # compiled out (the ESP-IDF v6 configuration). Guards that the SDK takes its randomness from
+  # PSA alone on mbedTLS 4 and never references the entropy or CTR-DRBG APIs again.
+  mbedtls4-no-entropy:
+    needs: [cleanup-old-resources, ecr-login]
+    runs-on: ubuntu-latest
+    container:
+      image: public.ecr.aws/ubuntu/ubuntu:22.04_stable
+      # Authenticated pull; see ecr-public-login.yml.
+      credentials: ${{ fromJSON(needs.ecr-login.outputs.attempt == github.run_attempt && needs.ecr-login.outputs.credentials || '{}') }}
+
+    permissions:
+      id-token: write
+      contents: read
+
+    name: Ubuntu 22.04-gcc-mbedtls4-no-entropy
+    timeout-minutes: 60
+
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v6
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y git cmake build-essential pkg-config file binutils python3 python3-jinja2 python3-jsonschema
+
+      - name: Setup cmake
+        uses: jwlawson/actions-setup-cmake@v2.2.0
+        with:
+          cmake-version: '4.x'
+
+      - name: Build repository
+        shell: bash
+        run: |
+          mkdir build && cd build
+          cmake .. -DBUILD_TEST=ON -DENABLE_AWS_SDK_IN_TESTS=OFF -DBUILD_SAMPLE=OFF -DPARALLEL_BUILD=ON \
+            -DUSE_OPENSSL=OFF -DUSE_MBEDTLS=ON -DUSE_MBEDTLS4=ON -DKVS_TEST_MBEDTLS4_NO_ENTROPY=ON
+          make -j
+          file ./tst/webrtc_client_test
+
+      - name: Check the SDK references no entropy or CTR-DRBG symbols
+        shell: bash
+        working-directory: ./build
+        run: |
+          if nm -D --undefined-only libkvsWebrtcClient.so | grep -E 'mbedtls_(entropy|ctr_drbg)_'; then
+            echo "libkvsWebrtcClient.so still needs the mbedTLS entropy module"
+            exit 1
+          fi
+
+      - name: Check nothing links OpenSSL
+        shell: bash
+        working-directory: ./build
+        run: |
+          if ldd libkvsWebrtcClient.so ../open-source/lib/libsrtp3.so | grep -E 'lib(ssl|crypto)\.so'; then
+            echo "an mbedTLS-only build linked OpenSSL"
+            exit 1
+          fi
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Run tests
+        working-directory: ./build
+        run: |
+          ./tst/webrtc_client_test
+
+  # libwebsockets built without its foreign-thread pollfd fallback. lws v5.0.0 drops that
+  # fallback on FreeRTOS and Windows, which have no CI job. Guards that the signaling client
+  # wakes the lws service thread in a way that works without it.
+  lws-no-foreign-thread-pollfd:
+    needs: [cleanup-old-resources, ecr-login]
+    runs-on: ubuntu-latest
+    container:
+      image: public.ecr.aws/ubuntu/ubuntu:22.04_stable
+      # Authenticated pull; see ecr-public-login.yml.
+      credentials: ${{ fromJSON(needs.ecr-login.outputs.attempt == github.run_attempt && needs.ecr-login.outputs.credentials || '{}') }}
+
+    permissions:
+      id-token: write
+      contents: read
+
+    name: Ubuntu 22.04-gcc-lws-no-foreign-thread-pollfd
+    timeout-minutes: 60
+
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v6
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y git cmake build-essential pkg-config
+
+      - name: Setup cmake
+        uses: jwlawson/actions-setup-cmake@v2.2.0
+        with:
+          cmake-version: '4.x'
+
+      - name: Build repository
+        shell: bash
+        run: |
+          mkdir build && cd build
+          cmake .. -DBUILD_TEST=ON -DENABLE_AWS_SDK_IN_TESTS=OFF -DBUILD_SAMPLE=OFF -DPARALLEL_BUILD=ON \
+            -DKVS_TEST_LWS_NO_FOREIGN_THREAD_POLLFD=ON
+          make -j
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Run tests
+        working-directory: ./build
+        run: |
+          ./tst/webrtc_client_test --gtest_filter='SignalingApiTest.*'
 
   windows-msvc-openssl:
     needs: cleanup-old-resources
@@ -438,7 +742,7 @@ jobs:
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
         with:
-          cmake-version: '3.x'
+          cmake-version: '4.x'
       - name: Build repository
         shell: powershell
         run: |
@@ -486,7 +790,8 @@ jobs:
 
   # ----------------------------------------------------
 
-  stats-calc-control-check:
+  dynamic-allocs-check:
+    needs: cleanup-old-resources
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -502,6 +807,41 @@ jobs:
         uses: jwlawson/actions-setup-cmake@v2.2.0
         with:
           cmake-version: '3.x'
+
+      - name: Build repository
+        run: |
+          mkdir build
+          cd build
+          cmake .. -DBUILD_TEST=ON -DPREFER_DYNAMIC_ALLOCS=ON -DENABLE_AWS_SDK_IN_TESTS=OFF
+          make -j
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Run tests
+        working-directory: ./build
+        run: |
+          ./tst/webrtc_client_test
+
+  stats-calc-control-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v6
+
+      - name: Setup cmake
+        uses: jwlawson/actions-setup-cmake@v2.2.0
+        with:
+          cmake-version: '4.x'
 
       - name: Build repository
         run: |
@@ -529,7 +869,7 @@ jobs:
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
         with:
-          cmake-version: '3.x'
+          cmake-version: '4.x'
 
       - name: Reject below minimum (KVS_SIGNALING_MESSAGE_LEN=5000)
         run: |
@@ -619,7 +959,7 @@ jobs:
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
         with:
-          cmake-version: '3.x'
+          cmake-version: '4.x'
 
       - name: Check StackSize with Invalid Value
         run: |
@@ -643,3 +983,98 @@ jobs:
             echo "$CMAKE_LOGS"
             exit 1
           fi
+
+  # Strict post-quantum gate against the live service. Runs the two client
+  # samples and the storage sample under a packet capture and asserts that every
+  # TLS 1.3 handshake to a KVS host negotiated X25519MLKEM768, except the hosts
+  # below. The control plane and GetIceServerConfig (r-) hosts are gated.
+  #
+  # TODO: Gate the signaling WSS (m-, v-) and storage session
+  # (JoinStorageSession) hosts once the service supports ML-KEM on them.
+  # See NOT_GATED_PREFIXES and STORAGE_HOST in scripts/check-pqc.sh.
+  #
+  # This is the only check that observes a real handshake. Everything else is a
+  # unit test inside the test binary, and the SDK carries no diagnostic code for
+  # this on purpose: in TLS 1.3 the ServerHello names the selected group in
+  # cleartext, so tshark reads it off the wire.
+  #
+  # It is strict, so a service-side rollout step can turn it red without any code
+  # change here. When that happens, read the failing host in the output before
+  # touching the SDK. The offers the output lists for each host separate an SDK
+  # regression from an endpoint that stopped accepting ML-KEM.
+  #
+  # Pinned to ubuntu-24.04. On the Ubuntu 26.04 image behind ubuntu-latest,
+  # tshark cannot read the capture file that sudo tcpdump writes.
+  aws-lc-pqc-handshake:
+    needs: cleanup-old-resources
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    env:
+      AWS_KVS_LOG_LEVEL: 2
+      CHANNEL_NAME: SampleChannelAwsLcPqc
+      # A separate channel with media storage on, for JoinStorageSession. It is
+      # not shared with storage-samples.yml, so the two jobs never contend for
+      # the single sending peer a channel allows.
+      STORAGE_CHANNEL_NAME: SampleChannelAwsLcPqcStorage
+      STORAGE_STREAM_NAME: SampleStreamAwsLcPqcStorage
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v6
+
+      - name: Setup cmake
+        uses: jwlawson/actions-setup-cmake@v2.2.0
+        with:
+          cmake-version: '3.x'
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          # tshark unattended: suppress the dumpcap-for-non-root prompt.
+          echo "wireshark-common wireshark-common/install-setuid boolean false" | sudo debconf-set-selections
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -y install tshark tcpdump
+
+      - name: Build repository
+        run: |
+          mkdir build
+          cd build
+          cmake .. -DUSE_AWS_LC=ON -DBUILD_TEST=ON -DENABLE_AWS_SDK_IN_TESTS=OFF -DPARALLEL_BUILD=ON
+          make -j$(nproc)
+
+      - name: Check the AWS-LC backend
+        # Offline backend tests only. The capture below is this job's real check.
+        working-directory: ./build
+        run: ./tst/webrtc_client_test --gtest_filter='CryptoBackendTest.*'
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Prepare signaling channel
+        run: ./scripts/prepare-channel.sh ${{ env.CHANNEL_NAME }}
+
+      - name: Prepare storage channel and stream
+        run: |
+          if ! aws kinesisvideo describe-stream --stream-name "$STORAGE_STREAM_NAME" > /dev/null 2>&1; then
+            aws kinesisvideo create-stream --stream-name "$STORAGE_STREAM_NAME" --data-retention-in-hours 1
+          fi
+          ./scripts/prepare-channel.sh "$STORAGE_CHANNEL_NAME"
+
+          CHANNEL_ARN=$(aws kinesisvideo describe-signaling-channel --channel-name "$STORAGE_CHANNEL_NAME" --query 'ChannelInfo.ChannelARN' --output text)
+          STREAM_ARN=$(aws kinesisvideo describe-stream --stream-name "$STORAGE_STREAM_NAME" --query 'StreamInfo.StreamARN' --output text)
+          STATUS=$(aws kinesisvideo describe-media-storage-configuration --channel-arn "$CHANNEL_ARN" --query 'MediaStorageConfiguration.Status' --output text)
+          if [ "$STATUS" != "ENABLED" ]; then
+            aws kinesisvideo update-media-storage-configuration \
+              --channel-arn "$CHANNEL_ARN" \
+              --media-storage-configuration Status=ENABLED,StreamARN="$STREAM_ARN"
+          fi
+
+      - name: Check the negotiated key exchange group
+        run: ./scripts/check-pqc.sh ${{ env.CHANNEL_NAME }} build ${{ env.STORAGE_CHANNEL_NAME }}

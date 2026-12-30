@@ -280,6 +280,9 @@ STATUS setPayloadTypesFromOffer(PHashTable codecTable, PHashTable rtxTable, PSes
                 CHK_STATUS(STRTOUI64(end + STRLEN(RTX_CODEC_VALUE), NULL, 10, &parsedPayloadType));
                 if ((end = STRCHR(attributeValue, ' ')) != NULL) {
                     CHK_STATUS(STRTOUI64(attributeValue, end, 10, &fmtpVal));
+                    CHK_ERR(aptFmtpValCount < ARRAY_SIZE(aptFmtpVals), STATUS_SESSION_DESCRIPTION_RTX_MAPPING_MAX_EXCEEDED,
+                            "Media section %u has more than %u RTX apt mappings", currentMedia, (UINT32) ARRAY_SIZE(aptFmtpVals));
+                    DLOGV("Found RTX payload type %" PRIu64 " with apt %" PRIu64 " in media section %u", fmtpVal, parsedPayloadType, currentMedia);
                     aptFmtpVals[aptFmtpValCount++] = (UINT32) ((fmtpVal << 8u) | parsedPayloadType);
                 }
             }
@@ -549,12 +552,12 @@ STATUS populateSingleMediaSection(PKvsPeerConnection pKvsPeerConnection, PKvsRtp
 {
     ENTERS();
     STATUS retStatus = STATUS_SUCCESS;
-    UINT64 payloadType, rtxPayloadType;
+    UINT64 payloadType, rtxPayloadType, rtpMapValue;
     BOOL containRtx = FALSE;
     BOOL directionFound = FALSE;
     UINT32 i, remoteAttributeCount, attributeCount = 0;
     PSdpMediaDescription pSdpMediaDescriptionRemote;
-    PCHAR currentFmtp = NULL, rtpMapValue = NULL;
+    PCHAR currentFmtp = NULL, rtpMapValueChar = NULL;
     CHAR remoteSdpAttributeValue[MAX_SDP_ATTRIBUTE_VALUE_LENGTH];
     INT32 amountWritten = 0;
 
@@ -724,7 +727,14 @@ STATUS populateSingleMediaSection(PKvsPeerConnection pKvsPeerConnection, PKvsRtp
         // check all session attribute lines to see if a line with mid is present. If it is present, copy its content and break
         for (i = 0; i < pRemoteSessionDescription->mediaDescriptions[mediaSectionId].mediaAttributesCount; i++) {
             if (STRCMP(pRemoteSessionDescription->mediaDescriptions[mediaSectionId].sdpAttributes[i].attributeName, MID_KEY) == 0) {
+                // The SDP parser truncates attribute values to MAX_SDP_ATTRIBUTE_VALUE_LENGTH characters,
+                // so a mid of that length may have been truncated. Reject it as well.
+                CHK_ERR(STRLEN(pRemoteSessionDescription->mediaDescriptions[mediaSectionId].sdpAttributes[i].attributeValue) <
+                            ARRAY_SIZE(remoteSdpAttributeValue),
+                        STATUS_SESSION_DESCRIPTION_MID_TOO_LONG, "Remote mid in media section %u is longer than %u characters", mediaSectionId,
+                        (UINT32) ARRAY_SIZE(remoteSdpAttributeValue) - 1);
                 STRCPY(remoteSdpAttributeValue, pRemoteSessionDescription->mediaDescriptions[mediaSectionId].sdpAttributes[i].attributeValue);
+                DLOGV("Using remote mid %s for media section %u", remoteSdpAttributeValue, mediaSectionId);
                 break;
             }
         }
@@ -733,7 +743,6 @@ STATUS populateSingleMediaSection(PKvsPeerConnection pKvsPeerConnection, PKvsRtp
     // check if we already have a value for the "mid" session attribute from remote description. If we have it, we use it.
     // If we don't have it, we loop over, create and add them
     if (STRLEN(remoteSdpAttributeValue) > 0) {
-        CHK(STRLEN(remoteSdpAttributeValue) < MAX_SDP_ATTRIBUTE_VALUE_LENGTH, STATUS_BUFFER_TOO_SMALL);
         amountWritten = SNPRINTF(pSdpMediaDescription->sdpAttributes[attributeCount].attributeValue,
                                  SIZEOF(pSdpMediaDescription->sdpAttributes[attributeCount].attributeValue), "%s", remoteSdpAttributeValue);
         CHK_ERR(amountWritten > 0, STATUS_INTERNAL_ERROR, "Mid exists, but remote SDP value could not be written");
@@ -878,6 +887,12 @@ STATUS populateSingleMediaSection(PKvsPeerConnection pKvsPeerConnection, PKvsRtp
         CHK_ERR(amountWritten > 0, STATUS_INTERNAL_ERROR, "Full VP8 rtpmap could not be written");
         attributeCount++;
 
+        STRCPY(pSdpMediaDescription->sdpAttributes[attributeCount].attributeName, "rtcp-fb");
+        amountWritten = SNPRINTF(pSdpMediaDescription->sdpAttributes[attributeCount].attributeValue,
+                                 SIZEOF(pSdpMediaDescription->sdpAttributes[attributeCount].attributeValue), "%" PRId64 " nack pli", payloadType);
+        CHK_ERR(amountWritten > 0, STATUS_INTERNAL_ERROR, "Full VP8 rtcp-fb nack-pli value could not be written");
+        attributeCount++;
+
         if (containRtx) {
             CHK_STATUS(hashTableGet(pKvsPeerConnection->pRtxTable, RTC_RTX_CODEC_VP8, &rtxPayloadType));
             STRCPY(pSdpMediaDescription->sdpAttributes[attributeCount].attributeName, "rtpmap");
@@ -954,11 +969,12 @@ STATUS populateSingleMediaSection(PKvsPeerConnection pKvsPeerConnection, PKvsRtp
             attributeCount++;
         }
     } else if (pRtcMediaStreamTrack->codec == RTC_CODEC_UNKNOWN) {
-        CHK_STATUS(hashTableGet(pUnknownCodecRtpmapTable, unknownCodecHashTableKey, (PUINT64) &rtpMapValue));
+        CHK_STATUS(hashTableGet(pUnknownCodecRtpmapTable, unknownCodecHashTableKey, &rtpMapValue));
+        rtpMapValueChar = (PCHAR) rtpMapValue;
         STRCPY(pSdpMediaDescription->sdpAttributes[attributeCount].attributeName, "rtpmap");
         amountWritten =
             SNPRINTF(pSdpMediaDescription->sdpAttributes[attributeCount].attributeValue,
-                     SIZEOF(pSdpMediaDescription->sdpAttributes[attributeCount].attributeValue), "%" PRId64 " %s", payloadType, rtpMapValue);
+                     SIZEOF(pSdpMediaDescription->sdpAttributes[attributeCount].attributeValue), "%" PRId64 " %s", payloadType, rtpMapValueChar);
         CHK_ERR(amountWritten > 0, STATUS_INTERNAL_ERROR, "Full Unknown rtpmap could not be written");
         attributeCount++;
     }
@@ -1123,10 +1139,16 @@ STATUS populateSessionDescriptionMedia(PKvsPeerConnection pKvsPeerConnection, PS
     UINT32 unknownCodecHashTableKey = 0;
     UINT32 unknownHashTableBucketCount = 0;
     UINT32 remoteIdx = 0;
+    PDoubleList pOfferedTransceivers = NULL, pOldAnswerTransceivers = NULL;
 
     CHK_STATUS(dtlsSessionGetLocalCertificateFingerprint(pKvsPeerConnection->pDtlsSession, certificateFingerprint, CERTIFICATE_FINGERPRINT_LENGTH));
     if (pKvsPeerConnection->isOffer) {
         pDtlsRole = DTLS_ROLE_ACTPASS;
+        // Record the transceiver of each offered m-line, in m-line order. The answer mirrors this offer, so setRemoteDescription()
+        // walks this list, not pTransceivers, which changes if the application adds a transceiver before the answer arrives.
+        // peerConnectionGetLocalDescription() also runs this, so the list follows the last offer the SDK built.
+        // Build the new list privately. It replaces pAnswerTransceivers only once the whole offer is built, at the end.
+        CHK_STATUS(doubleListCreate(&pOfferedTransceivers));
         CHK_STATUS(doubleListGetHeadNode(pKvsPeerConnection->pTransceivers, &pCurNode));
         while (pCurNode != NULL) {
             CHK_STATUS(doubleListGetNodeData(pCurNode, &data));
@@ -1142,6 +1164,7 @@ STATUS populateSessionDescriptionMedia(PKvsPeerConnection pKvsPeerConnection, PS
                     pKvsPeerConnection, pKvsRtpTransceiver, &(pLocalSessionDescription->mediaDescriptions[pLocalSessionDescription->mediaCount]),
                     pRemoteSessionDescription, certificateFingerprint, pLocalSessionDescription->mediaCount, pDtlsRole, NULL, NULL, 0));
                 pLocalSessionDescription->mediaCount++;
+                CHK_STATUS(doubleListInsertItemTail(pOfferedTransceivers, (UINT64) pKvsRtpTransceiver));
             }
         }
     } else {
@@ -1243,7 +1266,20 @@ STATUS populateSessionDescriptionMedia(PKvsPeerConnection pKvsPeerConnection, PS
         pLocalSessionDescription->mediaCount++;
     }
 
+    if (pOfferedTransceivers != NULL) {
+        // Swap the whole list in, so setRemoteDescription() walks either the old list or the new one, never a partial one.
+        MUTEX_LOCK(pKvsPeerConnection->answerTransceiversLock);
+        pOldAnswerTransceivers = pKvsPeerConnection->pAnswerTransceivers;
+        pKvsPeerConnection->pAnswerTransceivers = pOfferedTransceivers;
+        MUTEX_UNLOCK(pKvsPeerConnection->answerTransceiversLock);
+        pOfferedTransceivers = NULL;
+    }
+
 CleanUp:
+
+    // Neither list owns its transceivers. pOfferedTransceivers is left only if the offer failed, and the earlier list stays.
+    CHK_LOG_ERR(doubleListFree(pOfferedTransceivers));
+    CHK_LOG_ERR(doubleListFree(pOldAnswerTransceivers));
 
     if (pUnknownCodecPayloadTypesTable != NULL) {
         CHK_STATUS(hashTableFree(pUnknownCodecPayloadTypesTable));
@@ -1534,7 +1570,7 @@ STATUS findTransceiversByRemoteDescription(PKvsPeerConnection pKvsPeerConnection
     CHAR firstCodec[MAX_PAYLOAD_TYPE_LENGTH];
     BOOL supportCodec, foundMediaSectionWithCodec;
     BOOL containsPayloadType = FALSE, containsRtpMap = FALSE, inSeenTransceivers = FALSE;
-    PHashTable pSeenTransceivers;
+    PHashTable pSeenTransceivers = NULL;
     RTC_CODEC rtcCodec;
     MEDIA_STREAM_TRACK_KIND streamKind;
     PKvsRtpTransceiver pKvsRtpFakeTransceiver = NULL, pKvsRtpTransceiver = NULL;
@@ -1638,7 +1674,12 @@ STATUS findTransceiversByRemoteDescription(PKvsPeerConnection pKvsPeerConnection
         } else {
             tokenLen = STRLEN(codecs);
         }
+        CHK_ERR(tokenLen < ARRAY_SIZE(firstCodec), STATUS_SESSION_DESCRIPTION_PAYLOAD_TYPE_TOO_LONG,
+                "First payload type in m-line %u is %u characters long, the maximum is %u", currentMedia, tokenLen,
+                (UINT32) ARRAY_SIZE(firstCodec) - 1);
         STRNCPY(firstCodec, codecs, tokenLen);
+        firstCodec[tokenLen] = '\0';
+        DLOGV("First payload type in m-line %u is %s", currentMedia, firstCodec);
 
         // in case a supported codec was not found from the payload types, check the rtpmaps in the a-lines for that particular m-line
         for (currentAttribute = 0; currentAttribute < pMediaDescription->mediaAttributesCount && !foundMediaSectionWithCodec; currentAttribute++) {
@@ -1824,19 +1865,44 @@ CleanUp:
     return retStatus;
 }
 
-STATUS setReceiversSsrc(PSessionDescription pRemoteSessionDescription, PDoubleList pTransceivers)
+// Whether the m-line lists "a=rtcp-fb:<payloadType> <feedback>" or "a=rtcp-fb:* <feedback>" (RFC 4585 section 4.2)
+static BOOL mediaHasRtcpFeedback(PSdpMediaDescription pMediaDescription, UINT64 payloadType, PCHAR feedback)
+{
+    UINT32 i, rtcpFbPayloadType;
+    PCHAR value, end;
+
+    for (i = 0; i < pMediaDescription->mediaAttributesCount; i++) {
+        if (STRCMP(pMediaDescription->sdpAttributes[i].attributeName, "rtcp-fb") != 0) {
+            continue;
+        }
+        value = pMediaDescription->sdpAttributes[i].attributeValue;
+        if ((end = STRCHR(value, ' ')) == NULL || STRCMP(end + 1, feedback) != 0) {
+            continue;
+        }
+        if ((end - value == 1 && value[0] == '*') ||
+            (STATUS_SUCCEEDED(STRTOUI32(value, end, 10, &rtcpFbPayloadType)) && rtcpFbPayloadType == payloadType)) {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+STATUS setReceiversSsrc(PSessionDescription pRemoteSessionDescription, PDoubleList pTransceivers, PHashTable codecTable)
 {
     STATUS retStatus = STATUS_SUCCESS;
     PSdpMediaDescription pMediaDescription = NULL;
     BOOL foundSsrc, isVideoMediaSection, isAudioMediaSection, isAudioCodec, isVideoCodec;
     UINT32 currentAttribute, currentMedia, ssrc;
-    UINT64 data;
+    UINT64 data, payloadType;
     PDoubleListNode pCurNode = NULL;
     PKvsRtpTransceiver pKvsRtpTransceiver;
     RTC_CODEC codec;
     PCHAR end = NULL;
 
-    for (currentMedia = 0; currentMedia < pRemoteSessionDescription->mediaCount; currentMedia++) {
+    // pTransceivers has one entry per remote audio/video m-line, in m-line order: the transceiver bound to that m-line.
+    CHK_STATUS(doubleListGetHeadNode(pTransceivers, &pCurNode));
+    for (currentMedia = 0; currentMedia < pRemoteSessionDescription->mediaCount && pCurNode != NULL; currentMedia++) {
         pMediaDescription = &(pRemoteSessionDescription->mediaDescriptions[currentMedia]);
         isVideoMediaSection = (STRNCMP(pMediaDescription->mediaName, MEDIA_SECTION_VIDEO_VALUE, ARRAY_SIZE(MEDIA_SECTION_VIDEO_VALUE) - 1) == 0);
         isAudioMediaSection = (STRNCMP(pMediaDescription->mediaName, MEDIA_SECTION_AUDIO_VALUE, ARRAY_SIZE(MEDIA_SECTION_AUDIO_VALUE) - 1) == 0);
@@ -1844,6 +1910,10 @@ STATUS setReceiversSsrc(PSessionDescription pRemoteSessionDescription, PDoubleLi
         ssrc = 0;
 
         if (isVideoMediaSection || isAudioMediaSection) {
+            CHK_STATUS(doubleListGetNodeData(pCurNode, &data));
+            pCurNode = pCurNode->pNext;
+            pKvsRtpTransceiver = (PKvsRtpTransceiver) data;
+
             for (currentAttribute = 0; currentAttribute < pMediaDescription->mediaAttributesCount && !foundSsrc; currentAttribute++) {
                 if (STRNCMP(pMediaDescription->sdpAttributes[currentAttribute].attributeName, SSRC_KEY,
                             STRLEN(pMediaDescription->sdpAttributes[currentAttribute].attributeName)) == 0) {
@@ -1854,30 +1924,21 @@ STATUS setReceiversSsrc(PSessionDescription pRemoteSessionDescription, PDoubleLi
                 }
             }
 
-            if (foundSsrc) {
-                CHK_STATUS(doubleListGetHeadNode(pTransceivers, &pCurNode));
-                while (pCurNode != NULL) {
-                    CHK_STATUS(doubleListGetNodeData(pCurNode, &data));
-                    pKvsRtpTransceiver = (PKvsRtpTransceiver) data;
-                    codec = pKvsRtpTransceiver->sender.track.codec;
-                    isVideoCodec = (codec == RTC_CODEC_VP8 || codec == RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE ||
-                                    codec == RTC_CODEC_H265);
-                    isAudioCodec = (codec == RTC_CODEC_MULAW || codec == RTC_CODEC_ALAW || codec == RTC_CODEC_OPUS);
+            codec = pKvsRtpTransceiver->sender.track.codec;
+            isVideoCodec = (codec == RTC_CODEC_VP8 || codec == RTC_CODEC_H264_PROFILE_42E01F_LEVEL_ASYMMETRY_ALLOWED_PACKETIZATION_MODE ||
+                            codec == RTC_CODEC_H265);
+            isAudioCodec = (codec == RTC_CODEC_MULAW || codec == RTC_CODEC_ALAW || codec == RTC_CODEC_OPUS);
 
-                    if (pKvsRtpTransceiver->jitterBufferSsrc == 0 &&
-                        ((isVideoCodec && isVideoMediaSection) || (isAudioCodec && isAudioMediaSection))) {
-                        // Finish iteration, we assigned the ssrc move on to next media section
-                        pKvsRtpTransceiver->jitterBufferSsrc = ssrc;
-                        pKvsRtpTransceiver->inboundStats.received.rtpStream.ssrc = ssrc;
-                        STRNCPY(pKvsRtpTransceiver->inboundStats.received.rtpStream.kind,
-                                pKvsRtpTransceiver->transceiver.receiver.track.kind == MEDIA_STREAM_TRACK_KIND_VIDEO ? "video" : "audio",
-                                ARRAY_SIZE(pKvsRtpTransceiver->inboundStats.received.rtpStream.kind));
-
-                        pCurNode = NULL;
-                    } else {
-                        pCurNode = pCurNode->pNext;
-                    }
-                }
+            if (foundSsrc && pKvsRtpTransceiver->jitterBufferSsrc == 0 &&
+                ((isVideoCodec && isVideoMediaSection) || (isAudioCodec && isAudioMediaSection))) {
+                pKvsRtpTransceiver->jitterBufferSsrc = ssrc;
+                pKvsRtpTransceiver->inboundStats.received.rtpStream.ssrc = ssrc;
+                STRNCPY(pKvsRtpTransceiver->inboundStats.received.rtpStream.kind,
+                        pKvsRtpTransceiver->transceiver.receiver.track.kind == MEDIA_STREAM_TRACK_KIND_VIDEO ? "video" : "audio",
+                        ARRAY_SIZE(pKvsRtpTransceiver->inboundStats.received.rtpStream.kind));
+                // Look up the payload type by codec, because sender.payloadType stays unset on a recvonly transceiver
+                pKvsRtpTransceiver->pliEnabled = STATUS_SUCCEEDED(hashTableGet(codecTable, codec, &payloadType)) &&
+                    mediaHasRtcpFeedback(pMediaDescription, payloadType, "nack pli");
             }
         }
     }

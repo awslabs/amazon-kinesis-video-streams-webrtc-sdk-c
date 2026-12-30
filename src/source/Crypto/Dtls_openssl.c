@@ -1,6 +1,42 @@
 #define LOG_CLASS "DTLS_openssl"
 #include "../Include_i.h"
 
+// The key exchange groups by IANA id and OpenSSL NID
+static const struct {
+    UINT16 iana;
+    INT32 nid;
+} DTLS_OPENSSL_KEY_EXCHANGE_GROUPS[] = {
+    {DTLS_KEY_EXCHANGE_GROUP_SECP256R1, NID_X9_62_prime256v1},
+    {DTLS_KEY_EXCHANGE_GROUP_SECP384R1, NID_secp384r1},
+    {DTLS_KEY_EXCHANGE_GROUP_SECP521R1, NID_secp521r1},
+#if (OPENSSL_VERSION_NUMBER >= 0x10100000L)
+    {DTLS_KEY_EXCHANGE_GROUP_X25519, NID_X25519},
+#endif
+#if (OPENSSL_VERSION_NUMBER >= 0x10101000L)
+    {DTLS_KEY_EXCHANGE_GROUP_X448, NID_X448},
+#endif
+};
+
+// Maps the key exchange groups (IANA ids, ending at the first 0) to OpenSSL NIDs; a group this OpenSSL lacks fails with
+// STATUS_INVALID_ARG
+static STATUS dtlsKeyExchangeGroupNids(PUINT16 pGroups, PINT32 pNids, PUINT32 pCount)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    UINT32 i, j;
+
+    for (i = 0; i < MAX_DTLS_KEY_EXCHANGE_GROUPS && pGroups[i] != 0; i++) {
+        for (j = 0; j < ARRAY_SIZE(DTLS_OPENSSL_KEY_EXCHANGE_GROUPS) && DTLS_OPENSSL_KEY_EXCHANGE_GROUPS[j].iana != pGroups[i]; j++) {
+        }
+        CHK_ERR(j < ARRAY_SIZE(DTLS_OPENSSL_KEY_EXCHANGE_GROUPS), STATUS_INVALID_ARG, "DTLS key exchange group %u is not in this OpenSSL",
+                pGroups[i]);
+        pNids[i] = DTLS_OPENSSL_KEY_EXCHANGE_GROUPS[j].nid;
+    }
+    *pCount = i;
+
+CleanUp:
+    return retStatus;
+}
+
 INT32 dtlsCertificateVerifyCallback(INT32 preverify_ok, X509_STORE_CTX* ctx)
 {
     SSL* pSsl = NULL;
@@ -201,6 +237,49 @@ CleanUp:
     return retStatus;
 }
 
+#ifdef KVS_USE_AWS_LC
+/*
+ * In an AWS-LC FIPS build, EVP_PKEY_keygen generates the key with the
+ * FIPS-approved EC_KEY_generate_key_fips or RSA_generate_key_fips. The FIPS
+ * security policy lists EC_KEY_generate_key and RSA_generate_key_ex as not
+ * approved. RSA_generate_key_fips accepts only RSA sizes of 2048 bits or more
+ * that are a multiple of 128. In a non-FIPS build, EVP_PKEY_keygen calls
+ * EC_KEY_generate_key or RSA_generate_key_ex.
+ */
+STATUS awsLcGenerateCertificateKey(INT32 certificateBits, BOOL generateRSACertificate, EVP_PKEY** ppPkey)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    EVP_PKEY_CTX* pKeyCtx = NULL;
+    EVP_PKEY* pPkey = NULL;
+
+    CHK(ppPkey != NULL, STATUS_NULL_ARG);
+    CHK((pKeyCtx = EVP_PKEY_CTX_new_id(generateRSACertificate ? EVP_PKEY_RSA : EVP_PKEY_EC, NULL)) != NULL, STATUS_CERTIFICATE_GENERATION_FAILED);
+    CHK(EVP_PKEY_keygen_init(pKeyCtx) == 1, STATUS_CERTIFICATE_GENERATION_FAILED);
+    if (generateRSACertificate) {
+        CHK(EVP_PKEY_CTX_set_rsa_keygen_bits(pKeyCtx, certificateBits) == 1, STATUS_CERTIFICATE_GENERATION_FAILED);
+    } else {
+        CHK(EVP_PKEY_CTX_set_ec_paramgen_curve_nid(pKeyCtx, NID_X9_62_prime256v1) == 1, STATUS_CERTIFICATE_GENERATION_FAILED);
+    }
+    CHK_ERR(EVP_PKEY_keygen(pKeyCtx, &pPkey) == 1, STATUS_CERTIFICATE_GENERATION_FAILED, "Certificate key generation failed (RSA: %d, bits: %d)",
+            generateRSACertificate, certificateBits);
+
+    *ppPkey = pPkey;
+    pPkey = NULL;
+
+CleanUp:
+    if (pPkey != NULL) {
+        EVP_PKEY_free(pPkey);
+    }
+    if (pKeyCtx != NULL) {
+        EVP_PKEY_CTX_free(pKeyCtx);
+    }
+
+    LEAVES();
+    return retStatus;
+}
+#endif
+
 STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificate, X509** ppCert, EVP_PKEY** ppPkey)
 {
     ENTERS();
@@ -211,7 +290,9 @@ STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificat
     CHK(ppCert != NULL && ppPkey != NULL, STATUS_NULL_ARG);
     CHK_STATUS(dtlsFillPseudoRandomBits((PBYTE) &certSn, SIZEOF(UINT64)));
 
-#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+#if defined(KVS_USE_AWS_LC)
+    CHK_STATUS(awsLcGenerateCertificateKey(certificateBits, generateRSACertificate, ppPkey));
+#elif OPENSSL_VERSION_NUMBER >= 0x30000000L
     /* OpenSSL 3.x: use EVP_PKEY_Q_keygen for key generation */
     if (generateRSACertificate) {
         *ppPkey = EVP_PKEY_Q_keygen(NULL, NULL, "RSA", (size_t) certificateBits);
@@ -256,8 +337,8 @@ STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificat
     CHK((*ppCert = X509_new()) != NULL, STATUS_CERTIFICATE_GENERATION_FAILED);
     X509_set_version(*ppCert, 2);
     ASN1_INTEGER_set_uint64(X509_get_serialNumber(*ppCert), certSn);
-    X509_gmtime_adj(X509_get_notBefore(*ppCert), -1 * GENERATED_CERTIFICATE_DAYS * SECONDS_IN_A_DAY);
-    X509_gmtime_adj(X509_get_notAfter(*ppCert), GENERATED_CERTIFICATE_DAYS * SECONDS_IN_A_DAY);
+    X509_gmtime_adj(X509_getm_notBefore(*ppCert), -1 * GENERATED_CERTIFICATE_DAYS * SECONDS_IN_A_DAY);
+    X509_gmtime_adj(X509_getm_notAfter(*ppCert), GENERATED_CERTIFICATE_DAYS * SECONDS_IN_A_DAY);
     CHK(X509_set_pubkey(*ppCert, *ppPkey) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
 
     CHK((pX509Name = X509_get_subject_name(*ppCert)) != NULL, STATUS_CERTIFICATE_GENERATION_FAILED);
@@ -265,7 +346,9 @@ STATUS createCertificateAndKey(INT32 certificateBits, BOOL generateRSACertificat
     X509_NAME_add_entry_by_txt(pX509Name, "CN", MBSTRING_ASC, (PUINT8) GENERATED_CERTIFICATE_NAME, -1, -1, 0);
 
     CHK(X509_set_issuer_name(*ppCert, pX509Name) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
-    CHK(X509_sign(*ppCert, *ppPkey, EVP_sha1()) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
+    /* FIPS does not approve SHA-1 signatures. Peers identify this certificate by
+     * its SDP fingerprint, not by this signature. */
+    CHK(X509_sign(*ppCert, *ppPkey, EVP_sha256()) != 0, STATUS_CERTIFICATE_GENERATION_FAILED);
 
 CleanUp:
     if (STATUS_FAILED(retStatus)) {
@@ -415,10 +498,16 @@ STATUS createDtlsSessionWithOptions(PDtlsSessionCallbacks pDtlsSessionCallbacks,
     UINT64 startTimeInMacro = 0;
     BOOL acquired = FALSE;
     DtlsSessionCertificateInfo certInfos[MAX_RTCCONFIGURATION_CERTIFICATES];
+    INT32 groupNids[MAX_DTLS_KEY_EXCHANGE_GROUPS];
+    UINT32 groupCount = 0;
     MEMSET(certInfos, 0x00, SIZEOF(certInfos));
 
     CHK(ppDtlsSession != NULL, STATUS_NULL_ARG);
     CHK_STATUS(dtlsValidateRtcCertificates(pRtcCertificates, &certCount));
+    // Checked before anything is allocated, so a list this OpenSSL cannot use fails at once
+    if (pDtlsSessionOptions != NULL) {
+        CHK_STATUS(dtlsKeyExchangeGroupNids(pDtlsSessionOptions->keyExchangeGroups, groupNids, &groupCount));
+    }
 
     pDtlsSession = MEMCALLOC(SIZEOF(DtlsSession), 1);
     acquireDtlsSession(pDtlsSession);
@@ -459,6 +548,9 @@ STATUS createDtlsSessionWithOptions(PDtlsSessionCallbacks pDtlsSessionCallbacks,
     PROFILE_CALL(CHK_STATUS(createSslCtx(certInfos, pDtlsSession->certificateCount, &pDtlsSession->pSslCtx)), "Create SSL Context");
     PROFILE_CALL(CHK_STATUS(createSsl(pDtlsSession->pSslCtx, &pDtlsSession->pSsl)), "Create SSL session");
     SSL_set_app_data(pDtlsSession->pSsl, pDtlsSession);
+    if (groupCount > 0) {
+        CHK_ERR(SSL_set1_groups(pDtlsSession->pSsl, groupNids, groupCount) == 1, STATUS_INVALID_ARG, "OpenSSL rejected the DTLS key exchange groups");
+    }
     CHK_STATUS(dtlsSessionConfigureRemoteCertificateValidation(pDtlsSession));
 
     // Generate and store the certificate fingerprints
@@ -477,12 +569,13 @@ CleanUp:
         }
     }
 
-    if (STATUS_FAILED(retStatus)) {
-        freeDtlsSession(&pDtlsSession);
-    }
-
+    // Release before a free on failure: freeDtlsSession() waits for the reference count to drop to 0
     if (acquired) {
         releaseDtlsSession(pDtlsSession);
+    }
+
+    if (STATUS_FAILED(retStatus)) {
+        freeDtlsSession(&pDtlsSession);
     }
     LEAVES();
     return retStatus;
@@ -531,6 +624,16 @@ STATUS beginHandshakeProcess(PDtlsSession pDtlsSession, BOOL isServer, PINT32 ss
     if (!isServer) {
         pDtlsSession->dtlsSessionStartTime = GETTIME();
     }
+    // A server answers a ClientHello that came before the start; a client drops it
+    if (pDtlsSession->pEarlyClientHello != NULL) {
+        if (!isServer) {
+            DLOGW("Dropping a ClientHello that arrived before the start: this session is the DTLS client, and so may be the peer");
+        } else if (BIO_write(SSL_get_rbio(pDtlsSession->pSsl), pDtlsSession->pEarlyClientHello, (INT32) pDtlsSession->earlyClientHelloLen) <= 0) {
+            DLOGW("Failed to pass the early ClientHello to OpenSSL");
+        }
+        SAFE_MEMFREE(pDtlsSession->pEarlyClientHello);
+        pDtlsSession->earlyClientHelloLen = 0;
+    }
     *sslRet = SSL_do_handshake(pDtlsSession->pSsl);
 CleanUp:
     CHK_LOG_ERR(retStatus);
@@ -544,7 +647,7 @@ STATUS dtlsSessionStart(PDtlsSession pDtlsSession, BOOL isServer)
     ENTERS();
     STATUS retStatus = STATUS_SUCCESS;
     BOOL locked = FALSE;
-    INT32 sslRet;
+    INT32 sslRet = 1, sslErr;
 
     acquireDtlsSession(pDtlsSession);
     CHK(pDtlsSession != NULL, STATUS_NULL_ARG);
@@ -552,9 +655,16 @@ STATUS dtlsSessionStart(PDtlsSession pDtlsSession, BOOL isServer)
     MUTEX_LOCK(pDtlsSession->sslLock);
     locked = TRUE;
 
+    ERR_clear_error();
     CHK_STATUS(beginHandshakeProcess(pDtlsSession, isServer, &sslRet));
+    // A server's first step works on an early ClientHello and can fail, e.g. without a shared cipher
+    if (sslRet <= 0) {
+        LOG_OPENSSL_ERROR("SSL_do_handshake");
+    }
     pDtlsSession->dtlsSessionStartTime = GETTIME();
-    CHK_STATUS(timerQueueAddTimer(pDtlsSession->timerQueueHandle, DTLS_SESSION_TIMER_START_DELAY, DTLS_TRANSMISSION_INTERVAL,
+    // A client sends its ClientHello right away rather than on the first timer tick
+    CHK_STATUS(dtlsCheckOutgoingDataBuffer(pDtlsSession));
+    CHK_STATUS(timerQueueAddTimer(pDtlsSession->timerQueueHandle, DTLS_TRANSMISSION_INTERVAL, DTLS_TRANSMISSION_INTERVAL,
                                   dtlsTransmissionTimerCallback, (UINT64) pDtlsSession, &pDtlsSession->timerId));
 CleanUp:
     CHK_LOG_ERR(retStatus);
@@ -746,6 +856,7 @@ STATUS freeDtlsSession(PDtlsSession* ppDtlsSession)
     }
 
     SAFE_MEMFREE(pDtlsSession->pExpectedServerHostname);
+    SAFE_MEMFREE(pDtlsSession->pEarlyClientHello);
     SAFE_MEMFREE(pDtlsSession);
     *ppDtlsSession = NULL;
 
@@ -765,10 +876,15 @@ STATUS dtlsSessionProcessPacket(PDtlsSession pDtlsSession, PBYTE pData, PINT32 p
 
     acquireDtlsSession(pDtlsSession);
     CHK(pDtlsSession != NULL && pDataLen != NULL, STATUS_NULL_ARG);
-    CHK(ATOMIC_LOAD_BOOL(&pDtlsSession->isStarted), STATUS_SSL_PACKET_BEFORE_DTLS_READY);
 
     MUTEX_LOCK(pDtlsSession->sslLock);
     locked = TRUE;
+
+    // Under the lock dtlsSessionStart() holds: a ClientHello is either kept for the start or processed
+    if (!ATOMIC_LOAD_BOOL(&pDtlsSession->isStarted)) {
+        CHK_STATUS(dtlsSessionKeepEarlyClientHello(pDtlsSession, pData, pData != NULL && *pDataLen > 0 ? (UINT32) *pDataLen : 0));
+        CHK(FALSE, retStatus);
+    }
 
     CVAR_BROADCAST(pDtlsSession->receivePacketCvar);
 
@@ -943,6 +1059,32 @@ STATUS dtlsSessionIsInitFinished(PDtlsSession pDtlsSession, PBOOL pIsConnected)
     if (*pIsConnected) {
         dtlsSessionChangeState(pDtlsSession, RTC_DTLS_TRANSPORT_STATE_CONNECTED);
     }
+
+CleanUp:
+    if (locked) {
+        MUTEX_UNLOCK(pDtlsSession->sslLock);
+    }
+    releaseDtlsSession(pDtlsSession);
+    LEAVES();
+    return retStatus;
+}
+
+STATUS dtlsSessionGetMaxRecordPayloadSize(PDtlsSession pDtlsSession, PUINT32 pSize)
+{
+    ENTERS();
+    STATUS retStatus = STATUS_SUCCESS;
+    BOOL locked = FALSE;
+
+    acquireDtlsSession(pDtlsSession);
+    CHK(pDtlsSession != NULL && pSize != NULL, STATUS_NULL_ARG);
+
+    MUTEX_LOCK(pDtlsSession->sslLock);
+    locked = TRUE;
+    CHK(SSL_is_init_finished(pDtlsSession->pSsl), STATUS_INVALID_OPERATION);
+
+    // No DTLS MTU is set, so OpenSSL sends each write of up to SSL3_RT_MAX_PLAIN_LENGTH bytes in one record
+    *pSize = SSL3_RT_MAX_PLAIN_LENGTH;
+    DLOGD("DTLS cipher suite %s carries up to %u bytes of application data per record", SSL_get_cipher_name(pDtlsSession->pSsl), *pSize);
 
 CleanUp:
     if (locked) {

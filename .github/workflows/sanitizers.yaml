@@ -10,6 +10,13 @@ on:
     branches:
       - develop
       - main
+      - 'release-*'
+
+# Cancel an in-progress PR run when a newer commit is pushed to the same PR.
+# Push runs get a unique group (run_id), so they are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   AWS_KVS_LOG_LEVEL: 7
@@ -51,13 +58,129 @@ jobs:
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
         with:
-          cmake-version: '3.x'
+          cmake-version: '4.x'
 
       - name: Build repository
         run: |
           mkdir build
           cd build
           cmake .. -DBUILD_TEST=ON -DADDRESS_SANITIZER=ON -DPARALLEL_BUILD=ON
+          make -j
+
+      - name: Run tests
+        working-directory: ./build
+        run: |
+          ./tst/webrtc_client_test
+
+  # Same as address-sanitizer but with ENABLE_KVS_THREADPOOL=ON. The pre-resolved STUN address path, the
+  # thread pool itself and the pool-dispatched DTLS handshake only exist in this configuration, so the
+  # default-OFF job above never exercises them. (Note: ASan alone would not have caught #2408 on the real
+  # path; that overrun stayed inside the heap-allocated IceAgent. This job is for the other thread-pool-only
+  # code; the srflx regression itself is covered by the gtest and sample job added alongside it.)
+  address-sanitizer-threadpool:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    env:
+      ASAN_OPTIONS: detect_odr_violation=0:detect_leaks=1
+      LSAN_OPTIONS: suppressions=../tst/suppressions/LSAN.supp
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v6
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get -y install clang
+
+          # AWS SDK CPP dependencies (for tests)
+          sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
+
+      - name: Setup cmake
+        uses: jwlawson/actions-setup-cmake@v2.2.0
+        with:
+          cmake-version: '4.x'
+
+      - name: Build repository
+        run: |
+          mkdir build
+          cd build
+          cmake .. -DBUILD_TEST=ON -DADDRESS_SANITIZER=ON -DENABLE_KVS_THREADPOOL=ON -DPARALLEL_BUILD=ON
+          make -j
+
+      - name: Run tests
+        working-directory: ./build
+        run: |
+          ./tst/webrtc_client_test
+
+  # Same as address-sanitizer but on the AWS-LC backend, so ASan also covers the
+  # AWS-LC-only code that the default-OpenSSL jobs above never compile.
+  # CryptoBackendTest in the suite checks that the loaded libcrypto is AWS-LC.
+  #
+  # Non-FIPS on purpose. A FIPS build disables AWS-LC's module integrity check
+  # under a sanitizer, which voids the validation, so CMake refuses the
+  # combination outright.
+  address-sanitizer-aws-lc:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    env:
+      ASAN_OPTIONS: detect_odr_violation=0:detect_leaks=1
+      LSAN_OPTIONS: suppressions=../tst/suppressions/LSAN.supp
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v6
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get -y install clang
+
+          # AWS SDK CPP dependencies (for tests)
+          sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
+
+      - name: Setup cmake
+        uses: jwlawson/actions-setup-cmake@v2.2.0
+        with:
+          cmake-version: '3.x'
+
+      - name: Build repository
+        run: |
+          mkdir build
+          cd build
+          # ENABLE_AWS_SDK_IN_TESTS=ON on purpose. The test binary then links the
+          # AWS C++ SDK, whose CurlHttpClient uses the system libcurl built against
+          # the system OpenSSL 3. That libcrypto and AWS-LC live in one process,
+          # and tst/main.cpp calls Aws::InitAPI before any test runs. A shared
+          # Linux AWS-LC build versions its symbols, so each library's calls bind
+          # to its own libcrypto. Without the versions, the loader binds libcurl's
+          # CRYPTO_get_ex_new_index into AWS-LC, and Aws::InitAPI crashes in
+          # pthread_rwlock_wrlock. This job fails if that comes back. The other
+          # AWS-LC jobs keep the AWS C++ SDK off.
+          cmake .. -DBUILD_TEST=ON -DUSE_AWS_LC=ON -DADDRESS_SANITIZER=ON \
+            -DENABLE_AWS_SDK_IN_TESTS=ON -DPARALLEL_BUILD=ON
           make -j
 
       - name: Run tests
@@ -97,13 +220,64 @@ jobs:
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
         with:
-          cmake-version: '3.x'
+          cmake-version: '4.x'
 
       - name: Build repository
         run: |
           mkdir build
           cd build
           cmake .. -DBUILD_TEST=ON -DUNDEFINED_BEHAVIOR_SANITIZER=ON -DPARALLEL_BUILD=ON
+          make -j
+
+      - name: Run tests
+        working-directory: ./build
+        run: |
+          ./tst/webrtc_client_test
+
+  # Same as undefined-behavior-sanitizer but on the AWS-LC backend. The tests
+  # are built without the AWS C++ SDK. address-sanitizer-aws-lc covers AWS-LC
+  # and the AWS C++ SDK in one process. CryptoBackendTest in the suite checks
+  # that the loaded libcrypto is AWS-LC.
+  undefined-behavior-sanitizer-aws-lc:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    env:
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v6
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get -y install clang
+
+          # AWS SDK CPP dependencies (for tests)
+          sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
+
+      - name: Setup cmake
+        uses: jwlawson/actions-setup-cmake@v2.2.0
+        with:
+          cmake-version: '3.x'
+
+      - name: Build repository
+        run: |
+          mkdir build
+          cd build
+          cmake .. -DBUILD_TEST=ON -DUSE_AWS_LC=ON -DUNDEFINED_BEHAVIOR_SANITIZER=ON \
+            -DENABLE_AWS_SDK_IN_TESTS=OFF -DPARALLEL_BUILD=ON
           make -j
 
       - name: Run tests
@@ -133,10 +307,63 @@ jobs:
   #         ulimit -c unlimited -S
   #         timeout --signal=SIGABRT 60m build/tst/webrtc_client_test
 
+  # Runs on the ubuntu-22.04 runner with its apt clang 14, like the other sanitizer jobs. The clang 10 and
+  # clang 14 TSan runtimes can abort at startup ("FATAL: ThreadSanitizer: unexpected memory mapping") when
+  # vm.mmap_rnd_bits is above 28 (google/sanitizers#1716). The ubuntu-22.04 image sets it to 28. The
+  # ubuntu-26.04 image behind ubuntu-latest does not apply that setting (actions/runner-images#15108).
   thread-sanitizer:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
-    container: public.ecr.aws/ubuntu/ubuntu:20.04_stable
+
+    env:
+      TSAN_OPTIONS: second_deadlock_stack=1:halt_on_error=1:suppressions=../tst/suppressions/TSAN.supp
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v6
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get -y install clang
+
+          # AWS SDK CPP dependencies (for tests)
+          sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
+
+      - name: Setup cmake
+        uses: jwlawson/actions-setup-cmake@v2.2.0
+        with:
+          cmake-version: '4.x'
+
+      - name: Build repository
+        run: |
+          mkdir build
+          cd build
+          cmake .. -DBUILD_TEST=ON -DTHREAD_SANITIZER=ON -DPARALLEL_BUILD=ON
+          make -j
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Run tests
+        working-directory: ./build
+        run: |
+          ./tst/webrtc_client_test
+
+  # Same as thread-sanitizer but on the AWS-LC backend. The tests are built
+  # without the AWS C++ SDK. address-sanitizer-aws-lc covers AWS-LC and the AWS
+  # C++ SDK in one process. CryptoBackendTest in the suite checks that the
+  # loaded libcrypto is AWS-LC.
+  thread-sanitizer-aws-lc:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
 
     env:
       TSAN_OPTIONS: second_deadlock_stack=1:halt_on_error=1:suppressions=../tst/suppressions/TSAN.supp
@@ -150,22 +377,23 @@ jobs:
         uses: actions/checkout@v6
       - name: Install dependencies
         run: |
-          apt-get update
-          apt-get -y install clang cmake build-essential git pkg-config
-          
+          sudo apt-get update
+          sudo apt-get -y install clang
+
           # AWS SDK CPP dependencies (for tests)
-          apt-get -y install zlib1g-dev libcurl4-openssl-dev
+          sudo apt-get -y install zlib1g-dev libcurl4-openssl-dev
 
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
         with:
-          cmake-version: '3.x'
+          cmake-version: '4.x'
 
       - name: Build repository
         run: |
           mkdir build
           cd build
-          cmake .. -DBUILD_TEST=ON -DTHREAD_SANITIZER=ON -DPARALLEL_BUILD=ON
+          cmake .. -DBUILD_TEST=ON -DUSE_AWS_LC=ON -DTHREAD_SANITIZER=ON \
+            -DENABLE_AWS_SDK_IN_TESTS=OFF -DPARALLEL_BUILD=ON
           make -j
 
       - name: Configure AWS Credentials

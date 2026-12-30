@@ -61,7 +61,7 @@ To download run the following command:
 git clone https://github.com/awslabs/amazon-kinesis-video-streams-webrtc-sdk-c.git --single-branch -b main kvs-webrtc-sdk
 ```
 
-You will also need to install `pkg-config` and `CMake` (requires 3.x, `CMake` 4.x is not yet supported) and a build environment
+You will also need to install `pkg-config` and `CMake` and a build environment
 
 ### Configuring on Ubuntu / Unix
 
@@ -127,6 +127,7 @@ $env:Path += ';C:\webrtc\open-source\bin;C:\tools\pthreads-w32-2-9-1-release\Pre
 These would be applicable if the SDK is being linked with system dependencies instead of building from source by the SDK.
 `libmbedtls`: `>= 2.25.0` (default: 3.6.x — see mbedTLS build matrix below)
 `libopenssl`: `= 1.1.1x` or `>= 3.0.0`
+`aws-lc`: `>= 1.36.0` (only when `-DUSE_AWS_LC=ON`; default built from source is `v5.15.0`)
 `libsrtp2` : `<= 2.5.0`
 `libusrsctp` : `<= 0.9.5.0`
 `libwebsockets` : `>= 4.2.0`
@@ -138,6 +139,10 @@ These would be applicable if the SDK is being linked with system dependencies in
 | 2.28.x | — | `-DBUILD_OLD_MBEDTLS_VERSION=ON` | Legacy |
 | **3.6.x** | **Yes** | (default) | |
 | 4.x | — | `-DUSE_MBEDTLS4=ON` | Implies `-DUSE_LIBSRTP3=ON` |
+
+> **mbedTLS 3.x and 4.x note — threading:** the bundled mbedTLS 3.6 and 4.x are built with
+> `MBEDTLS_THREADING_C` and `MBEDTLS_THREADING_PTHREAD` (except on Windows). If you build mbedTLS
+> 3.6 or 4.x yourself, enable both.
 
 > **mbedTLS 4 note — build prerequisites:** the mbedTLS 4 line builds
 > TF-PSA-Crypto from source, whose code generation needs Python 3 (3.8+)
@@ -156,8 +161,27 @@ These would be applicable if the SDK is being linked with system dependencies in
 > for this. If you supply your own `RtcCertificate`, its PSA key must also permit
 > export, or `copyCertificateAndKey()` fails with `STATUS_CERTIFICATE_GENERATION_FAILED`.
 
+> **mbedTLS 4 note — builds without the entropy module:** on mbedTLS 4 the SDK takes its
+> randomness only from PSA, so it also builds when TF-PSA-Crypto supplies the RNG through a
+> driver (`MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG`, which compiles `MBEDTLS_ENTROPY_C` out; the
+> default on ESP-IDF v6). The application then provides `mbedtls_psa_external_get_random()`.
+> mbedTLS 2.x and 3.x need `MBEDTLS_ENTROPY_C` and `MBEDTLS_CTR_DRBG_C`; building them without
+> either stops with an `#error`.
+
 > [!NOTE]
 > OpenSSL 3.x support was added in v1.20.0. The SDK still builds against 1.1.1t by default (OpenSSL 1.1.1 reached End-of-Life in September 2023). Enable 3.x by passing `-DUSE_OPENSSL3=ON`; when linking against a system OpenSSL that is already >= 3.0, the flag is auto-enabled. See [Building against OpenSSL 3.x](#building-against-openssl-3x) for details.
+
+#### Crypto backends
+
+| Backend | Flag | Post-quantum TLS 1.3 | FIPS 140-3 |
+|---|---|---|---|
+| OpenSSL 1.1.1t | (default) | no | no |
+| OpenSSL 3.x | `-DUSE_OPENSSL3=ON` | 3.5 and later, by default | no |
+| mbedTLS | `-DUSE_MBEDTLS=ON` | no | no |
+| **AWS-LC** | `-DUSE_AWS_LC=ON` | **yes** (`X25519MLKEM768`) | `-DUSE_AWS_LC_FIPS=ON` |
+
+> [!NOTE]
+> AWS-LC is the only backend the SDK can build with FIPS 140-3 validated crypto. A FIPS build uses `AWS-LC-FIPS-3.1.0`, which has FIPS 140-3 certificates #5298 (shared) and #5314 (static). The certificates cover Amazon Linux 2023 on Graviton4 and Intel Xeon. AWS-LC and OpenSSL 3.5 or later both offer post-quantum key exchange. The SDK offers it on the TLS 1.3 connections to AWS: the control plane HTTPS calls, the signaling channel over WSS, and TURN over TLS. A connection is post-quantum only when the endpoint also selects ML-KEM. The peer-to-peer DTLS-SRTP media path is DTLS 1.2 and has no ML-KEM. AWS-LC is not tested on Windows yet. See [docs/AWS_LC.md](docs/AWS_LC.md) for build instructions, which connections offer ML-KEM, and how to confirm a build.
 
 #### Cross-Compilation
 
@@ -175,6 +199,7 @@ You can pass the following options to `cmake ..`:
 * `-DENABLE_DATA_CHANNEL` -- Build SDK & samples with data channel. ON by default.
 * `-DMAX_SDP_SESSION_MEDIA_COUNT=N` -- Maximum number of SDP media sections (m= lines). Default: 5. Each slot adds ~140 KB to the stack-allocated `SessionDescription` struct. See [docs/SDP_LIMITS.md](docs/SDP_LIMITS.md) for details on what counts toward this limit and stack sizing guidance.
 * `-DMAX_SDP_ATTRIBUTES_COUNT=N` -- Maximum number of `a=` attributes per SDP section (session-level and each media section). Default: 256. Raise it (e.g. 320) to interoperate with browsers that send large recvonly offers. See [docs/SDP_LIMITS.md](docs/SDP_LIMITS.md) for sizing guidance and memory implications.
+* `-DMAX_OUTBOUND_DATA_CHANNEL_MESSAGE_SIZE_BYTES=N` -- Largest data channel message this side can send in a single message. Default: 65536. Range: 2048-262144. Test that the other side can receive that size.
 * `-DBUILD_STATIC_LIBS` -- Build all KVS WebRTC and third-party libraries as static libraries. Default: OFF (shared build).
 * `-DADD_MUCLIBC`  -- Add -muclibc c flag
 * `-DBUILD_DEPENDENCIES` -- Whether or not to build depending libraries from source. ON by default.
@@ -182,6 +207,10 @@ You can pass the following options to `cmake ..`:
 * `-DBUILD_SRTP` -- Build libsrtp from source. Defaults to value of BUILD_DEPENDENCIES.
 * `-DUSE_LIBSRTP3` -- Build and link against libsrtp 3.x (cisco/libsrtp `main`, renamed to `libsrtp3`) instead of the long-standing 2.x default. OFF by default. The 3.x line adds PSA Crypto / mbedTLS 4 support but introduces public API breaks (opaque `srtp_policy_t`, separate src/dst buffers on `srtp_protect`/`srtp_unprotect`, separate master key + salt) — these are handled internally by the SDK. Use this if your platform requires mbedTLS 4 (e.g. ESP-IDF v6).
 * `-DUSE_OPENSSL3` -- Build and link against OpenSSL 3.x (git tag `openssl-3.5.7`) instead of the default 1.1.1t (`OpenSSL_1_1_1t`). OFF by default. When linking against a system OpenSSL that is already >= 3.0, this flag is auto-enabled. The mbedTLS path is unaffected. See [Building against OpenSSL 3.x](#building-against-openssl-3x) for usage.
+* `-DUSE_AWS_LC` -- Build and link against [AWS-LC](https://github.com/aws/aws-lc) instead of OpenSSL or mbedTLS. OFF by default. Supersedes `-DUSE_OPENSSL` (you do not need to pass `-DUSE_OPENSSL=OFF`). Adds post-quantum TLS 1.3 key exchange via the `X25519MLKEM768` hybrid group. See [docs/AWS_LC.md](docs/AWS_LC.md).
+* `-DUSE_AWS_LC_FIPS` -- Build AWS-LC in FIPS 140-3 mode. OFF by default. Implies `-DUSE_AWS_LC=ON`. Requires Go >= 1.20 and Perl; static builds are Linux-only. See [docs/AWS_LC.md](docs/AWS_LC.md).
+* `-DAWS_LC_GIT_TAG` -- Override the AWS-LC git tag. Defaults to `v5.15.0`, or `AWS-LC-FIPS-3.1.0` when `-DUSE_AWS_LC_FIPS=ON`.
+* `-DAWS_LC_ALLOW_UNVERIFIED_DEPENDENCIES` -- With `-DUSE_AWS_LC=ON`, warn instead of failing when CMake cannot read which libssl and libcrypto a prebuilt libwebsockets or libsrtp links, for example a static library. OFF by default. See [docs/AWS_LC.md](docs/AWS_LC.md).
 * `-DBUILD_USRSCTP` -- Build libusrsctp from source. Defaults to value of BUILD_DEPENDENCIES.
 * `-DBUILD_OPENSSL_PLATFORM` -- If building OpenSSL what is the target platform
 * `-DBUILD_LIBSRTP_HOST_PLATFORM` -- If building LibSRTP what is the current platform
@@ -275,7 +304,7 @@ Available per-dependency flags:
 
 ### Building against OpenSSL 3.x
 
-Starting with v1.20.0, the SDK builds and runs against OpenSSL 3.x in addition to the existing 1.1.1t and 1.0.2 paths. OpenSSL 1.1.1 reached End-of-Life in September 2023 and no longer receives security patches, so we recommend moving to 3.x on new deployments. All 3.x code paths sit behind `#if OPENSSL_VERSION_NUMBER >= 0x30000000L` guards and the existing 1.1.1t, 1.0.2 and the mbedTLS path is code paths are unaffected.
+Starting with v1.20.0, the SDK builds and runs against OpenSSL 3.x in addition to the existing 1.1.1t path. OpenSSL 1.1.1 reached End-of-Life in September 2023 and no longer receives security patches, so we recommend moving to 3.x on new deployments. All 3.x code paths sit behind `#if OPENSSL_VERSION_NUMBER >= 0x30000000L` guards and the existing 1.1.1t and mbedTLS code paths are unaffected.
 
 Build OpenSSL 3.x from source alongside the SDK:
 
@@ -562,6 +591,46 @@ If using the WebRTC SDK Test Page, set the following values using the same AWS c
   
 Then choose Start Viewer to start live video streaming of the sample H264/Opus frames.
 
+## Supported architecture
+
+The SDK is built for peer-to-peer WebRTC sessions where **both peers use an Amazon Kinesis Video Streams WebRTC SDK** and **all signaling is brokered by the Amazon Kinesis Video Streams Signaling Service**.
+
+![Intended deployment architecture: two peers running KVS WebRTC SDK, both authenticated to the KVS Signaling Service, exchanging encrypted media over P2P](docs/images/kvs-deployment-model.svg)
+
+A typical deployment pairs the **C SDK on the master side** (IoT camera, embedded Linux device, or other C/C++ application) with the **[JS SDK](https://github.com/awslabs/amazon-kinesis-video-streams-webrtc-sdk-js/) on the viewer side** (browser or web application). The [Android SDK](https://github.com/awslabs/amazon-kinesis-video-streams-webrtc-sdk-android/) and [iOS SDK](https://github.com/awslabs/amazon-kinesis-video-streams-webrtc-sdk-ios/) are equally supported as viewers, and all combinations interoperate over the same signaling channel. For an end-to-end walkthrough of the service-side flow, see [How Amazon Kinesis Video Streams with WebRTC Works](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/kvswebrtc-how-it-works.html).
+
+You can validate a C SDK master against the JS SDK using the hosted [WebRTC SDK Test Page](https://awslabs.github.io/amazon-kinesis-video-streams-webrtc-sdk-js/examples/index.html) — see [Viewing Master Samples](#viewing-master-samples).
+
+### Both peers are AWS-authenticated
+
+No message is relayed between peers unless both have authenticated to the KVS Signaling Service. The service is a WebSocket API whose connection is authorized exclusively with AWS SigV4 credentials:
+
+* A peer must hold IAM credentials authorized for [`kinesisvideo:ConnectAsMaster`](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/ConnectAsMaster.html) or [`kinesisvideo:ConnectAsViewer`](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/ConnectAsViewer.html) on the **specific channel ARN** before any SDP or ICE message is forwarded to the other peer.
+* Endpoint discovery ([`GetSignalingChannelEndpoint`](https://docs.aws.amazon.com/kinesisvideostreams/latest/dg/API_GetSignalingChannelEndpoint.html), [`DescribeSignalingChannel`](https://docs.aws.amazon.com/kinesisvideostreams/latest/dg/API_DescribeSignalingChannel.html)) and TURN credential issuance ([`GetIceServerConfig`](https://docs.aws.amazon.com/kinesisvideostreams/latest/dg/API_signaling_GetIceServerConfig.html)) are separately IAM-authorized.
+* All signaling traffic is carried over TLS (WSS). Media is encrypted with DTLS and SRTP. See [WebRTC encryption](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/kvswebrtc-encryption.html) and [Infrastructure security in Kinesis Video Streams with WebRTC](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/kvswebrtc-infrastructure-security.html).
+
+See [Control access to Amazon Kinesis Video Streams with WebRTC resources with IAM](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/kvswebrtc-how-iam.html) for policy examples, and [Security in Kinesis Video Streams with WebRTC](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/kvswebrtc-security.html) for the broader security model.
+
+Because `Master` and `Viewer` are connection-initiation roles rather than privilege tiers, both peers in a session are equally privileged and mutually trusted by design. In the intended deployment, the signaling channel and both peers are resources owned by the same AWS account.
+
+### Configurations outside the supported model
+
+The following are not supported deployments. In each case the SDK's authentication and payload-integrity assumptions no longer hold, and responsibility shifts to the application or operator:
+
+1. **Non-KVS signaling.** The SDK is designed to be used with the KVS Signaling Service, which provides TLS and SigV4 authentication on every signaling message. If you substitute your own signaling implementation, authentication and authorization of peers becomes your application's responsibility, not the SDK's.
+2. **Non-KVS STUN or TURN servers.** The SDK is designed to be used with the KVS STUN and TURN servers. TURN credentials come from [`GetIceServerConfig`](https://docs.aws.amazon.com/kinesisvideostreams/latest/dg/API_signaling_GetIceServerConfig.html), which is IAM-authorized. If you use your own STUN or TURN servers, securing them and controlling access to them becomes your responsibility, not the SDK's.
+3. **A modified or non-standard sender in place of the SDK.** The SDK constructs protocol payloads (SDP, ICE/STUN, RTP, RTCP, SCTP/DCEP) in conformance with the negotiated WebRTC configuration and the relevant RFCs. A peer that replaces the SDK's send path, hand-crafts protocol messages at the application layer or emits payloads that lie outside those specifications, is outside the supported model.
+
+### Operational recommendations
+
+* Scope IAM policies to specific channel ARNs rather than `Resource: "*"`. Grant `ConnectAsMaster` and `ConnectAsViewer` only to the principals that need them. See [Security best practices for Amazon Kinesis Video Streams with WebRTC](https://docs.aws.amazon.com/kinesisvideostreams-webrtc-dg/latest/devguide/kvswebrtc-security-best-practices.html).
+* `ConnectAsMaster` or `ConnectAsViewer` on a channel lets that principal send SDP, ICE, and media to the other peer. Grant it only to principals you trust with a session on that device.
+* Network topology and perimeter controls (NAT, firewall, or equivalent) are a customer responsibility under the [AWS Shared Responsibility Model](https://aws.amazon.com/compliance/shared-responsibility-model/). ICE binds media sockets to each of the host's network interfaces, so deployments should not expose the media stack on a publicly routable interface unless the surrounding controls explicitly permit it.
+* Use [IoT credentials](#setup-iot) rather than long-lived static keys on edge devices.
+* Rotate DTLS certificates per peer connection — see [Use Pre-generated Certificates](#use-pre-generated-certificates).
+* Track releases and upgrade promptly; security fixes are called out in the [release notes](https://github.com/awslabs/amazon-kinesis-video-streams-webrtc-sdk-c/releases).
+
+
 ## Memory optimization switches
 
 Starting with v1.11.0, the SDK provides some knobs to optimize memory usage to tailor to platform needs and resources
@@ -598,6 +667,30 @@ CHK_STATUS(configureTransceiverRollingBuffer(pVideoRtcRtpTransceiver, &videoTrac
 ```
 By setting these up, applications can have better control over the amount of memory that the application consumes. However, note, if the allocation is too small and the network bad leading to multiple nacks, it can lead to choppy media / dropped frames. Hence, care must be taken while deciding on the values to ensure the parameters satisfy necessary performance requirements.
 For more information, check the sample to see how these values are set up.
+
+### Preferring dynamic allocations over large static arrays
+
+The signaling API calls always build their URL and request body in heap
+buffers sized to fit, instead of fixed stack arrays. This needs no
+application change.
+
+Build with `-DPREFER_DYNAMIC_ALLOCS=ON` to move two more large buffers off
+the stack, which helps on platforms with small thread stacks (e.g. ESP32):
+
+* `SignalingMessage.payload` becomes a `PCHAR` allocated for each message
+  (`DYNAMIC_SIGNALING_PAYLOAD`) instead of
+  `CHAR[MAX_SIGNALING_MESSAGE_LEN + 1]`. This changes the layout of
+  `SignalingMessage`, so the application must be built with the same
+  setting as the SDK.
+* The TURN channel-data buffer used for each received TURN packet (about
+  16 KB) is allocated on the heap instead of the stack.
+
+A message passed to the `messageReceivedFn` callback is valid only until
+the callback returns, when the SDK frees its payload. To keep it, copy the
+payload too: a struct copy shares the pointer. Release the copy's payload
+with `freeSignalingMessagePayload()`. It is declared in every build and does
+nothing without the flag, so callers need no `#ifdef`. See
+`samples/common/Common.c` for usage.
 
 ## Setup IoT
 * To use IoT certificate to authenticate with KVS signaling, please refer to [Controlling Access to Kinesis Video Streams Resources Using AWS IoT](https://docs.aws.amazon.com/kinesisvideostreams/latest/dg/how-iot.html) for provisioning details.
@@ -813,6 +906,23 @@ Let us look into when each of these could be changed:
 3. `iceConnectionCheckTimeout`: It is useful to increase this timeout in unstable/slow network where the packet exchange takes time and hence the binding request/response. Essentially, increasing it will allow atleast one candidate pair to be tried for nomination by the other peer. 
 4. `iceConnectionCheckPollingInterval`: This value is set to a default of 50 ms per [spec](https://datatracker.ietf.org/doc/html/rfc8445#section-14.2). Changing this would change the frequency of connectivity checks and essentially, the ICE state machine transitions. Decreasing the value could help in faster connection establishment in a reliable high performant network setting with good system resources. Increasing the value could help in reducing the network load, however, the connection establishment could slow down. Unless there is a strong reasoning, it is **NOT** recommended to deviate from spec/default.
 
+Set `iceServersFinal` when every STUN/TURN server is passed at creation and `peerConnectionUpdateIceServers` is never called. Gathering then ends as soon as every candidate resolves instead of waiting for `iceLocalCandidateGatheringTimeout`, which helps non-trickle offers and answers. With the flag set, `peerConnectionUpdateIceServers` returns `STATUS_ICE_SERVERS_FINAL`.
+
+ICE consent freshness checks ([RFC 7675](https://www.rfc-editor.org/rfc/rfc7675)) are on by default. Once ICE connects, a binding request goes out on the selected candidate pair every few seconds. If the remote peer stops answering them for the consent timeout, the peer connection logs that consent freshness expired and reports `DISCONNECTED`, then `FAILED`. To turn the checks off, set `disableIceConsentChecks` to `TRUE`.
+
+### Data channels
+
+`createDataChannel()` takes an optional `RtcDataChannelInit`. Zero the whole structure (`MEMSET`) before setting its fields: `negotiated` is honoured, so a structure left uninitialised can select a negotiated channel, which sends no DCEP `DATA_CHANNEL_OPEN` and so never appears on the remote side.
+
+* **In-band channels** (`negotiated = FALSE`, the default) are announced to the peer with a DCEP `DATA_CHANNEL_OPEN` and get their stream id from the DTLS role ([RFC 8832](https://datatracker.ietf.org/doc/html/rfc8832)). They must be created before the SCTP association is established.
+* **Negotiated channels** (`negotiated = TRUE` and an `id` from 0 to 299) are agreed outside the SDK, for example by an SFU. Both peers create the channel with the same `id`, before or after the association. One created after the association is open straight away.
+
+Each channel sends with its own `ordered`, `maxRetransmits` and `maxPacketLifeTime`; a remote in-band channel uses the values its `DATA_CHANNEL_OPEN` announced. `maxRetransmits` takes precedence over `maxPacketLifeTime`. An unordered in-band channel sends ordered until the peer's `DATA_CHANNEL_ACK` (or any message from the peer on it) arrives, as RFC 8832 requires.
+
+Messages that arrive on a channel with no `onMessage` callback are dropped. A negotiated channel created on a live association can receive as soon as it exists, so create it with `createDataChannelWithCallbacks()`, which sets `onMessage` and `onOpen` before the channel can receive; its `onOpen` runs before the call returns.
+
+A peer's in-band channel on a stream id that a local negotiated channel already uses is not acknowledged. The SDK cannot reset the stream to close it, so pick negotiated ids that the peer's in-band channels will not use: those get even ids when the peer is the DTLS client, and odd ids when it is the DTLS server.
+
 ### Enable ICE agent stats
 
 The SDK calculates 4 different stats:
@@ -881,6 +991,8 @@ See the [Status code reference](https://github.com/awslabs/amazon-kinesis-video-
 Additional guides:
 - [TWCC (Transport-Wide Congestion Control)](docs/TWCC.md) — bandwidth estimation, bitrate adaptation, and troubleshooting
 - [Troubleshooting H.265 sample frames](docs/TROUBLESHOOTING_H265_FRAMES.md) — inspecting NAL units, diagnosing freeze-after-first-frame, regenerating frames
+- [Frame size limits](docs/FRAME_SIZE_LIMITS.md) — maximum sent and received frame sizes, their status codes, and what to send over a data channel instead
+- [Sending media](docs/SENDING_MEDIA.md) — calling `writeFrame()`, timestamps, packetization, receiver feedback, and troubleshooting
 
 Refer to [related](#related) for more about WebRTC and KVS.
 
