@@ -112,7 +112,7 @@ INT32 tlsSessionSendCallback(PVOID customData, const unsigned char* buf, ULONG l
 
     CHK(pTlsSession != NULL, STATUS_NULL_ARG);
 
-    pTlsSession->callbacks.outboundPacketFn(pTlsSession->callbacks.outBoundPacketFnCustomData, (PBYTE) buf, len);
+    pTlsSession->callbacks.outboundPacketFn(pTlsSession->callbacks.outBoundPacketFnCustomData, (PBYTE) buf, len, NULL);
 
 CleanUp:
 

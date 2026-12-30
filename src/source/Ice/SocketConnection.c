@@ -176,14 +176,14 @@ VOID socketConnectionRelease(PSocketConnection pSocketConnection)
 /**
  * Send TLS records produced by the TLS session over the connected TCP socket.
  */
-STATUS socketConnectionTlsSessionOutBoundPacket(UINT64 customData, PBYTE pBuffer, UINT32 bufferLen)
+STATUS socketConnectionTlsSessionOutBoundPacket(UINT64 customData, PBYTE pBuffer, UINT32 bufferLen, PUINT32 pBytesSent)
 {
     STATUS retStatus = STATUS_SUCCESS;
     PSocketConnection pSocketConnection = NULL;
     CHK(customData != 0, STATUS_NULL_ARG);
 
     pSocketConnection = (PSocketConnection) customData;
-    CHK_STATUS(socketSendDataWithRetry(pSocketConnection, pBuffer, bufferLen, NULL, NULL));
+    CHK_STATUS(socketSendDataWithRetry(pSocketConnection, pBuffer, bufferLen, NULL, pBytesSent));
 
 CleanUp:
     return retStatus;

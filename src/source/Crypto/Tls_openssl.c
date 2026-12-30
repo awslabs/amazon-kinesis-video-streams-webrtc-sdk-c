@@ -208,17 +208,50 @@ CleanUp:
     return retStatus;
 }
 
+/* The socket may accept a prefix of the queued TLS records before reporting a send failure. */
+static STATUS tlsSessionFlush(PTlsSession pTlsSession)
+{
+    STATUS retStatus = STATUS_SUCCESS;
+    BIO* pWriteBio = SSL_get_wbio(pTlsSession->pSsl);
+    BYTE discard[1024];
+    PCHAR pPending = NULL;
+    LONG pendingLen = BIO_get_mem_data(pWriteBio, &pPending);
+    UINT32 bytesSent = 0;
+    INT32 bytesRemoved = 0;
+
+    CHK(pendingLen >= 0, STATUS_SEND_DATA_FAILED);
+    CHK(pendingLen != 0, retStatus);
+    retStatus =
+        pTlsSession->callbacks.outboundPacketFn(pTlsSession->callbacks.outBoundPacketFnCustomData, (PBYTE) pPending, (UINT32) pendingLen, &bytesSent);
+    if (bytesSent == (UINT32) pendingLen && BIO_reset(pWriteBio) == 1) {
+        goto CleanUp;
+    }
+
+    /* Consume only the accepted prefix. The next call must resume at the first unsent byte. */
+    while (bytesSent > 0) {
+        bytesRemoved = BIO_read(pWriteBio, discard, (INT32) MIN(bytesSent, SIZEOF(discard)));
+        if (bytesRemoved <= 0) {
+            // Sending the same bytes twice would break the connection as well
+            tlsSessionChangeState(pTlsSession, TLS_SESSION_STATE_CLOSED);
+            CHK_ERR(FALSE, STATUS_SEND_DATA_FAILED, "Failed to remove %u sent bytes from the TLS write buffer", bytesSent);
+        }
+        bytesSent -= (UINT32) bytesRemoved;
+    }
+
+CleanUp:
+    return retStatus;
+}
+
 STATUS tlsSessionPutApplicationData(PTlsSession pTlsSession, PBYTE pData, UINT32 dataLen)
 {
     STATUS retStatus = STATUS_SUCCESS;
     INT32 sslRet = 0, sslErr = 0;
 
-    SIZE_T wBioDataLen = 0;
-    PCHAR wBioBuffer = NULL;
-
     CHK(pTlsSession != NULL, STATUS_NULL_ARG);
 
     if (SSL_is_init_finished(pTlsSession->pSsl)) {
+        /* Drain pending ciphertext before encrypting another application packet. */
+        CHK_STATUS(tlsSessionFlush(pTlsSession));
         tlsSessionChangeState(pTlsSession, TLS_SESSION_STATE_CONNECTED);
 
         sslRet = SSL_write(pTlsSession->pSsl, pData, dataLen);
@@ -239,16 +272,7 @@ STATUS tlsSessionPutApplicationData(PTlsSession pTlsSession, PBYTE pData, UINT32
         }
     }
 
-    wBioDataLen = (SIZE_T) BIO_get_mem_data(SSL_get_wbio(pTlsSession->pSsl), &wBioBuffer);
-    CHK_ERR(wBioDataLen >= 0, STATUS_SEND_DATA_FAILED, "BIO_get_mem_data failed");
-
-    if (wBioDataLen > 0) {
-        retStatus =
-            pTlsSession->callbacks.outboundPacketFn(pTlsSession->callbacks.outBoundPacketFnCustomData, (PBYTE) wBioBuffer, (UINT32) wBioDataLen);
-
-        /* reset bio to clear its content since it's already sent if possible */
-        BIO_reset(SSL_get_wbio(pTlsSession->pSsl));
-    }
+    CHK_STATUS(tlsSessionFlush(pTlsSession));
 
 CleanUp:
     return retStatus;

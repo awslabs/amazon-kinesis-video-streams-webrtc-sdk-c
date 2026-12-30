@@ -186,7 +186,7 @@ STATUS socketSendDataWithRetry(PSocketConnection, PBYTE, UINT32, PKvsIpAddress, 
 
 // TLS and DTLS session callbacks used by SocketConnection to forward encrypted records and react to handshake state
 // changes. These are internal hooks for the secure transport path, not part of the public SocketConnection API.
-STATUS socketConnectionTlsSessionOutBoundPacket(UINT64, PBYTE, UINT32);
+STATUS socketConnectionTlsSessionOutBoundPacket(UINT64, PBYTE, UINT32, PUINT32);
 VOID socketConnectionTlsSessionOnStateChange(UINT64, TLS_SESSION_STATE);
 VOID socketConnectionDtlsSessionOnStateChange(UINT64, RTC_DTLS_TRANSPORT_STATE);
 VOID socketConnectionDtlsSessionOutBoundPacket(UINT64, PBYTE, UINT32);

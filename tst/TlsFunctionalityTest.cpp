@@ -26,11 +26,13 @@ static int countKeySlotMutexLock(mbedtls_threading_mutex_t* pMutex)
     return gRealMutexLock(pMutex);
 }
 
-static STATUS ignoreTlsOutboundPacket(UINT64 customData, PBYTE pBuffer, UINT32 bufferLen)
+static STATUS ignoreTlsOutboundPacket(UINT64 customData, PBYTE pBuffer, UINT32 bufferLen, PUINT32 pBytesSent)
 {
     UNUSED_PARAM(customData);
     UNUSED_PARAM(pBuffer);
-    UNUSED_PARAM(bufferLen);
+    if (pBytesSent != NULL) {
+        *pBytesSent = bufferLen;
+    }
     return STATUS_SUCCESS;
 }
 #endif
