@@ -1,0 +1,16 @@
+<map id="iceAgentRestartTriggerToString" name="iceAgentRestartTriggerToString">
+<area shape="rect" id="Node000001" title=" " alt="" coords="518,65,701,110"/>
+<area shape="rect" id="Node000002" href="$IceAgent_8c.html#aad8b693b79de0b9b57770fb4efe64ee4" title=" " alt="" coords="252,18,470,46"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="500,64,426,49,426,43,505,63"/>
+<area shape="rect" id="Node000004" href="$IceAgent_8c.html#a25479c74cdfdd03c9f3970ec8ebfebfe" title=" " alt="" coords="298,74,424,102"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="500,88,424,90,424,85,505,87"/>
+<area shape="rect" id="Node000007" href="$IceAgent_8c.html#a894a673b0d93481073b162618f9b13ab" title=" " alt="" coords="287,126,434,154"/>
+<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="505,110,431,128,430,123,500,110"/>
+<area shape="rect" id="Node000003" href="$IceAgentStateMachine_8c.html#ae73bb89e7e9f087dd2ccfa8cf1f1833a" title=" " alt="" coords="5,5,204,50"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="234,31,205,32,204,27,239,29"/>
+<area shape="rect" id="Node000005" href="$group__PublicMemberFunctions.html#gade9fcbb056cb321f33890c1cf1222e64" title="Instructs the RtcPeerConnection that ICE should be restarted. Subsequent calls to createOffer will cr..." alt="" coords="63,74,146,102"/>
+<area shape="poly" id="edge4_Node000004_Node000005" title=" " alt="" coords="281,89,147,90,146,85,285,86"/>
+<area shape="rect" id="Node000006" href="$group__PublicMemberFunctions.html#ga4378f3c6aec4d69c647c46852bdfe6ed" title="Instructs the RtcPeerConnection to apply the supplied RtcSessionDescriptionInit as the remote descrip..." alt="" coords="21,126,188,154"/>
+<area shape="poly" id="edge5_Node000004_Node000006" title=" " alt="" coords="286,103,177,128,176,123,281,104"/>
+<area shape="poly" id="edge7_Node000007_Node000006" title=" " alt="" coords="269,140,188,142,188,137,274,139"/>
+</map>
