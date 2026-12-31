@@ -22,7 +22,7 @@ sleep 2
 ./kvsWebrtcClientViewer SampleChannel &
 pids+=" $!"
 
-bash -c "sleep 10 && kill -s INT $(jobs -p)" &
+bash -c "sleep 10 && kill -s INT $pids" &
 
 for pid in $pids; do
   if ! wait $pid; then
