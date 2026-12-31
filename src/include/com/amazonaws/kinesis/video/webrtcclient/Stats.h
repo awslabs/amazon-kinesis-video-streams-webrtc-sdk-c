@@ -569,7 +569,7 @@ typedef enum {
     RTC_DATA_CHANNEL_STATE_CONNECTING, //!< Set while creating data channel
     RTC_DATA_CHANNEL_STATE_OPEN,       //!< Set on opening data channel on embedded side or receiving onOpen event
     RTC_DATA_CHANNEL_STATE_CLOSING,    //!< TODO: Set the state to closed after adding onClosing handler to data channel
-    RTC_DATA_CHANNEL_STATE_CLOSED      //!< TODO: Set the state to closed after adding onClose handler to data channel
+    RTC_DATA_CHANNEL_STATE_CLOSED      //!< Set when the peer closes the channel, or when an in-band channel fails to open
 } RTC_DATA_CHANNEL_STATE;
 
 /**

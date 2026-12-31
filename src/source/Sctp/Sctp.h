@@ -69,6 +69,11 @@ typedef VOID (*SctpSessionDataChannelMessageFunc)(UINT64, UINT32, BOOL, PBYTE, U
 // Callback that is fired when SCTP receives a DATA_CHANNEL_ACK. Argument is ChannelID
 typedef VOID (*SctpSessionDataChannelAckFunc)(UINT64, UINT32);
 
+// Callback that is fired when the peer closes a DataChannel by resetting its stream (RFC 8831 section 6.7).
+// Argument is ChannelID. Returns TRUE if a channel was open on the stream: the SCTP session then resets its
+// own outgoing stream too. Optional: an SCTP implementation without stream reset never calls it
+typedef BOOL (*SctpSessionDataChannelCloseFunc)(UINT64, UINT32);
+
 /// Singleton context for SCTP global state
 typedef struct SctpContext {
     // last time the periodic usrsctp timers were called
@@ -84,6 +89,7 @@ typedef struct {
     SctpSessionDataChannelOpenFunc dataChannelOpenFunc;
     SctpSessionDataChannelMessageFunc dataChannelMessageFunc;
     SctpSessionDataChannelAckFunc dataChannelAckFunc;
+    SctpSessionDataChannelCloseFunc dataChannelCloseFunc;
 } SctpSessionCallbacks, *PSctpSessionCallbacks;
 
 typedef struct {
@@ -95,6 +101,10 @@ typedef struct {
     SctpSessionCallbacks sctpSessionCallbacks;
     TIMER_QUEUE_HANDLE timerQueueHandle;
     UINT32 timerTaskId;
+    // Streams the peer reset, one bit each, to reset on our side once usrsctp_conninput returns.
+    // Only the thread that calls putSctpPacket uses them
+    BYTE pendingStreamResets[(SCTP_MAX_STREAMS + 7) / 8];
+    BOOL hasPendingStreamResets;
 } SctpSession, *PSctpSession;
 
 STATUS initSctpSession();
@@ -109,6 +119,10 @@ VOID sctpSessionSetSendInfo(struct sctp_sendv_spa*, UINT32, BOOL, PRtcDataChanne
 VOID dcepParseChannelParameters(PBYTE, PRtcDataChannelInit);
 STATUS sctpSessionWriteDcep(PSctpSession, UINT32, PCHAR, UINT32, PRtcDataChannelInit);
 STATUS handleDcepPacket(PSctpSession, UINT32, PBYTE, SIZE_T);
+
+VOID sctpSessionHandleNotification(PSctpSession, union sctp_notification*, ULONG);
+STATUS sctpSessionResetPendingStreams(PSctpSession);
+STATUS sctpSessionResetStreams(PSctpSession, PUINT16, UINT32);
 
 // Callbacks used by usrsctp
 INT32 onSctpOutboundPacket(PVOID, PVOID, ULONG, UINT8, UINT8);
