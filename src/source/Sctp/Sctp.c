@@ -420,7 +420,7 @@ STATUS sctpTimerCallback(UINT32 timerID, UINT64 currentTime, UINT64 customData)
     UNUSED_PARAM(timerID);
     STATUS retStatus = STATUS_SUCCESS;
     PSctpSession pSctpSession = (PSctpSession) customData;
-    UINT64 elapsedMs;
+    UINT64 elapsedMs = 0;
     BOOL locked = FALSE;
     PSctpContext pSctpContext = acquireSctpContext();
     CHK_WARN(ATOMIC_LOAD_BOOL(&pSctpContext->isSctpInitialized), STATUS_NULL_ARG, "SCTP context not initialized, cannot run timer callback");
@@ -430,7 +430,11 @@ STATUS sctpTimerCallback(UINT32 timerID, UINT64 currentTime, UINT64 customData)
     MUTEX_LOCK(pSctpContext->sctpContextLock);
     locked = TRUE;
 
-    elapsedMs = (currentTime - pSctpContext->lastTickTime) / HUNDREDS_OF_NANOS_IN_A_MILLISECOND;
+    // The clock is shared by all sessions, but each session has its own timer queue, which reads currentTime before this lock is
+    // taken. It can be older than the last tick, and the unsigned difference would then wrap and stop all pending SCTP timers.
+    if (currentTime > pSctpContext->lastTickTime) {
+        elapsedMs = (currentTime - pSctpContext->lastTickTime) / HUNDREDS_OF_NANOS_IN_A_MILLISECOND;
+    }
     pSctpContext->lastTickTime = currentTime;
     usrsctp_handle_timers((UINT32) elapsedMs);
 
