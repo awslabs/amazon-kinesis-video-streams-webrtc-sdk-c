@@ -9,19 +9,6 @@ namespace webrtcclient {
 class CustomEndpointTest : public WebRtcClientTestBase {
 };
 
-static void setDualStackEndpointsEnabled(BOOL enabled)
-{
-#ifdef _WIN32
-    _putenv_s(USE_DUAL_STACK_ENDPOINTS_ENV_VAR, enabled ? "ON" : "");
-#else
-    if (enabled) {
-        setenv(USE_DUAL_STACK_ENDPOINTS_ENV_VAR, "ON", 1);
-    } else {
-        unsetenv(USE_DUAL_STACK_ENDPOINTS_ENV_VAR);
-    }
-#endif
-}
-
 TEST_F(CustomEndpointTest, customControlPlaneEndpointBasicCase)
 {
     STATUS retStatus;
@@ -174,14 +161,12 @@ TEST_F(CustomEndpointTest, sdkGeneratedGovCloudDualStackControlPlaneEndpointUses
     channelInfo.pChannelName = (PCHAR) "TestChannelName";
     channelInfo.pRegion = (PCHAR) "us-gov-east-1";
 
-    setDualStackEndpointsEnabled(TRUE);
-
-    EXPECT_EQ(STATUS_SUCCESS, createValidateChannelInfo(&channelInfo, &pChannelInfo));
+    // Pass dual-stack mode in, because setting the env var here would race with SDK threads that read the environment.
+    EXPECT_EQ(STATUS_SUCCESS, createValidateChannelInfoForMode(&channelInfo, &pChannelInfo, TRUE));
     EXPECT_NE(nullptr, pChannelInfo);
     EXPECT_STREQ((PCHAR) "https://kinesisvideo-fips.us-gov-east-1.api.aws", pChannelInfo->pControlPlaneUrl);
 
     freeChannelInfo(&pChannelInfo);
-    setDualStackEndpointsEnabled(FALSE);
 }
 
 TEST_F(CustomEndpointTest, sdkGeneratedCommercialControlPlaneEndpointDoesNotUseFipsNaming)

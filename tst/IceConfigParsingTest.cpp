@@ -108,29 +108,11 @@ static void runInvalidArgsTests()
     EXPECT_EQ(STATUS_INVALID_ARG, parseIceConfigResponse((PCHAR) mockResponse.c_str(), mockResponseLen, 0, iceConfigs, &iceConfigCount));
 }
 
-
+// parseIceConfigResponse() does not read USE_DUAL_STACK_ENDPOINTS_ENV_VAR, so there is no dual-stack variant of this test.
+// Do not set environment variables in a test body: SDK threads read the environment, and setenv() is not thread safe.
 TEST_F(IceConfigParsingTest, InvalidArgs)
 {
-    
-    // Legacy mode.
-    DLOGI("Running IceConfigParsingTest.InvalidArgs test in legacy mode.");
     runInvalidArgsTests();
-
-    // Dual-stack mode.
-    #ifdef _WIN32
-        _putenv_s(USE_DUAL_STACK_ENDPOINTS_ENV_VAR, "ON");
-    #else
-        setenv(USE_DUAL_STACK_ENDPOINTS_ENV_VAR, "ON", 1);
-    #endif
-
-    DLOGI("Running IceConfigParsingTest.InvalidArgs in dual-stack mode.");
-    runInvalidArgsTests();
-    
-    #ifdef _WIN32
-        (USE_DUAL_STACK_ENDPOINTS_ENV_VAR, "");
-    #else
-        unsetenv(USE_DUAL_STACK_ENDPOINTS_ENV_VAR);
-    #endif
 }
 
 TEST_F(IceConfigParsingTest, TooManyIceConfigsReturned)

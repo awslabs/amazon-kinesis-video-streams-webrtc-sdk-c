@@ -463,18 +463,12 @@ TEST_F(IceFunctionalityTest, IceAgentIceAgentAddIceServerUnitTest)
     EXPECT_EQ(iceServer.transport, KVS_SOCKET_PROTOCOL_NONE);
 
     //
-    // Dual-stack checks.
+    // Dual-stack checks. They pass dual-stack mode in, because setting the env var here would race with SDK threads that
+    // read the environment.
     //
 
     // Clear the iceServer struct.
     MEMSET(&iceServer, 0x00, SIZEOF(IceServer));
-
-// Set the env var to enable dual-stack mode.
-#ifdef _WIN32
-    _putenv_s(USE_DUAL_STACK_ENDPOINTS_ENV_VAR, "ON");
-#else
-    setenv(USE_DUAL_STACK_ENDPOINTS_ENV_VAR, "ON", 1);
-#endif
 
     std::string test_ipv4_addr = "35-90-63-38";
     std::string test_ipv6_addr = "2001-0db8-85a3-0000-0000-8a2e-0370-7334";
@@ -493,21 +487,23 @@ TEST_F(IceFunctionalityTest, IceAgentIceAgentAddIceServerUnitTest)
     MEMCPY(hostname, test_hostname.c_str(), test_hostname.size());
 
     // Failing cases: IP addresses must have a proper prefix.
-    EXPECT_EQ(STATUS_ICE_URL_INVALID_PREFIX, parseIceServer(&iceServer, (PCHAR) test_ipv4_addr.c_str(), (PCHAR) "username", (PCHAR) "password"));
-    EXPECT_EQ(STATUS_ICE_URL_INVALID_PREFIX, parseIceServer(&iceServer, (PCHAR) test_ipv6_addr.c_str(), (PCHAR) "username", (PCHAR) "password"));
+    EXPECT_EQ(STATUS_ICE_URL_INVALID_PREFIX,
+              parseIceServerForMode(&iceServer, (PCHAR) test_ipv4_addr.c_str(), (PCHAR) "username", (PCHAR) "password", TRUE));
+    EXPECT_EQ(STATUS_ICE_URL_INVALID_PREFIX,
+              parseIceServerForMode(&iceServer, (PCHAR) test_ipv6_addr.c_str(), (PCHAR) "username", (PCHAR) "password", TRUE));
 
     // Failing cases: both IPv4 and IPv6 addresses should be present in hostname, else will
     // fallback to getAddrInfo and fail.
     EXPECT_EQ(STATUS_RESOLVE_HOSTNAME_FAILED,
-              parseIceServer(&iceServer, (PCHAR) ("turn:" + test_ipv4_addr).c_str(), (PCHAR) "username", (PCHAR) "password"));
+              parseIceServerForMode(&iceServer, (PCHAR) ("turn:" + test_ipv4_addr).c_str(), (PCHAR) "username", (PCHAR) "password", TRUE));
     EXPECT_EQ(STATUS_RESOLVE_HOSTNAME_FAILED,
-              parseIceServer(&iceServer, (PCHAR) ("turn:" + test_ipv6_addr).c_str(), (PCHAR) "username", (PCHAR) "password"));
+              parseIceServerForMode(&iceServer, (PCHAR) ("turn:" + test_ipv6_addr).c_str(), (PCHAR) "username", (PCHAR) "password", TRUE));
 
     // Clear the iceServer struct again incase of partial population from previous calls.
     MEMSET(&iceServer, 0x00, SIZEOF(IceServer));
 
     // Parse the IP addresses from the hostname.
-    EXPECT_EQ(STATUS_SUCCESS, parseIceServer(&iceServer, (PCHAR) hostname, (PCHAR) "username", (PCHAR) "password"));
+    EXPECT_EQ(STATUS_SUCCESS, parseIceServerForMode(&iceServer, (PCHAR) hostname, (PCHAR) "username", (PCHAR) "password", TRUE));
 
     // Presence of IP family types indicate successful parsing.
     EXPECT_EQ(iceServer.ipAddresses.ipv4Address.family, KVS_IP_FAMILY_TYPE_IPV4);
@@ -527,13 +523,6 @@ TEST_F(IceFunctionalityTest, IceAgentIceAgentAddIceServerUnitTest)
     CHAR parsed_ipv6_addr[KVS_IP_ADDRESS_STRING_BUFFER_LEN] = {0};
     getIpAddrStr(&iceServer.ipAddresses.ipv6Address, (PCHAR) parsed_ipv6_addr, SIZEOF(parsed_ipv6_addr));
     EXPECT_STREQ(parsed_ipv6_addr, colon_delim_test_ipv6_addr.c_str());
-
-// Cleanup the env var.
-#ifdef _WIN32
-    _putenv_s(USE_DUAL_STACK_ENDPOINTS_ENV_VAR, "");
-#else
-    unsetenv(USE_DUAL_STACK_ENDPOINTS_ENV_VAR);
-#endif
 }
 
 TEST_F(IceFunctionalityTest, IceAgentAddRemoteCandidateUnitTest)

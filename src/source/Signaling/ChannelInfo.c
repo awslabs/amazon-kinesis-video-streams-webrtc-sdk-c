@@ -19,6 +19,11 @@
 
 STATUS createValidateChannelInfo(PChannelInfo pOrigChannelInfo, PChannelInfo* ppChannelInfo)
 {
+    return createValidateChannelInfoForMode(pOrigChannelInfo, ppChannelInfo, isEnvVarEnabled(USE_DUAL_STACK_ENDPOINTS_ENV_VAR));
+}
+
+STATUS createValidateChannelInfoForMode(PChannelInfo pOrigChannelInfo, PChannelInfo* ppChannelInfo, BOOL useDualStackEndpoints)
+{
     ENTERS();
     STATUS retStatus = STATUS_SUCCESS;
     UINT16 channelNameStartPos = 0, channelNameLen = 0;
@@ -184,7 +189,7 @@ STATUS createValidateChannelInfo(PChannelInfo pOrigChannelInfo, PChannelInfo* pp
             pControlPlaneServiceName = (PCHAR) KINESIS_VIDEO_SERVICE_NAME;
         }
 
-        if (isEnvVarEnabled(USE_DUAL_STACK_ENDPOINTS_ENV_VAR)) {
+        if (useDualStackEndpoints) {
             // Create dual-stack fully qualified URI for appropriate region.
             DLOGI("Using dual-stack KVS endpoints.");
             if (STRSTR(pChannelInfo->pRegion, AWS_CN_REGION_PREFIX)) {

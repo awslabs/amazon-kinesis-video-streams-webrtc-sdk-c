@@ -487,6 +487,11 @@ CleanUp:
 
 STATUS getIpWithHostName(PCHAR hostname, PDualKvsIpAddresses destIps)
 {
+    return getIpWithHostNameForMode(hostname, destIps, isEnvVarEnabled(USE_DUAL_STACK_ENDPOINTS_ENV_VAR));
+}
+
+STATUS getIpWithHostNameForMode(PCHAR hostname, PDualKvsIpAddresses destIps, BOOL useDualStackMode)
+{
     STATUS retStatus = STATUS_SUCCESS;
     INT32 errCode;
     UINT16 hostnameLen, addrLen;
@@ -504,7 +509,6 @@ STATUS getIpWithHostName(PCHAR hostname, PDualKvsIpAddresses destIps)
     CHAR ipv6Addr[KVS_IP_ADDRESS_STRING_BUFFER_LEN] = {'\0'};
     BOOL isStunServer;
     BOOL wasAddressParseSuccessful = FALSE;
-    BOOL useDualStackMode = FALSE;
 
     CHK(hostname != NULL, STATUS_NULL_ARG);
     DLOGI("ICE SERVER Hostname received: %s", hostname);
@@ -512,8 +516,6 @@ STATUS getIpWithHostName(PCHAR hostname, PDualKvsIpAddresses destIps)
     hostnameLen = STRLEN(hostname);
     addrLen = SIZEOF(addr);
     isStunServer = STRNCMP(hostname, KINESIS_VIDEO_STUN_URL_PREFIX, KINESIS_VIDEO_STUN_URL_PREFIX_LENGTH) == 0;
-
-    useDualStackMode = isEnvVarEnabled(USE_DUAL_STACK_ENDPOINTS_ENV_VAR);
 
     // Adding this check in case we directly get an IP address. With the current usage pattern,
     // there is no way this function would receive an address directly, but having this check
@@ -553,7 +555,7 @@ STATUS getIpWithHostName(PCHAR hostname, PDualKvsIpAddresses destIps)
         // Reset status before attempting getaddrinfo
         retStatus = STATUS_SUCCESS;
 
-        // Skip the IPv6 resolution if dual stack env var is not set.
+        // Skip the IPv6 resolution if not in dual-stack mode.
         if (!useDualStackMode) {
             ipv6Resolved = TRUE;
         }
