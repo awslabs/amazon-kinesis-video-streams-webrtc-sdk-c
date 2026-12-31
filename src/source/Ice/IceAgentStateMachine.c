@@ -116,12 +116,12 @@ STATUS iceAgentStateMachineCheckDisconnection(PIceAgent pIceAgent, PUINT64 pNext
 
     currentTime = GETTIME();
     if (!pIceAgent->detectedDisconnection && IS_VALID_TIMESTAMP(pIceAgent->lastDataReceivedTime) &&
-        pIceAgent->lastDataReceivedTime + KVS_ICE_ENTER_STATE_DISCONNECTION_GRACE_PERIOD <= currentTime) {
+        pIceAgent->lastDataReceivedTime + pIceAgent->kvsRtcConfiguration.iceDisconnectionTimeout <= currentTime) {
         DLOGD("detect disconnection");
         *pNextState = ICE_AGENT_STATE_DISCONNECTED;
     } else if (pIceAgent->detectedDisconnection) {
         if (IS_VALID_TIMESTAMP(pIceAgent->lastDataReceivedTime) &&
-            pIceAgent->lastDataReceivedTime + KVS_ICE_ENTER_STATE_DISCONNECTION_GRACE_PERIOD > currentTime) {
+            pIceAgent->lastDataReceivedTime + pIceAgent->kvsRtcConfiguration.iceDisconnectionTimeout > currentTime) {
             // recovered from disconnection
             DLOGD("recovered from disconnection");
             pIceAgent->detectedDisconnection = FALSE;
@@ -650,7 +650,7 @@ STATUS executeDisconnectedIceAgentState(UINT64 customData, UINT64 time)
 
     // after detecting disconnection, store disconnectionGracePeriodEndTime and when it is reached and ice still hasnt recover
     // then go to failed state.
-    pIceAgent->disconnectionGracePeriodEndTime = GETTIME() + KVS_ICE_ENTER_STATE_FAILED_GRACE_PERIOD;
+    pIceAgent->disconnectionGracePeriodEndTime = GETTIME() + pIceAgent->kvsRtcConfiguration.iceDisconnectionRecoveryTimeout;
 
     if (pIceAgent->iceAgentCallbacks.connectionStateChangedFn != NULL) {
         pIceAgent->iceAgentCallbacks.connectionStateChangedFn(pIceAgent->iceAgentCallbacks.customData, ICE_AGENT_STATE_DISCONNECTED);
