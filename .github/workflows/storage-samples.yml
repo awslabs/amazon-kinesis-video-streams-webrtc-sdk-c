@@ -74,8 +74,8 @@ jobs:
 
       - name: Install deps
         run: |
-          sudo apt-get update
-          sudo apt-get -y install valgrind 
+          ./scripts/retry.sh sudo apt-get update
+          ./scripts/retry.sh sudo apt-get -y install valgrind 
 
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0

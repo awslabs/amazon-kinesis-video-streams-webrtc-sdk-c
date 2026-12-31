@@ -344,14 +344,14 @@ jobs:
         uses: actions/checkout@v6
       - name: Install deps
         run: |
-          apt-get update
-          apt-get install -y software-properties-common cmake git pkg-config build-essential
+          ./scripts/retry.sh apt-get update --error-on=any
+          ./scripts/retry.sh apt-get install -y software-properties-common cmake git pkg-config build-essential
 
           add-apt-repository -y ppa:ubuntu-toolchain-r/test
           add-apt-repository 'deb http://archive.ubuntu.com/ubuntu/ trusty main'
           add-apt-repository 'deb http://archive.ubuntu.com/ubuntu/ trusty universe'
-          apt-get -q update
-          apt-get -y install gcc-4.4
+          ./scripts/retry.sh apt-get -q update --error-on=any
+          ./scripts/retry.sh apt-get -y install gcc-4.4
 
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
@@ -439,13 +439,13 @@ jobs:
 
       - name: Install dependencies
         run: |
-          apt-get update
-          apt-get install -y git cmake build-essential pkg-config file
+          ./scripts/retry.sh apt-get update --error-on=any
+          ./scripts/retry.sh apt-get install -y git cmake build-essential pkg-config file
 
       - name: Install build dependencies
         if: ${{ matrix.build-configuration.system_deps }}
         run: |
-          apt-get install -y libsrtp2-dev libusrsctp-dev libssl-dev libwebsockets-dev \
+          ./scripts/retry.sh apt-get install -y libsrtp2-dev libusrsctp-dev libssl-dev libwebsockets-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgtest-dev
 
       - name: Setup GCC
@@ -458,7 +458,7 @@ jobs:
       - name: Setup Clang
         if: ${{ matrix.compiler == 'clang' }}
         run: |
-          apt-get -y install clang
+          ./scripts/retry.sh apt-get -y install clang
           clang --version
           echo "CC=clang" >> $GITHUB_ENV
           echo "CXX=clang++" >> $GITHUB_ENV
@@ -474,7 +474,7 @@ jobs:
       # to keep them representative of a real deployment.
       - name: Install Perl and NASM (AWS-LC)
         if: ${{ contains(matrix.build-configuration.cmake-args, 'USE_AWS_LC') }}
-        run: apt-get install -y perl nasm
+        run: ./scripts/retry.sh apt-get install -y perl nasm
 
       - name: Set up Go (AWS-LC FIPS)
         if: ${{ matrix.build-configuration.needs_go }}
@@ -533,7 +533,7 @@ jobs:
         if: ${{ (matrix.build-configuration.name == 'aws-lc' || matrix.build-configuration.name == 'aws-lc-fips-shared') && matrix.container.test == 'ON' && matrix.compiler == 'gcc' }}
         shell: bash
         run: |
-          apt-get install -y libwebsockets-dev libsrtp2-dev
+          ./scripts/retry.sh apt-get install -y libwebsockets-dev libsrtp2-dev
 
           # configure_without <option> <library>: configures with -D<option>=OFF and
           # a dependency folder without lib<library>. Leaves the output in
@@ -604,8 +604,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          apt-get update
-          apt-get install -y git cmake build-essential pkg-config file binutils python3 python3-jinja2 python3-jsonschema
+          ./scripts/retry.sh apt-get update --error-on=any
+          ./scripts/retry.sh apt-get install -y git cmake build-essential pkg-config file binutils python3 python3-jinja2 python3-jsonschema
 
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
@@ -674,8 +674,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          apt-get update
-          apt-get install -y git cmake build-essential pkg-config
+          ./scripts/retry.sh apt-get update --error-on=any
+          ./scripts/retry.sh apt-get install -y git cmake build-essential pkg-config
 
       - name: Setup cmake
         uses: jwlawson/actions-setup-cmake@v2.2.0
@@ -1034,10 +1034,10 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
+          ./scripts/retry.sh sudo apt-get update
           # tshark unattended: suppress the dumpcap-for-non-root prompt.
           echo "wireshark-common wireshark-common/install-setuid boolean false" | sudo debconf-set-selections
-          sudo DEBIAN_FRONTEND=noninteractive apt-get -y install tshark tcpdump
+          ./scripts/retry.sh sudo DEBIAN_FRONTEND=noninteractive apt-get -y install tshark tcpdump
 
       - name: Build repository
         run: |
