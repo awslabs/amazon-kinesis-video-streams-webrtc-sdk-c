@@ -996,6 +996,69 @@ TEST_F(SignalingShutdownRaceTest, freeFromThreadWithRecycledReconnectTidIsAccept
     freeStaticCredentialProvider(&pCredentialProvider);
 }
 
+// freeSignalingClient() sets shutdown. The GET_TOKEN state then ends its back-off at once and fetches no token.
+TEST_F(SignalingShutdownRaceTest, getTokenBackoffEndsOnShutdown)
+{
+    ShutdownRaceClientOptions options;
+    PAwsCredentialProvider pCredentialProvider = NULL;
+    PSignalingClient pSignalingClient = NULL;
+    UINT64 start, elapsed;
+
+    ASSERT_EQ(STATUS_SUCCESS, createShutdownRaceClient(mChannelName, mRegion, mCaCertPath, mLogLevel, options, &pCredentialProvider, &pSignalingClient));
+
+    // The free starts while GET_TOKEN waits out its back-off.
+    std::thread freeStarts([pSignalingClient] {
+        THREAD_SLEEP(200 * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+        ATOMIC_STORE_BOOL(&pSignalingClient->shutdown, TRUE);
+    });
+
+    start = GETTIME();
+    EXPECT_EQ(STATUS_SUCCESS, executeGetTokenSignalingState((UINT64) pSignalingClient, start + 5 * HUNDREDS_OF_NANOS_IN_A_SECOND));
+    elapsed = GETTIME() - start;
+    freeStarts.join();
+    EXPECT_LT(elapsed, 1 * HUNDREDS_OF_NANOS_IN_A_SECOND) << "GET_TOKEN slept " << elapsed / HUNDREDS_OF_NANOS_IN_A_MILLISECOND << " ms";
+    EXPECT_EQ((SIZE_T) SERVICE_CALL_RESULT_NOT_SET, ATOMIC_LOAD(&pSignalingClient->result));
+
+    EXPECT_EQ(STATUS_SUCCESS, freeSignaling(&pSignalingClient));
+    freeStaticCredentialProvider(&pCredentialProvider);
+}
+
+static PSignalingClient gFetchBackoffClient = NULL;
+static UINT64 gFetchBackoffStart = 0;
+
+// Runs right before the fetch back-off sleep. A free that starts here sets shutdown.
+static STATUS shutdownDuringFetchBackoff(PKvsRetryStrategy pRetryStrategy, PUINT64 pWaitTime)
+{
+    UNUSED_PARAM(pRetryStrategy);
+    gFetchBackoffStart = GETTIME();
+    ATOMIC_STORE_BOOL(&gFetchBackoffClient->shutdown, TRUE);
+    *pWaitTime = 5 * HUNDREDS_OF_NANOS_IN_A_SECOND;
+    return STATUS_SUCCESS;
+}
+
+// A free during the back-off of signalingClientFetchSync() ends it at once.
+TEST_F(SignalingShutdownRaceTest, fetchBackoffEndsOnShutdown)
+{
+    ShutdownRaceClientOptions options;
+    PAwsCredentialProvider pCredentialProvider = NULL;
+    PSignalingClient pSignalingClient = NULL;
+    UINT64 elapsed;
+
+    ASSERT_EQ(STATUS_SUCCESS, createShutdownRaceClient(mChannelName, mRegion, mCaCertPath, mLogLevel, options, &pCredentialProvider, &pSignalingClient));
+    // The first try fails, because nothing listens on 127.0.0.1. Then the fetch backs off once.
+    pSignalingClient->clientInfo.signalingClientInfo.signalingClientCreationMaxRetryAttempts = 1;
+    pSignalingClient->clientInfo.signalingStateMachineRetryStrategyCallbacks.executeRetryStrategyFn = shutdownDuringFetchBackoff;
+    gFetchBackoffClient = pSignalingClient;
+
+    EXPECT_EQ(STATUS_SIGNALING_FREE_IN_PROGRESS, signalingClientFetchSync(TO_SIGNALING_CLIENT_HANDLE(pSignalingClient)));
+    // Timed from the start of the back-off, so the refused connection does not count.
+    elapsed = GETTIME() - gFetchBackoffStart;
+    EXPECT_LT(elapsed, 1 * HUNDREDS_OF_NANOS_IN_A_SECOND) << "fetch slept " << elapsed / HUNDREDS_OF_NANOS_IN_A_MILLISECOND << " ms";
+
+    EXPECT_EQ(STATUS_SUCCESS, freeSignaling(&pSignalingClient));
+    freeStaticCredentialProvider(&pCredentialProvider);
+}
+
 } // namespace webrtcclient
 } // namespace video
 } // namespace kinesis
