@@ -1,6 +1,8 @@
 #include <atomic>
+#include <vector>
 
 #include "WebRTCClientTestFixture.h"
+#include "SendtoFailureInjection.h"
 
 namespace com {
 namespace amazonaws {
@@ -61,6 +63,84 @@ TEST_F(SocketConnectionFunctionalityTest, releaseBeforeFreeKeepsSocket)
 
     EXPECT_EQ(STATUS_SUCCESS, freeSocketConnection(&pSocketConnection));
     EXPECT_EQ(NULL, pSocketConnection);
+}
+
+// A 64 KiB UDP datagram is too large to send, and sendto() fails with EMSGSIZE. The socket stays open for the next datagram.
+TEST_F(SocketConnectionFunctionalityTest, oversizedDatagramKeepsUdpSocketOpen)
+{
+#ifdef _WIN32
+    GTEST_SKIP() << "getErrorCode() does not map WSAEMSGSIZE to EMSGSIZE";
+#endif
+    KvsIpAddress localhost;
+    PSocketConnection pSocketConnection = NULL, pPeer = NULL;
+    std::vector<BYTE> datagram(64 * 1024);
+
+    setLocalhost(&localhost);
+    ASSERT_EQ(STATUS_SUCCESS, createSocketConnection(KVS_IP_FAMILY_TYPE_IPV4, KVS_SOCKET_PROTOCOL_UDP, &localhost, NULL, 0, NULL, 0, &pPeer));
+    setLocalhost(&localhost);
+    ASSERT_EQ(STATUS_SUCCESS,
+              createSocketConnection(KVS_IP_FAMILY_TYPE_IPV4, KVS_SOCKET_PROTOCOL_UDP, &localhost, NULL, 0, NULL, 0, &pSocketConnection));
+
+    EXPECT_EQ(STATUS_SEND_DATA_FAILED, socketConnectionSendData(pSocketConnection, datagram.data(), (UINT32) datagram.size(), &pPeer->hostIpAddr));
+    EXPECT_FALSE(socketConnectionIsClosed(pSocketConnection));
+    EXPECT_EQ(STATUS_SUCCESS, socketConnectionSendData(pSocketConnection, datagram.data(), 100, &pPeer->hostIpAddr));
+
+    EXPECT_EQ(STATUS_SUCCESS, freeSocketConnection(&pSocketConnection));
+    EXPECT_EQ(STATUS_SUCCESS, freeSocketConnection(&pPeer));
+}
+
+// An error about one datagram or its route drops the datagram. A UDP socket stays open for its other peers, and a TCP socket
+// closes, because a TCP stream that lost part of a message cannot go on. Other errors close a UDP socket too.
+TEST_F(SocketConnectionFunctionalityTest, datagramSendErrorsKeepOnlyUdpSocketOpen)
+{
+    if (!SendtoFailureInjection::isSupported()) {
+        GTEST_SKIP() << "sendto() failures are injected on Linux only";
+    }
+
+    KvsIpAddress localhost;
+    PSocketConnection pSocketConnection = NULL, pPeer = NULL;
+    BYTE data[100] = {0};
+    std::vector<INT32> errors = {EHOSTUNREACH, EADDRNOTAVAIL, EMSGSIZE};
+#ifdef EHOSTDOWN
+    errors.push_back(EHOSTDOWN);
+#endif
+
+    setLocalhost(&localhost);
+    ASSERT_EQ(STATUS_SUCCESS, createSocketConnection(KVS_IP_FAMILY_TYPE_IPV4, KVS_SOCKET_PROTOCOL_UDP, &localhost, NULL, 0, NULL, 0, &pPeer));
+    setLocalhost(&localhost);
+    ASSERT_EQ(STATUS_SUCCESS,
+              createSocketConnection(KVS_IP_FAMILY_TYPE_IPV4, KVS_SOCKET_PROTOCOL_UDP, &localhost, NULL, 0, NULL, 0, &pSocketConnection));
+
+    for (INT32 error : errors) {
+        SendtoFailureInjection injection(pSocketConnection->localSocket, error, 1);
+        EXPECT_EQ(STATUS_SEND_DATA_FAILED, socketConnectionSendData(pSocketConnection, data, SIZEOF(data), &pPeer->hostIpAddr)) << error;
+        EXPECT_EQ(1, injection.failedSends()) << error;
+        EXPECT_FALSE(socketConnectionIsClosed(pSocketConnection)) << error;
+        EXPECT_EQ(STATUS_SUCCESS, socketConnectionSendData(pSocketConnection, data, SIZEOF(data), &pPeer->hostIpAddr)) << error;
+    }
+
+    // A TCP socket closes on the same errors. The test marks this socket as TCP, which is enough because the injected error
+    // fails the send before it reaches the system.
+    for (INT32 error : errors) {
+        SendtoFailureInjection injection(pSocketConnection->localSocket, error, 1);
+        pSocketConnection->protocol = KVS_SOCKET_PROTOCOL_TCP;
+        EXPECT_EQ(STATUS_SEND_DATA_FAILED, socketSendDataWithRetry(pSocketConnection, data, SIZEOF(data), NULL, NULL)) << error;
+        pSocketConnection->protocol = KVS_SOCKET_PROTOCOL_UDP;
+        EXPECT_EQ(1, injection.failedSends()) << error;
+        EXPECT_TRUE(socketConnectionIsClosed(pSocketConnection)) << error;
+        ATOMIC_STORE_BOOL(&pSocketConnection->connectionClosed, FALSE);
+    }
+
+    {
+        SendtoFailureInjection injection(pSocketConnection->localSocket, EBADF, 1);
+        EXPECT_EQ(STATUS_SEND_DATA_FAILED, socketConnectionSendData(pSocketConnection, data, SIZEOF(data), &pPeer->hostIpAddr));
+        EXPECT_EQ(1, injection.failedSends());
+        EXPECT_TRUE(socketConnectionIsClosed(pSocketConnection));
+        EXPECT_EQ(STATUS_SOCKET_CONNECTION_CLOSED_ALREADY, socketConnectionSendData(pSocketConnection, data, SIZEOF(data), &pPeer->hostIpAddr));
+    }
+
+    EXPECT_EQ(STATUS_SUCCESS, freeSocketConnection(&pSocketConnection));
+    EXPECT_EQ(STATUS_SUCCESS, freeSocketConnection(&pPeer));
 }
 
 typedef struct {

@@ -5,6 +5,7 @@
 #include <thread>
 
 #include "WebRTCClientTestFixture.h"
+#include "SendtoFailureInjection.h"
 
 namespace com {
 namespace amazonaws {
@@ -1085,6 +1086,144 @@ TEST_F(IceFunctionalityTest, bindingResponseWithoutMessageIntegrityIsDiscarded)
     EXPECT_EQ(STATUS_SUCCESS, doubleListFree(iceAgent.iceCandidatePairs));
     EXPECT_EQ(STATUS_SUCCESS, doubleListFree(iceAgent.remoteCandidates));
     EXPECT_EQ(STATUS_SUCCESS, doubleListFree(iceAgent.localCandidates));
+}
+
+// A STUN send that fails on a socket that stays open loses one packet, as the network can. The pair being checked stays in
+// progress, so a check from the peer still finds it. The pair in use stays succeeded, so the media goes out. An error that is
+// not a send error, or a send error that closes the socket, still fails the pair.
+TEST_F(IceFunctionalityTest, sendErrorOnOpenSocketKeepsCandidatePair)
+{
+    if (!SendtoFailureInjection::isSupported()) {
+        GTEST_SKIP() << "sendto() failures are injected on Linux only";
+    }
+
+    IceAgent iceAgent;
+    IceCandidate localCandidate, remoteCandidates[2];
+    KvsIpAddress localhost;
+    PSocketConnection pSocketConnection = NULL;
+    PStunPacket pBindingRequest = NULL, pBindingIndication = NULL;
+    PDoubleListNode pCurNode = NULL;
+    PIceCandidatePair pIceCandidatePair = NULL, pInUse = NULL, pChecked = NULL, pFound = NULL;
+    PCHAR remotePassword = (PCHAR) "remotePassword";
+    BYTE media[100] = {0};
+    UINT32 i;
+
+    MEMSET(&iceAgent, 0x00, SIZEOF(IceAgent));
+    MEMSET(&localCandidate, 0x00, SIZEOF(IceCandidate));
+    MEMSET(&localhost, 0x00, SIZEOF(KvsIpAddress));
+    iceAgent.lock = MUTEX_CREATE(TRUE);
+    localhost.family = KVS_IP_FAMILY_TYPE_IPV4;
+    localhost.address[0] = 127;
+    localhost.address[3] = 1;
+    ASSERT_EQ(STATUS_SUCCESS,
+              createSocketConnection(KVS_IP_FAMILY_TYPE_IPV4, KVS_SOCKET_PROTOCOL_UDP, &localhost, NULL, 0, NULL, 0, &pSocketConnection));
+
+    localCandidate.state = ICE_CANDIDATE_STATE_VALID;
+    localCandidate.iceCandidateType = ICE_CANDIDATE_TYPE_HOST;
+    localCandidate.ipAddress = pSocketConnection->hostIpAddr;
+    localCandidate.pSocketConnection = pSocketConnection;
+    EXPECT_EQ(STATUS_SUCCESS, doubleListCreate(&iceAgent.localCandidates));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListCreate(&iceAgent.remoteCandidates));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListCreate(&iceAgent.iceCandidatePairs));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListInsertItemHead(iceAgent.localCandidates, (UINT64) &localCandidate));
+    for (i = 0; i < ARRAY_SIZE(remoteCandidates); i++) {
+        remoteCandidates[i] = localCandidate;
+        remoteCandidates[i].isRemote = TRUE;
+        remoteCandidates[i].pSocketConnection = NULL;
+        remoteCandidates[i].ipAddress.port = htons(9000 + i);
+        EXPECT_EQ(STATUS_SUCCESS, doubleListInsertItemHead(iceAgent.remoteCandidates, (UINT64) &remoteCandidates[i]));
+        EXPECT_EQ(STATUS_SUCCESS, createIceCandidatePairs(&iceAgent, &remoteCandidates[i], TRUE));
+    }
+    EXPECT_EQ(STATUS_SUCCESS, doubleListGetHeadNode(iceAgent.iceCandidatePairs, &pCurNode));
+    while (pCurNode != NULL) {
+        pIceCandidatePair = (PIceCandidatePair) pCurNode->data;
+        pCurNode = pCurNode->pNext;
+        if (pIceCandidatePair->remote == &remoteCandidates[0]) {
+            pInUse = pIceCandidatePair;
+        } else {
+            pChecked = pIceCandidatePair;
+        }
+    }
+    ASSERT_TRUE(pInUse != NULL && pChecked != NULL);
+    pInUse->state = ICE_CANDIDATE_PAIR_STATE_SUCCEEDED;
+    iceAgent.pDataSendingIceCandidatePair = pInUse;
+    pChecked->state = ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS;
+    EXPECT_EQ(STATUS_SUCCESS, createStunPacket(STUN_PACKET_TYPE_BINDING_REQUEST, NULL, &pBindingRequest));
+    EXPECT_EQ(STATUS_SUCCESS, createStunPacket(STUN_PACKET_TYPE_BINDING_INDICATION, NULL, &pBindingIndication));
+
+    // A connectivity check fails to send, with the EPERM that a netfilter drop gives
+    {
+        SendtoFailureInjection injection(pSocketConnection->localSocket, EPERM, 1);
+        EXPECT_EQ(STATUS_SUCCESS,
+                  iceAgentSendStunPacket(pBindingRequest, (PBYTE) remotePassword, (UINT32) STRLEN(remotePassword), &iceAgent, &localCandidate,
+                                         &pChecked->remote->ipAddress));
+        EXPECT_EQ(1, injection.failedSends());
+    }
+    EXPECT_EQ(ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS, pChecked->state);
+    // A check from the peer still finds the pair, to trigger a check back
+    EXPECT_EQ(STATUS_SUCCESS,
+              findIceCandidatePairWithLocalSocketConnectionAndRemoteAddr(&iceAgent, pSocketConnection, &pChecked->remote->ipAddress, TRUE, &pFound));
+    EXPECT_EQ(pChecked, pFound);
+
+    // A keep-alive on the pair in use fails to send, as with a sendto() ENETUNREACH while the route is gone
+    {
+        SendtoFailureInjection injection(pSocketConnection->localSocket, ENETUNREACH, 1);
+        EXPECT_EQ(STATUS_SUCCESS, iceAgentSendStunPacket(pBindingIndication, NULL, 0, &iceAgent, &localCandidate, &pInUse->remote->ipAddress));
+        EXPECT_EQ(1, injection.failedSends());
+    }
+    EXPECT_EQ(ICE_CANDIDATE_PAIR_STATE_SUCCEEDED, pInUse->state);
+    // The next media packet goes out
+    EXPECT_EQ(STATUS_SUCCESS, iceAgentSendPacket(&iceAgent, media, SIZEOF(media)));
+    EXPECT_NE(0, pInUse->lastDataSentTime);
+
+    // A check to an unreachable remote candidate fails with EHOSTUNREACH. The socket stays open, so the pair in use still sends.
+    pInUse->lastDataSentTime = 0;
+    {
+        SendtoFailureInjection injection(pSocketConnection->localSocket, EHOSTUNREACH, 1);
+        EXPECT_EQ(STATUS_SUCCESS,
+                  iceAgentSendStunPacket(pBindingRequest, (PBYTE) remotePassword, (UINT32) STRLEN(remotePassword), &iceAgent, &localCandidate,
+                                         &pChecked->remote->ipAddress));
+        EXPECT_EQ(1, injection.failedSends());
+    }
+    EXPECT_FALSE(socketConnectionIsClosed(pSocketConnection));
+    EXPECT_EQ(ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS, pChecked->state);
+    EXPECT_EQ(STATUS_SUCCESS, iceAgentSendPacket(&iceAgent, media, SIZEOF(media)));
+    EXPECT_NE(0, pInUse->lastDataSentTime);
+
+    // An error that is not a send error still fails the pair. A relayed candidate with no TURN connection fails with
+    // STATUS_INVALID_ARG before it sends.
+    localCandidate.iceCandidateType = ICE_CANDIDATE_TYPE_RELAYED;
+    EXPECT_EQ(STATUS_SUCCESS,
+              iceAgentSendStunPacket(pBindingRequest, (PBYTE) remotePassword, (UINT32) STRLEN(remotePassword), &iceAgent, &localCandidate,
+                                     &pChecked->remote->ipAddress));
+    EXPECT_EQ(ICE_CANDIDATE_PAIR_STATE_FAILED, pChecked->state);
+    localCandidate.iceCandidateType = ICE_CANDIDATE_TYPE_HOST;
+    pChecked->state = ICE_CANDIDATE_PAIR_STATE_IN_PROGRESS;
+
+    // An error that closes the socket still fails the pair
+    {
+        SendtoFailureInjection injection(pSocketConnection->localSocket, EBADF, 1);
+        EXPECT_EQ(STATUS_SUCCESS,
+                  iceAgentSendStunPacket(pBindingRequest, (PBYTE) remotePassword, (UINT32) STRLEN(remotePassword), &iceAgent, &localCandidate,
+                                         &pChecked->remote->ipAddress));
+        EXPECT_EQ(1, injection.failedSends());
+    }
+    EXPECT_TRUE(socketConnectionIsClosed(pSocketConnection));
+    EXPECT_EQ(ICE_CANDIDATE_PAIR_STATE_FAILED, pChecked->state);
+
+    EXPECT_EQ(STATUS_SUCCESS, doubleListGetHeadNode(iceAgent.iceCandidatePairs, &pCurNode));
+    while (pCurNode != NULL) {
+        pIceCandidatePair = (PIceCandidatePair) pCurNode->data;
+        pCurNode = pCurNode->pNext;
+        EXPECT_EQ(STATUS_SUCCESS, freeIceCandidatePair(&pIceCandidatePair));
+    }
+    EXPECT_EQ(STATUS_SUCCESS, doubleListFree(iceAgent.iceCandidatePairs));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListFree(iceAgent.remoteCandidates));
+    EXPECT_EQ(STATUS_SUCCESS, doubleListFree(iceAgent.localCandidates));
+    EXPECT_EQ(STATUS_SUCCESS, freeStunPacket(&pBindingRequest));
+    EXPECT_EQ(STATUS_SUCCESS, freeStunPacket(&pBindingIndication));
+    EXPECT_EQ(STATUS_SUCCESS, freeSocketConnection(&pSocketConnection));
+    MUTEX_FREE(iceAgent.lock);
 }
 
 TEST_F(IceFunctionalityTest, IceAgentCandidateGatheringTest)

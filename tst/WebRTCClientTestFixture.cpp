@@ -391,8 +391,8 @@ bool WebRtcClientTestBase::connectTwoPeers(PRtcPeerConnection offerPc, PRtcPeerC
 
     EXPECT_EQ(STATUS_SUCCESS, createAnswer(answerPc, &sdp));
     EXPECT_EQ(STATUS_SUCCESS, setLocalDescription(answerPc, &sdp));
-    // On Linux CI, sendto() can fail with EPERM when both peers send their first check at the same moment. The SDK then
-    // fails that pair for good, so the answerer sends first.
+    // On Linux CI, sendto() can fail with EPERM when both peers send their first check at the same moment, so the
+    // answerer sends first.
     if (this->answererChecksFirst) {
         UINT64 waitStart = GETTIME();
         while (!sentConnectivityCheck(answerPc) && GETTIME() - waitStart < TEST_ANSWERER_FIRST_CHECK_TIMEOUT) {
